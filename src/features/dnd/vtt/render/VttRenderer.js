@@ -398,7 +398,6 @@ export class VttRenderer {
         // Physisch wirksame Wände: Türen/Fenster schneiden ihre Öffnung aus
         // einer Wand, auf der sie liegen (gespeicherte Wände bleiben unverändert).
         const phys = carveOpenings(mapWalls, carveTol(map.grid.size));
-        this._physWalls = phys;
         this._lightWalls = phys.filter((w) => wallBlocksLight(w)); // cast shadows
         // Milky/frosted CLOSED windows pass dim light but block the bright band, so
         // light beyond them is dimmed one step. They block bright only, not dim.
@@ -409,7 +408,6 @@ export class VttRenderer {
         this._loopIds = loopWallIds(this._sightWalls);
         this._stCentroids = seeThroughCentroids(this._sightWalls);
       }
-      const physWalls = this._physWalls;
       const lightWalls = this._lightWalls;
       const milkyWindows = this._milkyWindows;
       const sightWalls = this._sightWalls;
@@ -541,7 +539,12 @@ export class VttRenderer {
       let darkPolys = [];
       let ambientSources = [];
       if (lightingOn && map.enclosedDark) {
-        darkPolys = this.enclosedRoomPolys(physWalls, map.id, level);
+        // Raum-Erkennung bewusst über die UNGESCHNITTENEN Wände: so bleibt die
+        // Fläche, die „Räume dunkel" abdunkelt, genau wie bisher. Über die
+        // ausgeschnittenen Wände galten auch Räume als geschlossen, deren Tür
+        // deckungsgleich auf einem Wandstück liegt — die waren vorher hell
+        // und wurden schlagartig komplett dunkel.
+        darkPolys = this.enclosedRoomPolys(mapWalls, map.id, level);
         ambientSources = this.ambientOpeningSources(mapWalls, baseline, map.grid.size, darkPolys, { dir: map.worldShadowDir ?? 135, strength: map.worldShadowStrength ?? 0 });
       }
       this.lights.setZoom?.(this.viewport.scale); // programmatische Zooms (Fit etc.)
