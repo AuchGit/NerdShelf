@@ -11,10 +11,12 @@
 // load from Supabase (dnd_characters); a fully offline session would also need
 // to relay those. The heavy realtime traffic (token drags, fog, etc.) is what
 // this offloads from Supabase.
+import { HotOps } from './hotOps';
 
 // Transient/client-only ops are never sent. Unlike Supabase, the snapshot
 // handshake (__reqState/__snapshot) MUST travel over the wire here (no DB).
-const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === 'session/set' || t === 'ruler/set' || t.startsWith('ping/');
+// Pings gehen an alle; ihr Auslaufen macht jeder Client selbst.
+const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
 
 export class RelayAdapter {
   constructor({ url, userId }) {
@@ -26,6 +28,8 @@ export class RelayAdapter {
     this._queue = [];
     this._closed = false;
     this._retry = 0;
+    // Drag-Updates (Licht, Zone, Wand-Endpunkt, …) ≤20 Hz pro Objekt.
+    this._hot = new HotOps({ emit: (op) => this._sendNow(op) });
   }
 
   onMessage(fn) { this.handler = fn; }
@@ -55,12 +59,19 @@ export class RelayAdapter {
 
   send(op) {
     if (LOCAL_ONLY(op.type)) return;
+    if (this._hot.offer(op)) return;
+    this._hot.flush();
+    this._sendNow(op);
+  }
+
+  _sendNow(op) {
     const data = JSON.stringify({ senderId: this.senderId, op });
     if (this.ws && this.ws.readyState === 1) this.ws.send(data);
     else this._queue.push(data);
   }
 
   disconnect() {
+    this._hot.flush();
     this._closed = true;
     try { this.ws?.close(); } catch { /* ignore */ }
   }

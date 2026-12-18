@@ -8,6 +8,14 @@ import { Texture } from 'pixi.js';
 
 const cache = new Map(); // url -> Promise<Texture|null>
 
+// Der Renderer zeichnet nur bei Änderungen neu. Ein fertig geladenes Bild ist
+// so eine Änderung (die Verbraucher setzen es in ihren .then-Handlern, die in
+// derselben Microtask-Runde laufen — vor dem nächsten Frame).
+const loadListeners = new Set();
+export function onTextureLoaded(fn) { loadListeners.add(fn); return () => loadListeners.delete(fn); }
+function notifyLoaded() { for (const fn of loadListeners) { try { fn(); } catch { /* ignore */ } } }
+function tracked(p) { p.then(notifyLoaded, notifyLoaded); return p; }
+
 // LRU cap for the caches below: long sessions with many monsters would grow
 // them unboundedly. Eviction only drops OUR reference (no texture.destroy) —
 // displayed textures stay alive via their sprites; truly unused ones get GC'd
@@ -48,7 +56,7 @@ export function loadIcon(url) {
   if (!url) return Promise.resolve(null);
   const hit = lruTouch(iconCache, url, 120);
   if (hit) return hit;
-  const p = imageFrom(url).then((img) => (img ? rasterToTexture(img) : null));
+  const p = tracked(imageFrom(url).then((img) => (img ? rasterToTexture(img) : null)));
   iconCache.set(url, p);
   return p;
 }
@@ -69,6 +77,7 @@ export function loadSvgTinted(url, color = '#ffffff') {
       return imageFrom(blobUrl).then((img) => { URL.revokeObjectURL(blobUrl); return img ? rasterToTexture(img) : null; });
     })
     .catch(() => null);
+  tracked(p);
   svgCache.set(key, p);
   return p;
 }
@@ -96,6 +105,7 @@ export function loadTexture(url) {
     }
     return tex;
   })();
+  tracked(p);
   cache.set(url, p);
   // Do NOT cache failures: a transient network/CORS hiccup would otherwise stick
   // until the whole VTT is restarted. Evicting lets the next call retry.

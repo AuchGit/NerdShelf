@@ -15,15 +15,28 @@
 //     single clean contour around all bright / all dim area.
 //
 // Sources are role-agnostic {id, x, y, brightFt, dimFt, color, enabled?}.
+//
+// Performance: jede Licht-Reichweite ist EIN vorab geclipptes Polygon
+// (Kreis ∩ Sichtpolygon, circleClipPolygon) statt „Scheibe + Stencil-Maske".
+// Alle Lichter einer Union landen in EINER Graphics — keine Masken-Passes,
+// kein Earcut pro Maske, und die Polygone sind pro Licht gecacht (nur Lichter,
+// deren Reichweite eine geänderte Wand berührt, rechnen neu).
 import { Container, Graphics, Sprite, Texture, RenderTexture, BlurFilter } from 'pixi.js';
 import { feetToPx } from '../../lib/geometry';
-import { visibilityPolygon, nudgeOffWalls } from '../../lib/visibility';
+import { visibilityPolygon, nudgeOffWalls, circleClipPolygon } from '../../lib/visibility';
 import { distPointToSeg } from '../../lib/wallGeometry';
 
 const BASELINE_ALPHA = { bright: 0, dim: 0.5, dark: 0.9 };
 const DARKNESS_ALPHA = 0.9;   // a placed darkness region
 const WARM = 0xffd9a0;        // flat warm tint colour for lit area (modern)
 const DV_TINT = 0x2e4370;     // Default-Färbung der Nur-Dunkelsicht-Fläche
+// Längste Kante (Texel) des Ruhe-RT-Satzes. Bis 4096-px-Karten (Import-
+// Standard) bleibt es exakt 1:1; ältere 8192er-Karten komponieren mit halber
+// Dichte — sonst bräuchte allein der RT-Satz mehrere GB Grafikspeicher.
+const MAX_RT_EDGE = 4096;
+// Wie viele geänderte Wände ein gezieltes Invalidieren lohnen; darüber (Map-/
+// Ebenenwechsel, Snapshot) wird der Polygon-Cache komplett geleert.
+const MAX_TARGETED_WALL_CHANGES = 64;
 
 // '#rrggbb' (VTT-Einstellung) oder Zahl → Pixi-Tint-Zahl; sonst Default.
 function tintNum(v) {
@@ -144,7 +157,52 @@ export class LightLayer {
     const brightPoly = brightWalls === walls
       ? poly
       : visibilityPolygon(origin, brightWalls.filter((wl) => inReach(wl) && !(wl.heightFt > 0 && lh >= wl.heightFt)), b);
-    return { poly, brightPoly };
+    return { poly, brightPoly, origin };
+  }
+
+  // Vollständige Geometrie EINER Quelle: Sichtpolygone + die fertig auf
+  // hell/dämmrig geclippten Reichweiten-Polygone. Gecacht pro Licht, Position,
+  // Höhe und BEIDEN Radien (wallsRev-gültig, gezielt invalidiert).
+  _lightGeom(s, walls, brightWalls, bounds, dimPx, brightPx, useCache) {
+    const key = `${s.id}|${Math.round(s.x)}|${Math.round(s.y)}|${s.heightFt || 0}|${Math.round(dimPx)}|${Math.round(brightPx)}`;
+    if (useCache) {
+      const hit = this._polyCache.get(key);
+      if (hit) { this._polyCache.delete(key); this._polyCache.set(key, hit); return hit; } // LRU
+    }
+    const rangePx = Math.max(dimPx, brightPx);
+    const { poly, brightPoly, origin } = this._srcPolys(s, walls, brightWalls, bounds, rangePx);
+    const e = {
+      x: s.x, y: s.y, R: rangePx + 12, poly, brightPoly, origin,
+      dimFlat: dimPx > 0 ? circleClipPolygon(poly, origin, s.x, s.y, dimPx) : null,
+      brightFlat: brightPx > 0 ? circleClipPolygon(brightPoly, origin, s.x, s.y, brightPx) : null,
+    };
+    if (useCache) {
+      this._polyCache.set(key, e);
+      if (this._polyCache.size > 256) this._polyCache.delete(this._polyCache.keys().next().value);
+    }
+    return e;
+  }
+
+  // Wände haben sich geändert (wallsRev neu): nur die gecachten Lichter
+  // verwerfen, deren Reichweite eine hinzugekommene/entfernte/geänderte Wand
+  // berührt. Store-Objekte werden bei jeder Änderung ersetzt → Identitäts-Diff.
+  // Vorher löste JEDE Wand (z.B. jeder Klick beim Wände-Zeichnen) einen
+  // Neuaufbau ALLER Lichtpolygone der Karte aus.
+  _invalidateForWalls(walls, brightWalls) {
+    const cur = new Set(walls);
+    for (const w of brightWalls) cur.add(w);
+    const prev = this._prevWallSet;
+    this._prevWallSet = cur;
+    if (!prev) { this._polyCache.clear(); return; }
+    const changed = [];
+    for (const w of cur) if (!prev.has(w)) changed.push(w);
+    for (const w of prev) if (!cur.has(w)) changed.push(w);
+    if (!changed.length) return; // z.B. nur Map-Einstellungen geändert
+    if (changed.length > MAX_TARGETED_WALL_CHANGES) { this._polyCache.clear(); return; }
+    for (const [key, e] of this._polyCache) {
+      const c = { x: e.x, y: e.y };
+      if (changed.some((w) => distPointToSeg(c, w.a, w.b) <= e.R + 2)) this._polyCache.delete(key);
+    }
   }
 
   // opts: { renderer, sources, grid, walls, bounds, style, baseline, darkness, contrast, blur }
@@ -197,7 +255,11 @@ export class LightLayer {
     const valid = sources.filter((s) => s && s.enabled !== false
       && Math.max(feetToPx(s.dimFt || 0, grid.size), feetToPx(s.brightFt || 0, grid.size)) > 0);
 
-    if (!hasDark && valid.length === 0) { this.sprite.visible = false; this._sig = null; return; }
+    if (!hasDark && valid.length === 0) {
+      if (this.sprite.visible) { this.sprite.visible = false; this.onComposed?.(); }
+      this._sig = null;
+      return;
+    }
     this.sprite.visible = true;
 
     // Bewegte Quellen (Drag/Glide leuchtender Tokens): NICHT in die gecachten
@@ -286,7 +348,8 @@ export class LightLayer {
     // Live-Frame (Drag/Glide): die Coverage-Unionen bleiben komplett gecacht
     // (bewegte Quellen sind ausgeklammert und werden unten direkt gestempelt);
     // Darkvision folgt der Live-Position über die persistenten DV-Knoten.
-    const rts = this._getRtSet(w, h, wantLow ? resLow : 1, wantLow);
+    const resHi = Math.min(1, MAX_RT_EDGE / Math.max(w, h));
+    const rts = this._getRtSet(w, h, wantLow ? Math.min(resLow, resHi) : resHi, wantLow);
     if (this.sprite.texture !== rts.main) this.sprite.texture = rts.main;
     this.sprite.position.set(ox, oy);
     const { main, covB, covD, covShadow, covCB, covCD, covDV, covDVD } = rts;
@@ -299,9 +362,14 @@ export class LightLayer {
     rts.__covSig = baseSig;
 
     // Polygon-Cache nur solange die Wände unverändert sind (wallsRev
-    // deckt Wände + Map + Level ab). Ohne wallsRev: kein Caching.
-    if (wallsRev == null || this._polyCacheRev !== wallsRev) {
+    // deckt Wände + Map + Level ab). Ohne wallsRev: kein Caching. Bei einer
+    // Wand-Änderung fliegen nur die betroffenen Lichter raus.
+    if (wallsRev == null) {
       this._polyCache.clear();
+      this._polyCacheRev = null;
+      this._prevWallSet = null;
+    } else if (this._polyCacheRev !== wallsRev) {
+      this._invalidateForWalls(walls, brightWalls);
       this._polyCacheRev = wallsRev;
     }
 
@@ -310,53 +378,31 @@ export class LightLayer {
     // (covCB/covCD) carry the per-light glow colour. Colours are drawn OPAQUE so
     // overlapping lights merge (last-wins) instead of additively stacking — then
     // each union is stamped ONCE, so overlaps don't show brighter lens/rims.
-    const cbContainer = new Container();
-    const cdContainer = new Container();
-    const ccbContainer = new Container();
-    const ccdContainer = new Container();
+    const ub = new UnionBuilder(ox, oy);
+    const ud = new UnionBuilder(ox, oy);
+    const ucb = new UnionBuilder(ox, oy);
+    const ucd = new UnionBuilder(ox, oy);
     for (const s of covSrc) {
       const dimPx = feetToPx(s.dimFt || 0, grid.size);
       const brightPx = feetToPx(s.brightFt || 0, grid.size);
-      const cx = s.x - ox;
-      const cy = s.y - oy;
-      // Polygone gecacht pro Licht+Position+Reichweite (wallsRev-gültig): nur
-      // das BEWEGTE Licht rechnet neu, statische Lichter treffen den Cache.
-      const rangePx = Math.max(dimPx, brightPx);
-      const pcKey = `${s.id}|${Math.round(s.x)}|${Math.round(s.y)}|${s.heightFt || 0}|${Math.round(rangePx)}`;
-      let pc = wallsRev != null ? this._polyCache.get(pcKey) : null;
-      if (!pc) {
-        pc = this._srcPolys(s, walls, brightWalls, bounds, rangePx);
-        if (wallsRev != null) {
-          this._polyCache.set(pcKey, pc);
-          if (this._polyCache.size > 256) this._polyCache.delete(this._polyCache.keys().next().value);
-        }
-      }
-      const { poly, brightPoly } = pc;
-      const mkMaskFrom = (p) => {
-        if (p.length < 3) return null;
-        return new Graphics().poly(p.flatMap((q) => [q.x - ox, q.y - oy])).fill(0xffffff);
-      };
+      // Geometrie gecacht pro Licht+Position+Radien (wallsRev-gültig): nur
+      // das BEWEGTE bzw. von einer Wand-Änderung betroffene Licht rechnet neu.
+      const pc = this._lightGeom(s, walls, brightWalls, bounds, dimPx, brightPx, wallsRev != null);
       const col = s.color || WARM;
-      if (brightPx > 0) cbContainer.addChild(reach(cx, cy, brightPx, mkMaskFrom(brightPoly)));
-      if (dimPx > 0) cdContainer.addChild(reach(cx, cy, dimPx, mkMaskFrom(poly)));
+      if (brightPx > 0) ub.reach(pc.brightFlat, s, brightPx, pc.brightPoly);
+      if (dimPx > 0) ud.reach(pc.dimFlat, s, dimPx, pc.poly);
       // Colour unions — AUCH im Live-Frame (jeden Frame frisch aufgebaut, daher
       // keine Streifen mehr): so bleibt der warme Fackel-Schein beim Bewegen
       // erhalten statt bläulich/neutral zu wirken. Auf hellen Baselines nur
       // Custom-Farb-Lichter (sonst Warmton-Flächen über Erkundetem).
       const custom = !!s.color;
-      if (brightPx > 0 && (BL < 2 || custom)) ccbContainer.addChild(reach(cx, cy, brightPx, mkMaskFrom(brightPoly), col));
-      if (dimPx > 0 && (BL < 1 || custom)) ccdContainer.addChild(reach(cx, cy, dimPx, mkMaskFrom(poly), col));
+      if (brightPx > 0 && (BL < 2 || custom)) ucb.reach(pc.brightFlat, s, brightPx, pc.brightPoly, col);
+      if (dimPx > 0 && (BL < 1 || custom)) ucd.reach(pc.dimFlat, s, dimPx, pc.poly, col);
     }
-    renderer.render({ container: cbContainer, target: covB, clear: true });
-    renderer.render({ container: cdContainer, target: covD, clear: true });
-    {
-      renderer.render({ container: ccbContainer, target: covCB, clear: true });
-      renderer.render({ container: ccdContainer, target: covCD, clear: true });
-    }
-    cbContainer.destroy({ children: true });
-    cdContainer.destroy({ children: true });
-    ccbContainer.destroy({ children: true });
-    ccdContainer.destroy({ children: true });
+    ub.renderTo(renderer, covB);
+    ud.renderTo(renderer, covD);
+    ucb.renderTo(renderer, covCB);
+    ucd.renderTo(renderer, covCD);
 
     // World-shadow coverage: each light-blocking wall sweeps a shadow quad in the
     // sun-away direction (a wall parallel to the sun naturally casts a sliver).
@@ -387,7 +433,7 @@ export class LightLayer {
     const movingGeom = movingSrc.map((s) => {
       const dimPx = feetToPx(s.dimFt || 0, grid.size);
       const brightPx = feetToPx(s.brightFt || 0, grid.size);
-      return { s, dimPx, brightPx, ...this._srcPolys(s, walls, brightWalls, bounds, Math.max(dimPx, brightPx)) };
+      return { s, dimPx, brightPx, g: this._lightGeom(s, walls, brightWalls, bounds, dimPx, brightPx, false) };
     });
 
     // Effektive Unionstexturen: mit bewegten Quellen = Arbeitskopien, in die
@@ -396,26 +442,18 @@ export class LightLayer {
     // „wird beim Bewegen heller"-Aufhellung der früheren Direkt-Stempel).
     let eB = covB; let eD = covD; let eCB = covCB; let eCD = covCD;
     if (movingGeom.length) {
-      const work = this._getWorkRts(w, h, wantLow ? resLow : 1);
-      const mkMask = (poly) => ((poly && poly.length >= 3)
-        ? new Graphics().poly(poly.flatMap((q) => [q.x - ox, q.y - oy])).fill(0xffffff)
-        : null);
-      const blend = (baseTex, target, items) => {
-        const c = new Container();
-        c.addChild(stamp(baseTex, 'normal', 1));
-        for (const it of items) c.addChild(it);
-        renderer.render({ container: c, target, clear: true });
-        c.destroy({ children: true });
+      const work = this._getWorkRts(w, h, wantLow ? Math.min(resLow, resHi) : resHi);
+      const blend = (baseTex, target, add) => {
+        const u = new UnionBuilder(ox, oy);
+        u.node(stamp(baseTex, 'normal', 1));
+        for (const m of movingGeom) add(u, m);
+        u.renderTo(renderer, target);
       };
-      blend(covB, work.covBW, movingGeom.filter((m) => m.brightPx > 0)
-        .map((m) => reach(m.s.x - ox, m.s.y - oy, m.brightPx, mkMask(m.brightPoly))));
-      blend(covD, work.covDW, movingGeom.filter((m) => m.dimPx > 0)
-        .map((m) => reach(m.s.x - ox, m.s.y - oy, m.dimPx, mkMask(m.poly))));
+      blend(covB, work.covBW, (u, m) => { if (m.brightPx > 0) u.reach(m.g.brightFlat, m.s, m.brightPx, m.g.brightPoly); });
+      blend(covD, work.covDW, (u, m) => { if (m.dimPx > 0) u.reach(m.g.dimFlat, m.s, m.dimPx, m.g.poly); });
       // Farb-Unionen mit denselben Gates wie im Coverage-Aufbau.
-      blend(covCB, work.covCBW, movingGeom.filter((m) => m.brightPx > 0 && (BL < 2 || m.s.color))
-        .map((m) => reach(m.s.x - ox, m.s.y - oy, m.brightPx, mkMask(m.brightPoly), m.s.color || WARM)));
-      blend(covCD, work.covCDW, movingGeom.filter((m) => m.dimPx > 0 && (BL < 1 || m.s.color))
-        .map((m) => reach(m.s.x - ox, m.s.y - oy, m.dimPx, mkMask(m.poly), m.s.color || WARM)));
+      blend(covCB, work.covCBW, (u, m) => { if (m.brightPx > 0 && (BL < 2 || m.s.color)) u.reach(m.g.brightFlat, m.s, m.brightPx, m.g.brightPoly, m.s.color || WARM); });
+      blend(covCD, work.covCDW, (u, m) => { if (m.dimPx > 0 && (BL < 1 || m.s.color)) u.reach(m.g.dimFlat, m.s, m.dimPx, m.g.poly, m.s.color || WARM); });
       eB = work.covBW; eD = work.covDW; eCB = work.covCBW; eCD = work.covCDW;
     }
 
@@ -429,14 +467,15 @@ export class LightLayer {
       // exakt das bewährte Muster der Coverage-Renders (keine retained Nodes,
       // keine .position-Transforms in Detached-RT-Renders). Earcut über die
       // Polygon-Ecken ist bei 1-2 Beobachtern pro Frame unkritisch.
-      const dv = new Container();
+      // Die DV-Scheibe folgt der Live-Position, ihr Sichtpolygon stammt vom
+      // letzten Reconcile (polyOrigin) — das Clipping braucht beide.
+      const udv = new UnionBuilder(ox, oy);
       for (const d of darkvision) {
         if (!d || !(d.radiusPx > 0)) continue;
-        const mask = (d.poly && d.poly.length >= 3) ? new Graphics().poly(d.poly.flatMap((p) => [p.x - ox, p.y - oy])).fill(0xffffff) : null;
-        dv.addChild(reach(d.x - ox, d.y - oy, d.radiusPx, mask));
+        const flat = circleClipPolygon(d.poly, d.polyOrigin || d, d.x, d.y, d.radiusPx);
+        udv.reach(flat, d, d.radiusPx, d.poly);
       }
-      renderer.render({ container: dv, target: covDV, clear: true });
-      dv.destroy({ children: true });
+      udv.renderTo(renderer, covDV);
       // "World-dark within darkvision" = the DV reach MINUS everything actually
       // lit (bright or dim by real lights, inkl. der BEWEGTEN Quellen). That
       // area gets a cool desaturating wash below so a darkvision user still
@@ -519,11 +558,53 @@ export class LightLayer {
     renderer.render({ container: scene, target: main, clear: true });
     scene.destroy({ children: true });
     this._lastCompose = performance.now();
+    // Der Renderer zeichnet den Bildschirm nur bei Änderungen neu — ein
+    // (auch nachgeplanter) Compose ist so eine Änderung.
+    this.onComposed?.();
   }
+}
+
+// Sammelt die Reichweiten einer Union: vorab geclippte Polygone landen
+// gemeinsam in EINER Graphics (opak gefüllt → überlappende Lichter bleiben
+// eine flache Union, Farb-Unionen „last wins" in Lichtreihenfolge). Nur wenn
+// kein Clip-Polygon möglich war, fällt eine Quelle auf „Scheibe + Maske"
+// zurück; danach beginnt eine neue Graphics, damit die Reihenfolge stimmt.
+// Der Fenster-Versatz wird in die Geometrie gebacken (Detached-RT-Regel).
+class UnionBuilder {
+  constructor(ox, oy) { this.c = new Container(); this.g = null; this.ox = ox; this.oy = oy; }
+
+  reach(flat, src, r, poly, color = 0xffffff) {
+    if (flat) {
+      if (flat.length < 6) return;
+      if (!this.g) { this.g = new Graphics(); this.c.addChild(this.g); }
+      this.g.poly(shiftFlat(flat, this.ox, this.oy)).fill({ color, alpha: 1 });
+      return;
+    }
+    const mask = (poly && poly.length >= 3)
+      ? new Graphics().poly(poly.flatMap((q) => [q.x - this.ox, q.y - this.oy])).fill(0xffffff)
+      : null;
+    this.node(reach(src.x - this.ox, src.y - this.oy, r, mask, color));
+  }
+
+  node(n) { this.c.addChild(n); this.g = null; }
+
+  renderTo(renderer, target) {
+    renderer.render({ container: this.c, target, clear: true });
+    this.c.destroy({ children: true });
+  }
+}
+
+// Frische, um den Compose-Fensterversatz verschobene Kopie (die gecachten
+// Polygone bleiben unangetastet und fensterunabhängig).
+function shiftFlat(f, ox, oy) {
+  const o = new Array(f.length);
+  for (let i = 0; i < f.length; i += 2) { o[i] = f[i] - ox; o[i + 1] = f[i + 1] - oy; }
+  return o;
 }
 
 // One light's reach: an opaque disc (white for the erase unions, or the light's
 // colour for the colour unions), clipped to its line-of-sight polygon.
+// (Nur noch Fallback, siehe UnionBuilder.)
 function reach(x, y, r, mask, color = 0xffffff) {
   const c = new Container();
   const disc = new Graphics().circle(x, y, r).fill({ color, alpha: 1 });

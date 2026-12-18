@@ -28,14 +28,17 @@ export class PingLayer {
   }
 
   // Called every frame by the renderer ticker to animate active pings.
+  // `now` = Date.now() (die Ping-Zeitstempel sind Wanduhr-Zeit). Liefert true,
+  // solange etwas animiert (der Renderer zeichnet dann weiter).
   // Schlicht wie der "Loop-geschlossen"-Puls: EINE saubere expandierende
   // Ring-Welle (+ innerer Ring) in der Ping-Farbe, die ausblendet — nicht
   // die frühere laute Dauer-Animation. Die Expansion läuft in den ersten
   // ~800ms ab, danach nur noch dezent ausklingend.
   tick(now) {
+    if (!this.nodes.size) return false;
     const scale = getPingScale(); // pro Client einstellbar (VTT-Einstellungen)
     for (const { g, ping } of this.nodes.values()) {
-      const age = now - ping.at;
+      const age = Math.max(0, now - ping.at);
       const ttl = ping.ttl || PING_TTL_MS;      // Dauer aus dem Ping (Sender-Einstellung)
       const life = Math.min(1, age / ttl);       // Gesamt-Ausblenden
       g.clear();
@@ -54,5 +57,6 @@ export class PingLayer {
       // Kleiner Kern markiert die exakte Stelle bis zum Ende.
       g.circle(0, 0, 5 * scale).fill({ color: ping.color, alpha: (1 - life) * 0.85 });
     }
+    return true;
   }
 }

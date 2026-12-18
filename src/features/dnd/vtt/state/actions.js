@@ -550,8 +550,9 @@ export function addLights(mapId, lightDefs) {
 }
 
 // ---- fog ----
-export const revealFog = (mapId, polygon) => apply({ type: 'fog/reveal', mapId, polygon });
-export const hideFog = (mapId, polygon) => apply({ type: 'fog/hide', mapId, polygon });
+// Stempel-Id = DB-Zeilen-Id → die DB-Rückmeldung wird als Duplikat erkannt.
+export const revealFog = (mapId, polygon) => apply({ type: 'fog/reveal', id: uid('fog_'), mapId, polygon });
+export const hideFog = (mapId, polygon) => apply({ type: 'fog/hide', id: uid('fog_'), mapId, polygon });
 export const resetFog = (mapId) => apply({ type: 'fog/reset', mapId });
 // Fog brush mode (local UI): false = reveal (erase fog), true = hide (paint fog).
 export const setFogErase = (fogErase) => applyLocal({ type: 'ui/set', ui: { fogErase } });
@@ -613,7 +614,8 @@ export function ping(mapId, x, y, color = '#ffe066', focus = false) {
   let ttl = PING_TTL_MS;
   try { ttl = Math.round(getPingDurationS() * 1000); } catch { /* Default */ }
   apply({ type: 'ping/add', ping: { id, mapId, x, y, color, at: Date.now(), focus: !!focus, ttl } });
-  setTimeout(() => apply({ type: 'ping/expire', id }), ttl);
+  // Auslaufen ist lokal: jeder Client entfernt den Ping selbst nach seiner ttl.
+  setTimeout(() => applyLocal({ type: 'ping/expire', id }), ttl);
 }
 
 // ---- ruler (broadcast so the table sees the DM's measurement) ----
@@ -665,10 +667,20 @@ export const setWallTool = (wallKind, overrides = null, presetId = null) => appl
 // walls tool and seed a wall chain at that vertex (renderer reads
 // pendingWallChain). Branching from a junction simply starts another segment
 // there — the existing walls are untouched.
+// Die neue Wand bekommt dieselbe Wandart wie die Ausgangswand — inklusive
+// ihrer Block-Overrides (eigene Presets / im Editor geänderte Wände). Vorher
+// blieben die Overrides des zuletzt gewählten Presets aktiv, und die
+// Abzweigung blockte z.B. Licht, obwohl die Ausgangswand es durchließ.
+const WALL_BEHAVIOR_FIELDS = ['blockMove', 'blockLight', 'blockSight', 'seeOutFt', 'seeFarFt'];
 export function extendWall(wall, end = 'b') {
   const v = wall && wall[end];
   if (!v) return;
-  applyLocal({ type: 'ui/set', ui: { tool: 'walls', wallKind: wall.kind === 'door' ? 'both' : wall.kind, selectedWallId: null, pendingWallChain: { x: v.x, y: v.y } } });
+  const opening = wall.kind === 'door' || wall.kind === 'window';
+  const kind = opening ? 'both' : wall.kind;
+  const ov = {};
+  if (!opening) for (const k of WALL_BEHAVIOR_FIELDS) if (wall[k] != null) ov[k] = wall[k];
+  const overrides = Object.keys(ov).length ? ov : null;
+  applyLocal({ type: 'ui/set', ui: { tool: 'walls', wallKind: kind, wallOverrides: overrides, wallPresetId: kind, selectedWallId: null, pendingWallChain: { x: v.x, y: v.y } } });
 }
 export const clearPendingWallChain = () => applyLocal({ type: 'ui/set', ui: { pendingWallChain: null } });
 export const setDoorDouble = (doorDouble) => applyLocal({ type: 'ui/set', ui: { doorDouble } });

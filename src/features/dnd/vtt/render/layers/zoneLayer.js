@@ -19,7 +19,15 @@ export class ZoneLayer {
       seen.add(z.id);
       let node = this.nodes.get(z.id);
       if (!node) node = this.create(z);
-      this.draw(node, z, grid, selectedId === z.id, clipPolys ? clipPolys[z.id] : null);
+      // Nur neu zeichnen, wenn sich Zone (Store-Objekte werden bei Änderungen
+      // ersetzt), Grid, Auswahl oder LOS-Clip geändert haben — das Zellen-
+      // Hervorheben kostet bei großen Flächen tausende Tests pro Zeichnen.
+      const sel = selectedId === z.id;
+      const clip = clipPolys ? clipPolys[z.id] || null : null;
+      if (node._z !== z || node._grid !== grid || node._sel !== sel || node._clip !== clip) {
+        this.draw(node, z, grid, sel, clip);
+        node._z = z; node._grid = grid; node._sel = sel; node._clip = clip;
+      }
     }
     for (const [id, node] of this.nodes) {
       if (!seen.has(id)) { node.root.destroy({ children: true }); this.nodes.delete(id); }

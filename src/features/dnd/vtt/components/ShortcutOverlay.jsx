@@ -10,12 +10,16 @@ const GROUPS = [
       ['Doppelklick Token', 'Statblock / Charakterbogen öffnen'],
       ['Rechtsklick Token', 'Token-Menü (HP, Zustände, Licht, …)'],
       ['Mausrad', 'Zoomen · Ziehen mit Mittel-/Rechtstaste = Karte bewegen'],
+      ['Alt + Klick', 'Stelle anpingen (alle sehen den Ping)'],
+      ['Strg + Alt + Klick', 'DM: Fokus-Ping — alle Ansichten schwenken dorthin'],
     ],
   },
   {
     title: 'DM — Bearbeiten',
     keys: [
-      ['Shift beim Platzieren', 'Frei platzieren (ohne Grid-Einrasten)'],
+      ['Strg beim Platzieren', 'Frei platzieren (ohne Grid-Einrasten)'],
+      ['Shift + Rahmen ziehen', 'Mehrere Wände / Lichter auswählen (Wand-/Licht-Werkzeug)'],
+      ['Shift beim Endpunkt-Ziehen', 'Wand-Endpunkt frei ziehen (ohne Einrasten)'],
       ['Esc / Enter', 'Wandzug beenden · Tür-/Fenster-Entwurf abbrechen'],
       ['Doppelklick Wand', 'Ganzen Wand-Zug / Loop auswählen'],
       ['Entf / Backspace', 'Ausgewähltes Element löschen'],

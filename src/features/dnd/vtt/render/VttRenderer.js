@@ -6,9 +6,9 @@
 // store actions. React never touches the canvas; it only renders DOM UI.
 //
 // Layer order (bottom → top): background, grid, zones, fog, tokens, pings, ruler.
-import { Container, Sprite, Texture, Graphics, Text, RenderTexture, ColorMatrixFilter } from 'pixi.js';
+import { Container, Sprite, Texture, Graphics, Text, RenderTexture, ColorMatrixFilter, UPDATE_PRIORITY } from 'pixi.js';
 import { Viewport } from './viewport';
-import { loadTexture, loadIcon } from './textures';
+import { loadTexture, loadIcon, onTextureLoaded } from './textures';
 import { GridLayer } from './layers/gridLayer';
 import { ZoneLayer } from './layers/zoneLayer';
 import { FogLayer } from './layers/fogLayer';
@@ -19,13 +19,14 @@ import { WallsLayer } from './layers/wallsLayer';
 import { TransitionsLayer } from './layers/transitionsLayer';
 import { TerrainLayer } from './layers/terrainLayer';
 import { LightLayer } from './layers/lightLayer';
-import { getState, subscribe, undo, redo, versions } from '../state/store';
+import { getState, subscribe, undo, redo, versions, transact } from '../state/store';
 import * as A from '../state/actions';
 import { snapToGrid, pointToCell, feetToPx, cellCenter } from '../lib/geometry';
 import { segmentsIntersect, visibilityPolygon, pointInAnyPolygon } from '../lib/visibility';
 import { WALL_TYPES, wallPeekFt, fogModeOf } from '../lib/constants';
 import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, VTT_PREFS_EVENT } from '../lib/vttPrefs';
 import { relayFullUrl } from '../lib/mapStorage';
+import { carveOpenings } from '../lib/wallCarve';
 import { fiveEDistanceFt, rulerMoveFt, climbMapFor, climbStepFt, darkenColor, loopWallIds, planarFaces, seeThroughCentroids, sameSideOfSeg, terrainHeightAt, projectOnSeg, distPointToSeg, perpDistance, offsetSightWall } from '../lib/wallGeometry';
 import { computeCharacter } from '../../character-builder/lib/rulesEngine';
 
@@ -63,11 +64,23 @@ const wallBlocksSight = (w) => {
   return base;
 };
 
+// Alle Eigenschaften einer Wand außer Id und Geometrie (für Teilstücke).
+const wallPropsOf = (w) => { const { id, a, b, ...rest } = w; void id; void a; void b; return rest; };
+const isOpening = (w) => w.kind === 'door' || w.kind === 'window';
+// Wie weit ein Tür-/Fenster-Endpunkt neben der Wand liegen darf, um als „in
+// der Wand" zu gelten (siehe lib/wallCarve.js).
+const carveTol = (gridSize) => Math.max(2, (gridSize || 70) * 0.08);
+
 const DRAG_BROADCAST_MS = 50; // ~20 Hz peer updates while dragging (budget-aware)
+// Ruhe-Sicherheitsnetz: auch ohne erkannte Änderung spätestens so oft neu
+// zeichnen (fängt seltene Fälle ab, die keine Änderung melden).
+const IDLE_RENDER_MS = 500;
 
 export class VttRenderer {
   constructor(app, { onContextMenu, onTransitionPrompt, onTokenActivate } = {}) {
     this.app = app;
+    this._dirty = true;
+    this._lastRender = 0;
     this.onContextMenu = onContextMenu;
     this.onTransitionPrompt = onTransitionPrompt;
     this.onTokenActivate = onTokenActivate; // double-click → React (sheet/statblock)
@@ -75,6 +88,7 @@ export class VttRenderer {
     this.world = new Container();
     app.stage.addChild(this.world);
     this.viewport = new Viewport(this.world, app);
+    this.viewport.onChange = () => this.markDirty();
 
     this.bg = new Sprite();
     this.grid = new GridLayer();
@@ -85,6 +99,7 @@ export class VttRenderer {
     this.transitions = new TransitionsLayer();
     this.terrain = new TerrainLayer();
     this.lights = new LightLayer();
+    this.lights.onComposed = () => this.markDirty();
     this.auras = new Container(); // colored ft range circles around tokens
     this.auras.eventMode = 'none';
     this.pings = new PingLayer();
@@ -197,11 +212,45 @@ export class VttRenderer {
     this._rafId = 0;
     this.unsub = subscribe(() => this.scheduleReconcile());
     // React to VTT display-pref changes (memory style) live.
-    this._onPrefs = () => { this.applyMemoryStyle(); this.reconcile(); };
+    this._onPrefs = () => {
+      this.applyMemoryStyle();
+      // Anzeige-Einstellungen (Wandfarben, Gelände-Look, Badge-Größen …)
+      // stecken nicht in den Daten — die Ebenen-Caches müssen neu zeichnen.
+      this.walls.invalidate?.();
+      this.tokens.invalidate?.();
+      this._terrainKey = null;
+      this.reconcile();
+    };
     window.addEventListener(VTT_PREFS_EVENT, this._onPrefs);
-    app.ticker.add(() => { const now = performance.now(); this.pings.tick(now); this.tickFlash(now); this.tickTween(now); this.tokens.tickTokens(this.drag?.id || this._tween?.id); this.tickAuras(); this.tickLuminousMotion(); });
+    app.ticker.add(() => {
+      const now = performance.now();
+      let anim = this.pings.tick(Date.now());
+      if (this.tickFlash(now)) anim = true;
+      if (this.tickTween(now)) anim = true;
+      if (this.tokens.tickTokens(this.drag?.id || this._tween?.id)) anim = true;
+      this.tickAuras();
+      this.tickLuminousMotion();
+      if (anim) this._dirty = true;
+    });
+    // Zeichnen NUR bei Bedarf: Pixi rendert sonst 60×/s die komplette Szene
+    // (Karte, Licht-Sprite mit Blur, Masken, Fog) — auch wenn sich nichts
+    // bewegt. Jetzt wird gezeichnet, wenn sich etwas geändert hat (Store,
+    // Eingabe, Kamera, geladene Bilder, Licht-Compose, laufende Animationen)
+    // und sonst nur als Sicherheitsnetz alle IDLE_RENDER_MS.
+    app.ticker.remove(app.render, app);
+    this._renderTick = () => {
+      const now = performance.now();
+      if (!this._dirty && now - this._lastRender < IDLE_RENDER_MS) return;
+      this._dirty = false;
+      this._lastRender = now;
+      app.render();
+    };
+    app.ticker.add(this._renderTick, this, UPDATE_PRIORITY.LOW);
+    this._offTex = onTextureLoaded(() => this.markDirty());
     this.reconcile();
   }
+
+  markDirty() { this._dirty = true; }
 
   scheduleReconcile() {
     if (this._rafId) return;
@@ -211,6 +260,8 @@ export class VttRenderer {
   destroy() {
     this.unsub?.();
     this.removeInput?.();
+    this._offTex?.();
+    if (this._renderTick) this.app.ticker?.remove(this._renderTick, this);
     if (this._rafId) cancelAnimationFrame(this._rafId);
     if (this._onPrefs) window.removeEventListener(VTT_PREFS_EVENT, this._onPrefs);
   }
@@ -238,6 +289,7 @@ export class VttRenderer {
 
   // ---- reconcile store → scene ----
   reconcile() {
+    this._dirty = true;
     const s = getState();
     // Players may browse a DM-exposed map; the DM always views the active map.
     const viewId = (s.session.role !== 'dm' && s.ui.viewedMapId && s.maps[s.ui.viewedMapId]?.playerVisible)
@@ -337,26 +389,34 @@ export class VttRenderer {
       );
       const levelZones = filterObj(s.zones, (z) => z.mapId === map.id && onLevel(z));
       const mapWalls = Object.values(s.walls).filter((w) => w.mapId === map.id && onLevel(w));
-      const lightWalls = mapWalls.filter((w) => wallBlocksLight(w)); // cast shadows
-      // Milky/frosted CLOSED windows pass dim light but block the bright band, so
-      // light beyond them is dimmed one step. They block bright only, not dim.
-      // Geschlossene milchige ODER farbige Fenster: Licht passiert, aber nur
-      // die Dim-Stufe (Buntglas tönt zusätzlich die Fenster-Lichtquelle).
-      const milkyWindows = mapWalls.filter((w) => w.kind === 'window' && (w.milky || w.color) && !w.open);
-      const sightWalls = mapWalls.filter((w) => wallBlocksSight(w)); // block vision
-      const observers = this.fogObservers(s, map, level, base);
-
-      const bounds = { minX: 0, minY: 0, maxX: map.width, maxY: map.height };
-      const playerDynamic = mode === 'dynamic' && !isDM;
       // Wall-graph derivations (loop edges + see-through centroids) only change
       // when a WALL changes — cache them on the store's walls version instead of
       // recomputing the graphs on every reconcile (e.g. each WASD step).
       const wallsKey = `${map.id}|${level}|${versions.walls}`;
-      if (this._wallDerivedKey !== wallsKey) {
-        this._wallDerivedKey = wallsKey;
-        this._loopIds = loopWallIds(sightWalls);
-        this._stCentroids = seeThroughCentroids(sightWalls);
+      if (this._wallDerivedKey !== `${wallsKey}|${map.grid.size}`) {
+        this._wallDerivedKey = `${wallsKey}|${map.grid.size}`;
+        // Physisch wirksame Wände: Türen/Fenster schneiden ihre Öffnung aus
+        // einer Wand, auf der sie liegen (gespeicherte Wände bleiben unverändert).
+        const phys = carveOpenings(mapWalls, carveTol(map.grid.size));
+        this._physWalls = phys;
+        this._lightWalls = phys.filter((w) => wallBlocksLight(w)); // cast shadows
+        // Milky/frosted CLOSED windows pass dim light but block the bright band, so
+        // light beyond them is dimmed one step. They block bright only, not dim.
+        // Geschlossene milchige ODER farbige Fenster: Licht passiert, aber nur
+        // die Dim-Stufe (Buntglas tönt zusätzlich die Fenster-Lichtquelle).
+        this._milkyWindows = phys.filter((w) => w.kind === 'window' && (w.milky || w.color) && !w.open);
+        this._sightWalls = phys.filter((w) => wallBlocksSight(w)); // block vision
+        this._loopIds = loopWallIds(this._sightWalls);
+        this._stCentroids = seeThroughCentroids(this._sightWalls);
       }
+      const physWalls = this._physWalls;
+      const lightWalls = this._lightWalls;
+      const milkyWindows = this._milkyWindows;
+      const sightWalls = this._sightWalls;
+      const observers = this.fogObservers(s, map, level, base);
+
+      const bounds = { minX: 0, minY: 0, maxX: map.width, maxY: map.height };
+      const playerDynamic = mode === 'dynamic' && !isDM;
       const loopIds = this._loopIds;
       const stCentroids = this._stCentroids;
       // Per-observer sight set:
@@ -424,14 +484,14 @@ export class VttRenderer {
       if (playerDynamic) {
         darkvision = observers.map((o, i) => {
           const ft = this.tokenDarkvisionFt(s.tokens[o.id]);
-          return ft > 0 ? { id: o.id, x: o.x, y: o.y, radiusPx: feetToPx(ft, map.grid.size), poly: visiblePolys[i] } : null;
+          return ft > 0 ? { id: o.id, x: o.x, y: o.y, radiusPx: feetToPx(ft, map.grid.size), poly: visiblePolys[i], polyOrigin: { x: o.x, y: o.y } } : null;
         }).filter(Boolean);
       } else if (isDM && s.ui.selectedTokenId) {
         const tok = levelTokens[s.ui.selectedTokenId];
         const ft = tok ? this.tokenDarkvisionFt(tok) : 0;
         if (ft > 0) {
           const poly = (dmPreviewPolys && dmPreviewPolys[0]) || polyFor({ id: tok.id, x: tok.x, y: tok.y, inside: tok.inside });
-          darkvision = [{ id: tok.id, x: tok.x, y: tok.y, radiusPx: feetToPx(ft, map.grid.size), poly }];
+          darkvision = [{ id: tok.id, x: tok.x, y: tok.y, radiusPx: feetToPx(ft, map.grid.size), poly, polyOrigin: { x: tok.x, y: tok.y } }];
         }
       }
 
@@ -481,7 +541,7 @@ export class VttRenderer {
       let darkPolys = [];
       let ambientSources = [];
       if (lightingOn && map.enclosedDark) {
-        darkPolys = this.enclosedRoomPolys(mapWalls, map.id, level);
+        darkPolys = this.enclosedRoomPolys(physWalls, map.id, level);
         ambientSources = this.ambientOpeningSources(mapWalls, baseline, map.grid.size, darkPolys, { dir: map.worldShadowDir ?? 135, strength: map.worldShadowStrength ?? 0 });
       }
       this.lights.setZoom?.(this.viewport.scale); // programmatische Zooms (Fit etc.)
@@ -585,21 +645,38 @@ export class VttRenderer {
       this.grid.update(map);
       // Zones respect line-of-sight walls by default: clip each zone to the
       // visibility polygon from its origin (z.losWalls === false opts out).
+      // Pro Zone gecacht (Ursprung + Wand-Stand): vorher rechnete JEDES
+      // Reconcile für jede Zone ein komplettes Sichtpolygon.
       let zoneClips = null;
+      this._zoneClipCache ||= new Map();
+      if (this._zoneClipCache.size > 300) this._zoneClipCache.clear();
       for (const z of Object.values(levelZones)) {
         if (z.losWalls === false || z.preview) continue;
         if (!zoneClips) zoneClips = {};
-        zoneClips[z.id] = visibilityPolygon({ x: z.x, y: z.y }, sightWalls, bounds);
+        const ck = `${z.x},${z.y}|${wallsKey}|${map.width}x${map.height}`;
+        let hit = this._zoneClipCache.get(z.id);
+        if (!hit || hit.key !== ck) {
+          hit = { key: ck, poly: visibilityPolygon({ x: z.x, y: z.y }, sightWalls, bounds) };
+          this._zoneClipCache.set(z.id, hit);
+        }
+        zoneClips[z.id] = hit.poly;
       }
       this.zones.update(levelZones, map.grid, s.ui.selectedZoneId, zoneClips);
       this.walls.update(toObj(mapWalls), map.id, isDM, (s.ui.selectedWallIds && s.ui.selectedWallIds.length ? s.ui.selectedWallIds : s.ui.selectedWallId), map.grid.size, isDM && tool === 'walls', seenDoorIds);
-      const terrObjs = (map.terrain || []).filter((t) => Array.isArray(t.cells) && (t.level || base) === level);
       // Display prefs are PER-CLIENT (local vttPrefs) — each player/DM chooses
       // how terrain looks for their own view. They apply in BOTH the DM and
       // player views (so the DM's own view matches what they configure); the
       // DM-only editing overlays are added on top inside the layer.
-      this.terrain.update(terrObjs, map.grid, isDM, s.ui.selectedTerrainId, isDM && tool === 'terrain' ? (s.ui.terrainSelection || []) : [],
-        { opacity: getTerrainOpacity(), pattern: getTerrainPattern(), color: getTerrainColor(), climbHeightStyle: getClimbHeightStyle(), difficultStyle: getDifficultStyle() });
+      // Nur neu aufbauen, wenn sich Gelände, Grid, Ebene, Auswahl oder die
+      // Anzeige-Einstellungen geändert haben (Prefs-Änderung setzt _terrainKey zurück).
+      const terrSel = isDM && tool === 'terrain' ? (s.ui.terrainSelection || []) : null;
+      const terrKey = [map.terrain, map.grid, level, isDM, s.ui.selectedTerrainId, terrSel];
+      if (!this._terrainKey || terrKey.some((v, i) => v !== this._terrainKey[i])) {
+        this._terrainKey = terrKey;
+        const terrObjs = (map.terrain || []).filter((t) => Array.isArray(t.cells) && (t.level || base) === level);
+        this.terrain.update(terrObjs, map.grid, isDM, s.ui.selectedTerrainId, terrSel || [],
+          { opacity: getTerrainOpacity(), pattern: getTerrainPattern(), color: getTerrainColor(), climbHeightStyle: getClimbHeightStyle(), difficultStyle: getDifficultStyle() });
+      }
       this.drawAuras(levelTokens, map.grid);
       const elevations = {};
       if ((map.terrain || []).some((t) => t.kind === 'climb')) {
@@ -712,6 +789,7 @@ export class VttRenderer {
 
   // ---- explored-memory compositor (player + dynamic fog) ----
   updateMemoryVision(map, polys, tokens, level) {
+    this._visionOff = false;
     // DM "Sicht zurücksetzen": when one of THIS client's own tokens has a newer
     // sightResetAt, wipe the accumulated explored memory (forces a fresh RT).
     const myId = getState().session.userId;
@@ -734,17 +812,25 @@ export class VttRenderer {
       this.bgGray.addChild(this._exploredSprite); // mask lives under the masked sprite
       this._exploredFor = levelKey;
       this.tokenMemory = {};
+      this._memPolys = null;
       // Forget explored doors/transitions/light switches too (sight-reset or new map).
       this._seenWalls?.clear();
       this._seenTransitions?.clear();
       this._seenLights?.clear();
     }
 
-    // accumulate current vision into the explored texture (never cleared)
-    const acc = new Graphics();
-    for (const poly of polys) if (poly.length >= 3) acc.poly(poly.flatMap((p) => [p.x, p.y])).fill(0xffffff);
-    if (polys.length) this.app.renderer.render({ container: acc, target: this._exploredRT, clear: false });
-    acc.destroy();
+    // Sicht unverändert (die Polygone kommen aus dem Per-Token-Cache, also
+    // dieselben Objekte) → Erkundungs-Textur, Sicht- und Badge-Maske stimmen
+    // schon. Vorher wurde das bei JEDEM Reconcile neu gerendert/trianguliert.
+    const sameVision = samePolys(polys, this._memPolys);
+    if (!sameVision) {
+      this._memPolys = polys;
+      // accumulate current vision into the explored texture (never cleared)
+      const acc = new Graphics();
+      for (const poly of polys) if (poly.length >= 3) acc.poly(poly.flatMap((p) => [p.x, p.y])).fill(0xffffff);
+      if (polys.length) this.app.renderer.render({ container: acc, target: this._exploredRT, clear: false });
+      acc.destroy();
+    }
 
     // Apply the DM's chosen memory look (map setting wins, else client pref).
     this.applyMemoryStyle(map.lightBaseline);
@@ -761,10 +847,8 @@ export class VttRenderer {
     this.bgGray.mask = this._exploredSprite;
 
     // live colour world only within current vision (empty mask → nothing live)
-    this.currentMaskGfx.clear();
-    for (const poly of polys) if (poly.length >= 3) this.currentMaskGfx.poly(poly.flatMap((p) => [p.x, p.y])).fill(0xffffff);
-    this.liveGroup.mask = this.currentMaskGfx;
-    this.setBadgeMask(polys); // badges-on-top overlay clipped to the same vision
+    if (!samePolys(polys, this._maskPolys)) this.setVisionMasks(polys);
+    else this.liveGroup.mask = this.currentMaskGfx;
 
     // token memory: update last-seen for visible tokens; forget a remembered
     // spot once we look at it and the token isn't there.
@@ -783,6 +867,7 @@ export class VttRenderer {
   // current vision in colour, and every out-of-sight token shown as a gray
   // marker at its real position (the DM still sees everything).
   updateDmVision(map, polys, tokens) {
+    this._visionOff = false;
     this.bgGray.visible = true;
     if (this.bg.texture && this.bg.texture !== Texture.EMPTY) {
       this.bgGrayMap.texture = this.bg.texture;
@@ -791,21 +876,32 @@ export class VttRenderer {
     this.drawGrayGrid(map);
     this.bgGray.mask = null; // whole map is gray (DM sees all)
 
-    this.currentMaskGfx.clear();
-    for (const poly of polys) if (poly.length >= 3) this.currentMaskGfx.poly(poly.flatMap((p) => [p.x, p.y])).fill(0xffffff);
-    this.liveGroup.mask = this.currentMaskGfx;
-    this.setBadgeMask(polys);
+    if (!samePolys(polys, this._maskPolys)) this.setVisionMasks(polys);
+    else this.liveGroup.mask = this.currentMaskGfx;
 
     // gray markers for tokens outside the previewed vision (current positions)
+    const out = Object.values(tokens).filter((t) => !pointInAnyPolygon(t.x, t.y, polys)); // in colour view already
     this.ghostLayer.visible = true;
+    let sig = `dm|${map.grid.size}`;
+    for (const t of out) sig += `|${t.id}:${t.x},${t.y},${t.sizeCells || 1},${t.name || ''},${t.imageUrl || ''}`;
+    if (sig === this._ghostSig) return;
+    this._ghostSig = sig;
     this.ghostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    for (const t of Object.values(tokens)) {
-      if (pointInAnyPolygon(t.x, t.y, polys)) continue; // in colour view already
+    for (const t of out) {
       const r = ((t.sizeCells || 1) * map.grid.size) / 2;
       const g = this.grayMarker(r, t.name, t.imageUrl);
       g.position.set(t.x, t.y);
       this.ghostLayer.addChild(g);
     }
+  }
+
+  // Sicht-Maske der Live-Welt + Badge-Overlay aus den Sichtpolygonen.
+  setVisionMasks(polys) {
+    this._maskPolys = polys;
+    this.currentMaskGfx.clear();
+    for (const poly of polys) if (poly.length >= 3) this.currentMaskGfx.poly(poly.flatMap((p) => [p.x, p.y])).fill(0xffffff);
+    this.liveGroup.mask = this.currentMaskGfx;
+    this.setBadgeMask(polys); // badges-on-top overlay clipped to the same vision
   }
 
   // A "last seen / out of sight" marker: the token's PORTRAIT, processed to match
@@ -851,12 +947,22 @@ export class VttRenderer {
 
   drawGhosts(map, polys, tokens) {
     this.ghostLayer.visible = true;
-    this.ghostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
     const style = map.memoryStyle || 'darkened';
+    const ghosts = [];
+    let sig = `mem|${style}|${map.grid.size}`;
     for (const [id, mem] of Object.entries(this.tokenMemory)) {
       const t = tokens[id];
       const visNow = t && pointInAnyPolygon(t.x, t.y, polys);
       if (visNow) continue; // currently seen live → no ghost
+      ghosts.push(mem);
+      sig += `|${id}:${mem.x},${mem.y},${mem.sizeCells || 1},${mem.name || ''},${mem.imageUrl || ''},${mem.color || ''}`;
+    }
+    // Gleiche Geister wie zuletzt → nichts neu bauen (jeder Geist = Sprite +
+    // Farbfilter + Bild-Laden; vorher bei JEDEM Reconcile komplett neu).
+    if (sig === this._ghostSig) return;
+    this._ghostSig = sig;
+    this.ghostLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    for (const mem of ghosts) {
       const r = ((mem.sizeCells || 1) * map.grid.size) / 2;
       const g = this.grayMarker(r, mem.name, mem.imageUrl, mem.color, style);
       g.position.set(mem.x, mem.y);
@@ -865,6 +971,11 @@ export class VttRenderer {
   }
 
   disableMemoryVision() {
+    if (this._visionOff) return; // schon abgeschaltet → nichts zu tun
+    this._visionOff = true;
+    this._maskPolys = null;
+    this._memPolys = null;
+    this._ghostSig = null;
     this.liveGroup.mask = null;
     // The mask graphics is a child of liveGroup; once it's no longer a mask it
     // would render as a solid white shape, so clear it.
@@ -963,12 +1074,24 @@ export class VttRenderer {
     const s = getState();
     if (s.session.role === 'dm') return false;
     const base = s.maps[s.activeMapId]?.levels?.[0]?.id || null;
-    for (const w of Object.values(s.walls)) {
-      if (w.mapId !== s.activeMapId || (w.level || base) !== level) continue;
-      if (!wallBlocksMovement(w)) continue;
+    for (const w of this.movementWalls(s.activeMapId, level, base)) {
       if (segmentsIntersect(from, to, w.a, w.b)) return true;
     }
     return false;
+  }
+
+  // Bewegungs-blockende Wände einer Karte+Ebene (Öffnungen ausgeschnitten),
+  // gecacht auf den Wand-Stand — vorher wurden bei JEDER Mausbewegung eines
+  // Drags alle Wände aller Karten durchsucht und gefiltert.
+  movementWalls(mapId, level, base) {
+    const key = `${mapId}|${level}|${versions.walls}`;
+    if (this._moveWallsKey !== key) {
+      const s = getState();
+      const raw = Object.values(s.walls).filter((w) => w.mapId === mapId && (w.level || base) === level);
+      this._moveWalls = carveOpenings(raw, carveTol(s.maps[mapId]?.grid?.size)).filter((w) => wallBlocksMovement(w));
+      this._moveWallsKey = key;
+    }
+    return this._moveWalls;
   }
 
   // (placeDoorOnWall wurde entfernt — Türen/Fenster werden immer per
@@ -1024,8 +1147,13 @@ export class VttRenderer {
     const onCtx = (e) => e.preventDefault(); // suppress native menu; we use our own
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('contextmenu', onCtx);
+    // Jede Zeiger-Aktion auf der Karte kann etwas Sichtbares ändern (Hover,
+    // Vorschauen, Pinsel, Drag) → neu zeichnen. In Ruhe bleibt der Canvas still.
+    const onAny = () => { this._dirty = true; };
+    for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'pointerleave']) canvas.addEventListener(ev, onAny, { passive: true });
 
     const onKey = (down) => (e) => {
+      this._dirty = true;
       if (e.key === 'Shift') this.keys.shift = down;
       if (e.code === 'Space') this.keys.space = down;
       if (e.key === 'Alt') { this.keys.alt = down; this._setReveal(!!(this._glowArmed && down)); if (down) e.preventDefault(); }
@@ -1075,6 +1203,7 @@ export class VttRenderer {
     this.removeInput = () => {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onCtx);
+      for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'pointerleave']) canvas.removeEventListener(ev, onAny);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);
       window.removeEventListener('keydown', onAction);
@@ -1305,13 +1434,14 @@ export class VttRenderer {
   // Brief "loop closed" pulse at a map-space point.
   flashAt(x, y) { this.flash = { x, y, at: performance.now() }; }
   tickFlash(now) {
-    if (!this.flash) return;
+    if (!this.flash) return false;
     const t = (now - this.flash.at) / 700;
     this.flashGfx.clear();
-    if (t >= 1) { this.flash = null; return; }
+    if (t >= 1) { this.flash = null; return true; }
     const r = 12 + t * 90;
     this.flashGfx.circle(this.flash.x, this.flash.y, r).stroke({ width: 4, color: 0x53e08a, alpha: (1 - t) * 0.95 });
     this.flashGfx.circle(this.flash.x, this.flash.y, r * 0.5).stroke({ width: 3, color: 0x53e08a, alpha: (1 - t) * 0.6 });
+    return true;
   }
 
   onStageUp() {
@@ -1332,7 +1462,7 @@ export class VttRenderer {
         // junction. Dragged back onto (≈) the start → no leftover wall.
         const grid = getState().maps[getState().activeMapId]?.grid?.size || 70;
         if (nv && Math.hypot(nv.x - d.detach.x, nv.y - d.detach.y) > grid * 0.25) {
-          A.addWall({ mapId: d.detach.mapId, level: d.detach.level, a: { x: d.detach.x, y: d.detach.y }, b: { x: nv.x, y: nv.y }, kind: 'both' });
+          A.addWall({ kind: 'both', ...(d.detach.props || {}), mapId: d.detach.mapId, level: d.detach.level, a: { x: d.detach.x, y: d.detach.y }, b: { x: nv.x, y: nv.y } });
         }
       }
       this.reconcile(); this.wallHandleDrag = null; return;
@@ -1363,6 +1493,7 @@ export class VttRenderer {
       const inBox = (px, py) => px >= x1 && px <= x2 && py >= y1 && py <= y2;
       if (kind === 'walls') {
         const ids = Object.values(s.walls).filter((w) => w.mapId === s.activeMapId
+          && (w.level || lvl) === level
           && inBox((w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2)).map((w) => w.id);
         if (ids.length) A.selectWalls(add && s.ui.selectedWallIds?.length ? [...new Set([...s.ui.selectedWallIds, ...ids])] : ids);
       } else {
@@ -1374,7 +1505,13 @@ export class VttRenderer {
       this.marquee = null;
       return;
     }
+    // Nur Tokens der angezeigten Karte + Ebene (vorher: auch unsichtbare
+    // Tokens anderer Karten/Stockwerke an derselben Stelle).
+    const tMap = s.maps[s.activeMapId];
+    const tBase = tMap?.levels?.[0]?.id || null;
+    const tLevel = tMap ? this.displayedLevel(s, tMap, tBase) : null;
     const inside = Object.values(s.tokens)
+      .filter((t) => t.mapId === s.activeMapId && (t.level || tBase) === tLevel)
       .filter((t) => t.x >= x1 && t.x <= x2 && t.y >= y1 && t.y <= y2)
       .map((t) => t.id);
     if (add) {
@@ -1614,7 +1751,10 @@ export class VttRenderer {
     // drop to bridge the original junction point — the other segment stays put.
     const kinds = welded.map((wt) => s.walls[wt.id]?.kind);
     const detachJunction = welded.length >= 2 && kinds.includes('door') && kinds.some((k) => k && k !== 'door');
-    this.wallHandleDrag = { id, end, welded, detach: detachJunction ? { x: v.x, y: v.y, mapId: w.mapId, level: w.level } : null };
+    // Die Brücken-Wand übernimmt die Eigenschaften der angrenzenden Wand
+    // (vorher immer eine Standard-Wand — z.B. lichtdurchlässig → blockend).
+    const plain = detachJunction ? welded.map((wt) => s.walls[wt.id]).find((ww) => ww && !isOpening(ww) && ww.id !== id) : null;
+    this.wallHandleDrag = { id, end, welded, detach: detachJunction ? { x: v.x, y: v.y, mapId: w.mapId, level: w.level, props: plain ? wallPropsOf(plain) : null } : null };
   }
 
   // Player-switchable lights show a clickable light-switch icon on the map
@@ -1818,6 +1958,16 @@ export class VttRenderer {
   // Umkreise beim Drag/Glide am Token kleben statt nur pro Reconcile (20Hz
   // Store-Position) nachzuziehen.
   drawAuras(tokens, grid) {
+    // Nur neu aufbauen, wenn sich Auren selbst geändert haben — die Position
+    // führt tickAuras pro Frame nach.
+    let sig = `${grid.size}`;
+    for (const t of Object.values(tokens)) {
+      if (!t.auras || !t.auras.length) continue;
+      sig += `|${t.id}:`;
+      for (const a of t.auras) if (a && a.radiusFt > 0) sig += `${a.radiusFt},${a.color || ''};`;
+    }
+    if (sig === this._auraSig && this._auraNodes) return;
+    this._auraSig = sig;
     this.auras.removeChildren().forEach((c) => c.destroy({ children: true }));
     this._auraNodes = new Map();
     for (const t of Object.values(tokens)) {
@@ -1830,7 +1980,8 @@ export class VttRenderer {
           .fill({ color: a.color || '#6c8cff', alpha: 0.1 })
           .stroke({ width: 2, color: a.color || '#6c8cff', alpha: 0.6 }));
       }
-      node.position.set(t.x, t.y);
+      const p = this.tokens.nodes.get(t.id)?.root?.position;
+      node.position.set(p ? p.x : t.x, p ? p.y : t.y);
       this.auras.addChild(node);
       this._auraNodes.set(t.id, node);
     }
@@ -1868,6 +2019,14 @@ export class VttRenderer {
   // ---- light placement / selection / move (DM, light tool) ----
   drawLightMarkers(map, level, base) {
     const s = getState();
+    let sig = `${map.id}|${level}`;
+    for (const lt of Object.values(s.lights)) {
+      if (lt.mapId !== map.id || (lt.level || base) !== level) continue;
+      const sel = s.ui.selectedLightId === lt.id || (s.ui.selectedLightIds || []).includes(lt.id);
+      sig += `|${lt.id}:${lt.x},${lt.y},${lt.color || ''},${lt.icon || ''},${sel ? 1 : 0}`;
+    }
+    if (this.lightMarkers.visible && sig === this._lightMarkerSig) return;
+    this._lightMarkerSig = sig;
     this.lightMarkers.visible = true;
     this.lightMarkers.removeChildren().forEach((c) => c.destroy({ children: true }));
     for (const lt of Object.values(s.lights)) {
@@ -1929,6 +2088,7 @@ export class VttRenderer {
     let best = null;
     for (const w of Object.values(s.walls)) {
       if (w.mapId !== map.id || (w.level || (map.levels?.[0]?.id || null)) !== level) continue;
+      if (isOpening(w)) continue; // Türen/Fenster nicht zerschneiden
       const p = projectOnSeg(pos, w.a, w.b);
       const d = Math.hypot(pos.x - p.x, pos.y - p.y);
       if (d > thresh) continue;
@@ -1938,9 +2098,16 @@ export class VttRenderer {
     }
     if (!best) return null;
     const { w, p } = best;
-    A.removeWall(w.id);
-    A.addWall({ mapId: w.mapId, level: w.level, a: { x: w.a.x, y: w.a.y }, b: { x: p.x, y: p.y }, kind: w.kind, heightFt: w.heightFt, noRoof: w.noRoof });
-    A.addWall({ mapId: w.mapId, level: w.level, a: { x: p.x, y: p.y }, b: { x: w.b.x, y: w.b.y }, kind: w.kind, heightFt: w.heightFt, noRoof: w.noRoof });
+    // Beide Hälften behalten ALLE Eigenschaften der Wand (Block-Overrides,
+    // Durchsicht, Höhe, Farbe …). Vorher gingen u.a. die Licht-/Sicht-
+    // Overrides verloren: eine lichtdurchlässige Wand blockte nach dem
+    // Andocken plötzlich das Licht. Ein Undo-Schritt für die ganze Teilung.
+    const props = wallPropsOf(w);
+    transact(() => {
+      A.removeWall(w.id);
+      A.addWall({ ...props, a: { x: w.a.x, y: w.a.y }, b: { x: p.x, y: p.y } });
+      A.addWall({ ...props, a: { x: p.x, y: p.y }, b: { x: w.b.x, y: w.b.y } });
+    });
     return { x: p.x, y: p.y };
   }
 
@@ -1997,9 +2164,7 @@ export class VttRenderer {
   cellBlockedBetween(aCol, aRow, bCol, bRow, map, level, base) {
     const ac = cellCenter(aCol, aRow, map.grid);
     const bc = cellCenter(bCol, bRow, map.grid);
-    for (const w of Object.values(getState().walls)) {
-      if (w.mapId !== map.id || (w.level || base) !== level) continue;
-      if (!wallBlocksMovement(w)) continue;
+    for (const w of this.movementWalls(map.id, level, base)) {
       if (segmentsIntersect(ac, bc, w.a, w.b)) return true;
     }
     return false;
@@ -2200,8 +2365,11 @@ export class VttRenderer {
   // (used to flash a "docked" confirmation when a new wall snaps onto another).
   snappedToExistingVertex(v) {
     const s = getState();
+    const map = s.maps[s.activeMapId];
+    const base = map?.levels?.[0]?.id || null;
+    const level = map ? this.displayedLevel(s, map, base) : null;
     for (const w of Object.values(s.walls)) {
-      if (w.mapId !== s.activeMapId) continue;
+      if (w.mapId !== s.activeMapId || (w.level || base) !== level) continue;
       if ((Math.abs(w.a.x - v.x) < 0.5 && Math.abs(w.a.y - v.y) < 0.5) || (Math.abs(w.b.x - v.x) < 0.5 && Math.abs(w.b.y - v.y) < 0.5)) return true;
     }
     return false;
@@ -2218,8 +2386,12 @@ export class VttRenderer {
     }
     const thresh = grid.size * 0.5;
     let best = null, bestD = thresh;
+    // Nur Eckpunkte der angezeigten Ebene — sonst rasteten neue Wände an
+    // unsichtbaren Wänden eines anderen Stockwerks ein.
+    const base = s.maps[s.activeMapId].levels?.[0]?.id || null;
+    const level = this.displayedLevel(s, s.maps[s.activeMapId], base);
     for (const w of Object.values(s.walls)) {
-      if (w.mapId !== s.activeMapId) continue;
+      if (w.mapId !== s.activeMapId || (w.level || base) !== level) continue;
       for (const c of [w.a, w.b]) {
         const d = Math.hypot(c.x - pos.x, c.y - pos.y);
         if (d < bestD) { bestD = d; best = c; }
@@ -2274,9 +2446,9 @@ export class VttRenderer {
   // for the tweening token until it reaches the target cell.
   tickTween(now) {
     const tw = this._tween;
-    if (!tw) return;
+    if (!tw) return false;
     const node = this.tokens.nodes.get(tw.id);
-    if (!node) { this._tween = null; return; }
+    if (!node) { this._tween = null; return true; }
     let p = (now - tw.start) / tw.dur;
     const done = p >= 1;
     if (done) { node.root.position.set(tw.toX, tw.toY); this._tween = null; }
@@ -2287,6 +2459,7 @@ export class VttRenderer {
     // Leuchtende Tokens: NUR der Licht-Compositor refresht pro Glide-Frame
     // (Low-Res + 30fps-Deckel dort) — keine volle Reconcile-Pipeline mehr.
     if (getState().tokens[tw.id]?.light) this.refreshLightsLive();
+    return true;
   }
 
   // ---- token drag ----
@@ -2571,6 +2744,14 @@ function makeCursorRevealTexture() {
   g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
   return Texture.from(c);
+}
+
+// Gleiche Sichtpolygone? (elementweise Identität — der Per-Token-Cache liefert
+// bei unveränderter Sicht dieselben Polygon-Objekte)
+function samePolys(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 const filterObj = (obj, pred) => { const o = {}; for (const k in obj) if (pred(obj[k])) o[k] = obj[k]; return o; };

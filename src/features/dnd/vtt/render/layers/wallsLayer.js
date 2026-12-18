@@ -20,7 +20,10 @@ export class WallsLayer {
     this.container.addChild(this.preview);
     this.onWallPointerDown = null; // (id, e)
     this.onWallHandle = null;      // (id, 'a'|'b', e)
+    this._epoch = 0; // erhöht bei geänderten Anzeige-Einstellungen (Wandfarben)
   }
+
+  invalidate() { this._epoch++; }
 
   update(walls, mapId, isDM, selectedId, gridSize = 70, showWalls = false, seenDoorIds = null) {
     this.container.visible = true;
@@ -42,7 +45,19 @@ export class WallsLayer {
       // Editier-Selektion (Endpunkt-Handles, dicke Linie) ist strikt DM-only —
       // Spieler sehen bei Türen/Fenstern IMMER nur das SVG, egal welcher
       // Selektions-Zustand lokal noch herumliegt.
-      this.draw(node, w, isDM && selSet.has(w.id), gridSize);
+      // Nur neu zeichnen, wenn sich die Wand (Store-Objekte werden bei jeder
+      // Änderung ersetzt), ihre Auswahl oder die Darstellung geändert hat —
+      // und unsichtbare Wände gar nicht (vorher: ALLE Wände bei JEDEM Reconcile,
+      // auf UVTT-Karten hunderte Graphics pro Token-Schritt).
+      const sel = isDM && selSet.has(w.id);
+      if (node.root.visible && (node._drawnWall !== w || node._drawnSel !== sel || node._drawnGrid !== gridSize || node._drawnEpoch !== this._epoch)) {
+        this.draw(node, w, sel, gridSize);
+        node._drawnWall = w; node._drawnSel = sel; node._drawnGrid = gridSize; node._drawnEpoch = this._epoch;
+      } else if (!node.root.visible) {
+        // Hit-Fläche trotzdem aktuell halten (unsichtbare Wände sind ohnehin
+        // nicht klickbar, aber die Endpunkte sollen beim Einblenden stimmen).
+        node._wall = w;
+      }
     }
     for (const [id, node] of this.nodes) {
       if (!seen.has(id)) { node.root.destroy({ children: true }); this.nodes.delete(id); }

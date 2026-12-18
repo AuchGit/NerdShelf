@@ -23,6 +23,26 @@ export class TokenLayer {
     this.onTokenPointerDown = null;  // (tokenId, event) => void
     this.onTokenRightClick = null;   // (tokenId, event) => void
     this.onTokenDoubleClick = null;  // (tokenId, event) => void
+    this._epoch = 0; // erhöht bei Anzeige-Einstellungen → alle Tokens neu zeichnen
+  }
+
+  invalidate() { this._epoch++; }
+
+  // Alles, was draw() für dieses Token liest — AUSSER der Position. Ein
+  // Reconcile, das nur Positionen ändert (Drag eines Peers, 20×/s), zeichnet
+  // so kein Token neu (vorher: jedes Token mit neuen Text-/Badge-Objekten).
+  _drawKey(node, t, grid, selected, dmView) {
+    const bh = this._bloodHp && this._bloodHp[t.id];
+    const turn = this._turnId === t.id ? 1 : this._nextId === t.id ? 2 : 0;
+    return [
+      this._epoch, grid.size, selected ? 1 : 0, dmView ? 1 : 0, this._viewerId, this._bloody ? 1 : 0,
+      turn, this._hoverId === t.id ? 1 : 0, this._markerScope, this._markerView, this._markerStyle,
+      this._badgeScale, this._acScale, this._elev[t.id] || 0, bh ? `${bh.hp}/${bh.hpMax}` : '',
+      t.sizeCells, t.kind, t.ownerId, (t.controllers || []).join(','), t.color, t.imageUrl,
+      // Bild-Ladeversuch zurückgesetzt (Fehlschlag) → erneut zeichnen = neu laden.
+      t.imageUrl ? (node.url === t.imageUrl ? 1 : 0) : 2,
+      t.hp, t.hpMax, t.bloodied, t.name, t.ac, (t.conditions || []).join(','), t.light?.icon || '',
+    ].join('|');
   }
 
   update(tokens, grid, selectedIds, draggingId, hiddenTokens, dmView = false, viewerId = null, bloody = false, elevations = null, turn = null, badgeScale = 1, bloodHp = null, acScale = 1) {
@@ -38,7 +58,12 @@ export class TokenLayer {
       if (!node) node = this.create(t);
       // Hidden from a player by dynamic fog (token sits in unseen/occluded space).
       node.root.visible = !(hiddenTokens && hiddenTokens.has(t.id));
-      this.draw(node, t, grid, selSet.has(t.id), dmView);
+      const sel = selSet.has(t.id);
+      const key = this._drawKey(node, t, grid, sel, dmView);
+      if (node.drawKey !== key) {
+        this.draw(node, t, grid, sel, dmView);
+        node.drawKey = this._drawKey(node, t, grid, sel, dmView);
+      }
       // While dragging this token locally, the renderer drives its position
       // directly for zero-lag feel; skip store-driven repositioning then.
       // Otherwise we set the TARGET and ease toward it each frame (tickTokens)
@@ -59,19 +84,23 @@ export class TokenLayer {
   // Ease every token toward its target position (call each frame from the
   // ticker). Smooths remote/networked moves. `skipId` = the token the renderer
   // is driving directly (local drag / WASD tween) — left untouched.
+  // Liefert true, wenn sich etwas bewegt hat (der Renderer zeichnet dann neu).
   tickTokens(skipId) {
+    let moved = false;
     for (const [id, node] of this.nodes) {
       const p = node.root.position;
       if (id !== skipId && node._tx != null) {
         const dx = node._tx - p.x, dy = node._ty - p.y;
-        if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) { if (dx || dy) p.set(node._tx, node._ty); }
-        else p.set(p.x + dx * 0.3, p.y + dy * 0.3);
+        if (Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) { if (dx || dy) { p.set(node._tx, node._ty); moved = true; } }
+        else { p.set(p.x + dx * 0.3, p.y + dy * 0.3); moved = true; }
       }
       // Glue each token's badge overlay to its body every frame (covers the
       // WASD tween / drag / ease alike).
-      node.badgeRoot.position.copyFrom(p);
-      node.badgeRoot.visible = node.root.visible;
+      const b = node.badgeRoot;
+      if (b.position.x !== p.x || b.position.y !== p.y) { b.position.copyFrom(p); moved = true; }
+      if (b.visible !== node.root.visible) { b.visible = node.root.visible; moved = true; }
     }
+    return moved;
   }
 
   create(t) {

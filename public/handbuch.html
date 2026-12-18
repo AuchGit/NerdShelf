@@ -868,11 +868,12 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </table></div>
 
   <h3>Wände, Türen und Fenster</h3>
-  <p>Werkzeug <span class="ui">🧱 Wände</span>: klicken setzt Eckpunkte, die Wand wächst als zusammenhängender Zug weiter. <kbd>Esc</kbd>, <kbd>Enter</kbd> oder ein Rechtsklick beendet den Zug, <kbd>Shift</kbd> platziert frei ohne Einrasten.</p>
+  <p>Werkzeug <span class="ui">🧱 Wände</span>: klicken setzt Eckpunkte, die Wand wächst als zusammenhängender Zug weiter. <kbd>Esc</kbd>, <kbd>Enter</kbd> oder ein Rechtsklick beendet den Zug, <kbd>Strg</kbd> platziert frei ohne Einrasten. Klickst du beim Zeichnen mitten auf eine bestehende Wand, wird sie dort geteilt und dein Zug dockt an — beide Teile behalten alle Eigenschaften der Wand.</p>
   <ul>
     <li>Die Wandtypen in der Werkzeugleiste sind <b>Vorlagen</b> für drei Schalter: blockiert <b>Bewegung</b>, blockiert <b>Licht</b>, blockiert <b>Sicht</b>. Im Editor siehst du das tatsächliche Verhalten und kannst es je Wand abweichend setzen.</li>
     <li><b>Sicht</b> hat zwei Zusatzfelder in ft: ab welcher Nähe man hindurchsieht (0 = nie) und wie weit dahinter (0 = unbegrenzt) — damit baust du Fenster, Brüstungen und Deckung.</li>
-    <li><b>Türen</b> setzt du mit zwei Klicks auf Gitterpunkte. Ein Klick mit dem Auswahl-Werkzeug öffnet und schließt sie — auch Spieler dürfen das. Die Auswahl bleibt dabei erhalten.</li>
+    <li><b>Türen</b> und <b>Fenster</b> setzt du mit zwei Klicks auf Gitterpunkte. Ein Klick mit dem Auswahl-Werkzeug öffnet und schließt sie — auch Spieler dürfen das. Die Auswahl bleibt dabei erhalten.</li>
+    <li>Setzt du eine Tür oder ein Fenster <b>auf eine bestehende Wand</b>, spart die Wand die Öffnung automatisch aus: Eine offene Tür lässt Licht, Sicht und Bewegung durch, und der Raum gilt weiter als geschlossen. Verschiebst oder löschst du die Tür, ist die Wand an der Stelle wieder zu.</li>
     <li><b>Doppelklick</b> auf eine Wand wählt den ganzen Zug bzw. die geschlossene Schleife aus. <kbd>Strg</kbd> beim Ziehen eines Endpunkts löst ihn aus dem Verbund.</li>
   </ul>
 
@@ -1460,7 +1461,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Doppelklick</b> auf Token</td><td>Statblock oder Charakterbogen öffnen.</td></tr>
       <tr><td class="k"><b>Rechtsklick</b> auf Token</td><td>Token-Menü: Trefferpunkte, Zustände, Licht, Größe.</td></tr>
       <tr><td class="k"><kbd>Shift</kbd> + Klick · Rahmen ziehen</td><td>Mehrere Tokens auswählen.</td></tr>
-      <tr><td class="k"><kbd>Alt</kbd> + Klick</td><td>Stelle anpingen (auch über das Ping-Werkzeug).</td></tr>
+      <tr><td class="k"><kbd>Alt</kbd> + Klick</td><td>Stelle anpingen (auch über das Ping-Werkzeug). Alle am Tisch sehen den Ping.</td></tr>
+      <tr><td class="k"><kbd>Strg</kbd> + <kbd>Alt</kbd> + Klick</td><td>Nur Spielleitung: Fokus-Ping — die Ansicht aller Spieler schwenkt zu der Stelle.</td></tr>
       <tr><td class="k"><kbd>Shift</kbd> beim Würfeln</td><td>Im Wurf-Fenster als kritischer Treffer werfen.</td></tr>
       <tr><td class="k"><kbd>?</kbd></td><td>Kürzel-Übersicht ein- und ausblenden.</td></tr>
     </tbody>
@@ -1470,7 +1472,9 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Eingabe</th><th>Wirkung</th></tr></thead>
     <tbody>
-      <tr><td class="k"><kbd>Shift</kbd> beim Platzieren</td><td>Frei platzieren, ohne am Raster einzurasten.</td></tr>
+      <tr><td class="k"><kbd>Strg</kbd> beim Platzieren</td><td>Wände, Türen, Fenster, Tokens und Zonen frei platzieren, ohne am Raster einzurasten.</td></tr>
+      <tr><td class="k"><kbd>Shift</kbd> + Rahmen ziehen</td><td>Im Wand- bzw. Licht-Werkzeug mehrere Wände bzw. Lichter auswählen.</td></tr>
+      <tr><td class="k"><kbd>Shift</kbd> beim Endpunkt-Ziehen</td><td>Wand-Endpunkt frei ziehen, ohne Einrasten.</td></tr>
       <tr><td class="k"><kbd>Esc</kbd> · <kbd>Enter</kbd></td><td>Wandzug beenden, Tür- oder Fenster-Entwurf abbrechen.</td></tr>
       <tr><td class="k"><b>Doppelklick</b> auf Wand</td><td>Ganzen Wandzug bzw. die Schleife auswählen.</td></tr>
       <tr><td class="k"><kbd>Entf</kbd> · <kbd>Backspace</kbd></td><td>Ausgewähltes Element löschen.</td></tr>

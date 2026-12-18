@@ -11,7 +11,7 @@
 //     from the adapter call `applyRemote(op)` (same reducer, no re-broadcast).
 //     UI never knows whether it's local or networked.
 
-import { ROLES } from '../lib/constants';
+import { ROLES, PING_TTL_MS } from '../lib/constants';
 import { segmentsIntersect } from '../lib/visibility';
 
 // When a token moves across a "see-through" loop wall, it flips inside↔outside
@@ -145,6 +145,14 @@ function hydrate(snap) {
 let undoStack = [];
 let redoStack = [];
 let applyingHistory = false;
+// Mehrteilige Aktionen (z.B. Tür in eine Wand setzen = Wand teilen + Tür
+// anlegen) landen über transact() als EIN Undo-Schritt im Verlauf.
+let undoGroup = null;
+// Zusammenhängende Update-Einträge oben auf dem Stack (für das Zusammenfassen
+// von Drags — auch mehrerer gleichzeitig gezogener Objekte, z.B. verschweißte
+// Wand-Endpunkte, die sich abwechseln).
+let updateRun = []; // [{ inv, at }]
+const UPDATE_COLLAPSE_MS = 1500;
 
 function inverseOf(op) {
   const st = state;
@@ -177,34 +185,85 @@ function pushUndo(op) {
   // Collapse a run of token moves (a drag) into one undo entry.
   if (op.type === 'token/move') {
     const last = undoStack[undoStack.length - 1];
-    if (last && last.type === 'token/move' && last.id === op.id) return;
+    if (!undoGroup && last && last.type === 'token/move' && last.id === op.id) return;
+  }
+  // Ebenso einen Lauf gleichartiger Updates desselben Objekts (Licht ziehen,
+  // Wand-Endpunkt ziehen, Mausrad-Größe …): sonst füllte EIN Drag den ganzen
+  // Verlauf und Strg+Z nähme nur den letzten Mausschritt zurück.
+  const now = Date.now();
+  const isUpdate = op.type.endsWith('/update') && !!op.patch;
+  if (!undoGroup && isUpdate) {
+    const keys = Object.keys(op.patch);
+    const hit = updateRun.find((u) => u.inv.type === op.type && u.inv.id === op.id
+      && now - u.at < UPDATE_COLLAPSE_MS && keys.every((k) => k in u.inv.patch));
+    if (hit) { hit.at = now; return; }
   }
   const inv = inverseOf(op);
   if (!inv) return;
+  if (undoGroup) { undoGroup.push(inv); return; }
   undoStack.push(inv);
+  if (isUpdate) { updateRun.push({ inv, at: now }); if (updateRun.length > 16) updateRun.shift(); }
+  else updateRun = [];
   redoStack = []; // a fresh edit invalidates the redo branch
   if (undoStack.length > 100) undoStack.shift();
 }
 
+// Führt `fn` aus; alle darin per apply() gemachten Änderungen sind danach EIN
+// Undo-Schritt. Verschachtelt sich (innere transact-Aufrufe zählen zur äußeren).
+export function transact(fn) {
+  if (undoGroup || applyingHistory) return fn();
+  undoGroup = [];
+  try { return fn(); }
+  finally {
+    const g = undoGroup;
+    undoGroup = null;
+    if (g.length) {
+      undoStack.push(g.length === 1 ? g[0] : { type: '__group', ops: g });
+      updateRun = [];
+      redoStack = [];
+      if (undoStack.length > 100) undoStack.shift();
+    }
+  }
+}
+
+// Einen Verlaufs-Eintrag anwenden (auch Gruppen, rückwärts) und den Eintrag
+// für die Gegenrichtung liefern (Inverse jeweils VOR dem Anwenden gelesen).
+function applyHistoryEntry(entry) {
+  if (entry.type === '__group') {
+    const back = [];
+    for (let i = entry.ops.length - 1; i >= 0; i--) {
+      const inv = applyHistoryEntry(entry.ops[i]);
+      if (inv) back.push(inv);
+    }
+    return back.length ? { type: '__group', ops: back } : null;
+  }
+  const inv = inverseOf(entry);
+  noteEdit(entry);
+  reduce(entry);
+  adapter?.send(entry);
+  return inv;
+}
+
 export function undo() {
-  const inv = undoStack.pop();
-  if (!inv) return;
-  // Inverse of the inverse (read from CURRENT state, before applying) = redo.
-  const redoOp = inverseOf(inv);
+  const entry = undoStack.pop();
+  if (!entry) return;
+  updateRun = [];
+  let redoEntry;
   applyingHistory = true;
-  try { reduce(inv); emit(); adapter?.send(inv); }
+  try { redoEntry = applyHistoryEntry(entry); emit(); }
   finally { applyingHistory = false; }
-  if (redoOp) { redoStack.push(redoOp); if (redoStack.length > 100) redoStack.shift(); }
+  if (redoEntry) { redoStack.push(redoEntry); if (redoStack.length > 100) redoStack.shift(); }
 }
 
 export function redo() {
-  const op = redoStack.pop();
-  if (!op) return;
-  const inv = inverseOf(op);
+  const entry = redoStack.pop();
+  if (!entry) return;
+  updateRun = [];
+  let undoEntry;
   applyingHistory = true;
-  try { reduce(op); emit(); adapter?.send(op); }
+  try { undoEntry = applyHistoryEntry(entry); emit(); }
   finally { applyingHistory = false; }
-  if (inv) undoStack.push(inv);
+  if (undoEntry) undoStack.push(undoEntry);
 }
 
 // Local mutation entry point: apply + broadcast.
@@ -229,6 +288,7 @@ const LOCAL_WALL_GUARD_MS = 2000;
 
 export function apply(op) {
   pushUndo(op);
+  noteEdit(op);
   if (op.type === 'token/move') _localMoveAt.set(op.id, Date.now());
   if (op.type === 'light/update' && op.patch && 'enabled' in op.patch) _localLightAt.set(op.id, Date.now());
   if (op.type === 'wall/update' && op.patch && 'open' in op.patch) _localWallAt.set(op.id, Date.now());
@@ -240,6 +300,16 @@ export function apply(op) {
 // Inbound from a peer / backstop: apply only, never re-broadcast (avoids echo
 // loops). Position from a token echo is dropped if WE moved that token just now.
 export function applyRemote(op) {
+  if (!op || !op.type) return;
+  // Pings: mit der EIGENEN Uhr neu stempeln (die Uhren der Clients laufen nicht
+  // synchron — mit fremdem Zeitstempel startete die Animation mitten drin oder
+  // gar nicht) und lokal auslaufen lassen.
+  if (op.type === 'ping/add') {
+    const p = op.ping;
+    if (!p || state.pings.some((q) => q.id === p.id)) return;
+    op = { ...op, ping: { ...p, at: Date.now() } };
+    setTimeout(() => applyLocal({ type: 'ping/expire', id: p.id }), p.ttl || PING_TTL_MS);
+  }
   const recent = (id) => (Date.now() - (_localMoveAt.get(id) || 0)) < LOCAL_MOVE_GUARD_MS;
   if (op.type === 'token/move' && recent(op.id)) return; // our own stale echo
   if (op.type === 'token/add' && op.token && recent(op.token.id)) {
@@ -261,8 +331,132 @@ export function applyRemote(op) {
     if (!Object.keys(rest).length) return;
     op = { ...op, patch: rest };
   }
+  // DB-Rückmeldung (postgres_changes): Felder, die gerade erst per Op geändert
+  // wurden, behalten ihren aktuellen Wert (die Rückmeldung ist dafür veraltet);
+  // die jüngste Rückmeldung wird nach dem Schutzfenster noch einmal abgeglichen.
+  // Ops von Peers (Broadcast) sind dagegen frisch und markieren ihre Felder.
+  if (op.__db) op = guardDbEcho(op);
+  else noteEdit(op);
+  // Nichts geändert (typisch: die Rückmeldung der EIGENEN Schreibaktion) →
+  // kein emit, keine Versions-Erhöhung, kein Neuaufbau der Licht-/Sicht-Caches.
+  if (isNoop(op)) return;
   reduce(op);
   emit();
+}
+
+// ---- Echo-Schutz & No-Op-Erkennung ----------------------------------------
+const ENTITY = { token: 'tokens', wall: 'walls', light: 'lights', zone: 'zones', transition: 'transitions', map: 'maps' };
+const EDIT_GUARD_MS = 2500;
+const _editAt = new Map();   // `${kind}:${id}` -> Map(feld -> zeitpunkt)
+const _deferred = new Map(); // `${kind}:${id}` -> timer der Wiedervorlage
+
+function opParts(type) {
+  const i = type.indexOf('/');
+  return i < 0 ? [type, ''] : [type.slice(0, i), type.slice(i + 1)];
+}
+
+// Merkt sich, welche Felder eines Objekts gerade per Op geändert wurden.
+function noteEdit(op) {
+  const [kind, verb] = opParts(op.type);
+  if (!ENTITY[kind]) return;
+  let id; let fields;
+  if (verb === 'update' && op.patch) { id = op.id; fields = Object.keys(op.patch); }
+  else if (verb === 'move') { id = op.id; fields = ['x', 'y']; }
+  else if (verb === 'setGrid') { id = op.mapId; fields = ['grid']; }
+  else return;
+  const key = `${kind}:${id}`;
+  let m = _editAt.get(key);
+  if (!m) {
+    m = new Map();
+    _editAt.set(key, m);
+    if (_editAt.size > 2000) _editAt.delete(_editAt.keys().next().value);
+  }
+  const now = Date.now();
+  for (const f of fields) m.set(f, now);
+}
+
+function guardDbEcho(op) {
+  const [kind, verb] = opParts(op.type);
+  if (verb !== 'add' || !ENTITY[kind]) return op;
+  const ent = op[kind];
+  if (!ent || ent.id == null) return op;
+  const key = `${kind}:${ent.id}`;
+  const edits = _editAt.get(key);
+  const cur = state[ENTITY[kind]][ent.id];
+  if (!edits || !cur) return op;
+  const now = Date.now();
+  let guarded = null;
+  let until = 0;
+  for (const [f, ts] of edits) {
+    if (now - ts >= EDIT_GUARD_MS || !(f in ent)) continue;
+    (guarded ||= {})[f] = cur[f];
+    until = Math.max(until, ts + EDIT_GUARD_MS);
+  }
+  if (!guarded) return op;
+  clearTimeout(_deferred.get(key));
+  const timer = setTimeout(() => {
+    if (_deferred.get(key) !== timer) return;
+    _deferred.delete(key);
+    applyRemote(op);
+  }, until - now + 30);
+  _deferred.set(key, timer);
+  return { ...op, [kind]: { ...ent, ...guarded } };
+}
+
+// Strukturvergleich für Sync-Daten: null ≙ undefined (DB-Zeilen tragen leere
+// Spalten als null), Zahlen mit Toleranz (real-Spalten kommen als float4 zurück).
+function same(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return a == null && b == null;
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
+  if (typeof a !== 'object' || typeof b !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!same(a[i], b[i])) return false;
+    return true;
+  }
+  for (const k in a) if (!same(a[k], b[k])) return false;
+  for (const k in b) if (!(k in a) && b[k] != null) return false;
+  return true;
+}
+
+function isNoop(op) {
+  const [kind, verb] = opParts(op.type);
+  const coll = ENTITY[kind];
+  if (coll) {
+    const all = state[coll];
+    switch (verb) {
+      case 'add': {
+        const ent = op[kind];
+        const cur = ent && all[ent.id];
+        if (!cur) return false;
+        // token/add führt nur gesetzte Felder zusammen (siehe Reducer).
+        if (kind === 'token') { for (const k in ent) if (ent[k] != null && !same(cur[k], ent[k])) return false; return true; }
+        return same(cur, ent);
+      }
+      case 'update': {
+        const cur = all[op.id];
+        if (!cur) return true; // Reducer ignoriert unbekannte Objekte ohnehin
+        for (const k in op.patch || {}) if (!same(cur[k], op.patch[k])) return false;
+        return true;
+      }
+      case 'move': { const cur = all[op.id]; return !cur || (cur.x === op.x && cur.y === op.y); }
+      case 'remove': return !all[op.id];
+      case 'setGrid': { const cur = all[op.mapId]; return !cur || same(cur.grid, { ...cur.grid, ...op.grid }); }
+      default: return false;
+    }
+  }
+  switch (op.type) {
+    case 'initiative/set': return same(state.initiative, op.initiative);
+    case 'journal/set': return same(state.journal, op.journal || []);
+    case 'handout/present': return (state.presentedHandout || null) === (op.id || null);
+    case 'session/pause': return state.paused === !!op.paused;
+    case 'relay/announce': return (state.ui.announcedRelayUrl || null) === (op.url || null);
+    case 'fog/reveal':
+    case 'fog/hide': return !!op.id && (state.fog[op.mapId]?.stamps || []).some((st) => st.id === op.id);
+    default: return false;
+  }
 }
 
 // ---- change counters --------------------------------------------------------
@@ -413,14 +607,17 @@ function reduce(op) {
     // Manual fog = an ORDERED list of brush stamps; later strokes override
     // earlier ones (reveal erases a previous hide and vice-versa). The renderer
     // replays them into a bitmap mask.
-    case 'fog/reveal': {
-      const f = state.fog[op.mapId] || { stamps: [] };
-      state.fog[op.mapId] = { stamps: [...(f.stamps || []), { poly: op.polygon, mode: 'reveal' }] };
-      break;
-    }
+    case 'fog/reveal':
     case 'fog/hide': {
       const f = state.fog[op.mapId] || { stamps: [] };
-      state.fog[op.mapId] = { stamps: [...(f.stamps || []), { poly: op.polygon, mode: 'hide' }] };
+      const stamps = f.stamps || [];
+      // Mit Stempel-Id: die DB-Rückmeldung desselben Stempels nicht doppelt
+      // anhängen (sonst lag jeder Pinselstrich zweimal in der Liste und eine
+      // verspätete Rückmeldung konnte ein späteres Verdecken wieder aufdecken).
+      if (op.id && stamps.some((st) => st.id === op.id)) break;
+      const stamp = { poly: op.polygon, mode: op.type === 'fog/hide' ? 'hide' : 'reveal' };
+      if (op.id) stamp.id = op.id;
+      state.fog[op.mapId] = { stamps: [...stamps, stamp] };
       break;
     }
     case 'fog/reset':

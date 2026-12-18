@@ -12,6 +12,7 @@ export class Viewport {
   constructor(world, app) {
     this.world = world; // Pixi Container
     this.app = app;
+    this.onChange = null; // () => void — der Renderer zeichnet daraufhin neu
   }
 
   get scale() { return this.world.scale.x; }
@@ -31,6 +32,7 @@ export class Viewport {
   panBy(dxScreen, dyScreen) {
     this.world.position.x += dxScreen;
     this.world.position.y += dyScreen;
+    this.onChange?.();
   }
 
   /** Zoom keeping the map point under the cursor fixed (screen px focus). */
@@ -42,6 +44,7 @@ export class Viewport {
     // shift world so `before` stays under the cursor
     this.world.position.x += (after.x - before.x) * next;
     this.world.position.y += (after.y - before.y) * next;
+    this.onChange?.();
   }
 
   /** Fit a map of given map-space size into the canvas with padding. */
@@ -58,6 +61,7 @@ export class Viewport {
       (sw - mapWidth * scale) / 2,
       (sh - mapHeight * scale) / 2,
     );
+    this.onChange?.();
   }
 
   /** Center the view on a map-space point without changing the zoom. */
@@ -66,6 +70,7 @@ export class Viewport {
     const sh = this.app.renderer.height;
     const s = this.world.scale.x;
     this.world.position.set(sw / 2 - x * s, sh / 2 - y * s);
+    this.onChange?.();
   }
 }
 

@@ -15,10 +15,13 @@
 // get a public URL.
 
 import { toast } from '../lib/toast';
+import { HotOps } from './hotOps';
 
 const BUCKET = 'vtt-maps';
 const MOVE_DEBOUNCE_MS = 250;
-const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === '__reqState' || t === '__snapshot' || t === 'session/set' || t === 'ruler/set' || t.startsWith('ping/');
+// Pings gehen live an alle (Broadcast, ohne DB); ihr Auslaufen macht jeder
+// Client selbst.
+const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === '__reqState' || t === '__snapshot' || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
 
 export class SupabaseAdapter {
   constructor({ supabase, campaignId, userId }) {
@@ -28,7 +31,15 @@ export class SupabaseAdapter {
     this.handler = null;
     this.channel = null;
     this.senderId = `${userId}:${Math.random().toString(36).slice(2)}`;
-    this._moveTimers = new Map(); // tokenId -> timeout (debounced position writes)
+    this._moveTimers = new Map(); // tokenId -> { timer, op } (debounced position writes)
+    // Drag-Updates (Licht, Zone, Wand-Endpunkt, …): Broadcast ≤20 Hz pro
+    // Objekt, DB-Schreiben gebündelt statt pro Mausbewegung.
+    this._hot = new HotOps({ emit: (op) => this._broadcast(op), persist: (op) => this._persistReport(op) });
+    // Zuletzt gesehene campaign_state-Werte: eine Zeilen-Änderung (z.B. das
+    // Würfelprotokoll) meldet nur die Felder weiter, die sich wirklich geändert
+    // haben — vorher setzte JEDE Änderung u.a. die aktive Karte neu und warf
+    // Spieler aus der Karte, die sie gerade ansahen.
+    this._meta = {};
   }
 
   onMessage(fn) { this.handler = fn; }
@@ -40,6 +51,7 @@ export class SupabaseAdapter {
 
   async connect() {
     const snapshot = await this.fetchSnapshot();
+    this._snapJson = safeJson(snapshot);
     this.handler?.({ type: '__snapshot', snapshot });
 
     const cid = this.campaignId;
@@ -65,7 +77,9 @@ export class SupabaseAdapter {
       if (status === 'SUBSCRIBED' && !this._converged) {
         this._converged = true;
         this.fetchSnapshot()
-          .then((s) => this.handler?.({ type: '__snapshot', snapshot: s }))
+          // Identisch mit dem ersten Laden (der Normalfall) → kein zweiter
+          // kompletter Neuaufbau aller Licht-/Sicht-Caches.
+          .then((s) => { if (safeJson(s) !== this._snapJson) this.handler?.({ type: '__snapshot', snapshot: s }); })
           .catch(() => { /* backstop + next op will still converge */ });
       }
     });
@@ -73,24 +87,39 @@ export class SupabaseAdapter {
 
   send(op) {
     if (LOCAL_ONLY(op.type)) return;
+    // Drag-Updates: gebündelt (Broadcast + DB) — siehe hotOps.js.
+    if (this._hot.offer(op)) return;
+    this._hot.flush(); // ausstehende Updates zuerst, Reihenfolge bleibt erhalten
     // 2) broadcast immediately
-    this.channel?.send({ type: 'broadcast', event: 'op', payload: { senderId: this.senderId, op } });
+    this._broadcast(op);
     // 3) durable write (token drags debounced)
     if (op.type === 'token/move') this.debouncedMove(op);
-    else {
-      this.persist(op)
-        .then((res) => { if (res?.error) { console.warn('[vtt] persist error', op.type, res.error.message); toast(`Änderung nicht gespeichert (${op.type}) — ${res.error.message}`); } })
-        .catch((err) => { console.warn('[vtt] persist failed', op.type, err?.message); toast(`Änderung nicht gespeichert (${op.type})`); });
-    }
+    else this._persistReport(op);
+  }
+
+  _broadcast(op) {
+    this.channel?.send({ type: 'broadcast', event: 'op', payload: { senderId: this.senderId, op } });
+  }
+
+  _persistReport(op) {
+    this.persist(op)
+      .then((res) => { if (res?.error) { console.warn('[vtt] persist error', op.type, res.error.message); toast(`Änderung nicht gespeichert (${op.type}) — ${res.error.message}`); } })
+      .catch((err) => { console.warn('[vtt] persist failed', op.type, err?.message); toast(`Änderung nicht gespeichert (${op.type})`); });
   }
 
   debouncedMove(op) {
-    clearTimeout(this._moveTimers.get(op.id));
-    this._moveTimers.set(op.id, setTimeout(() => {
-      this._moveTimers.delete(op.id);
-      this.sb.from('vtt_tokens').update({ x: op.x, y: op.y }).eq('id', op.id)
-        .then(({ error }) => error && console.warn('[vtt] move write', error.message));
-    }, MOVE_DEBOUNCE_MS));
+    clearTimeout(this._moveTimers.get(op.id)?.timer);
+    const timer = setTimeout(() => this._writeMove(op.id), MOVE_DEBOUNCE_MS);
+    this._moveTimers.set(op.id, { timer, op });
+  }
+
+  _writeMove(id) {
+    const e = this._moveTimers.get(id);
+    if (!e) return;
+    this._moveTimers.delete(id);
+    clearTimeout(e.timer);
+    this.sb.from('vtt_tokens').update({ x: e.op.x, y: e.op.y }).eq('id', id)
+      .then(({ error }) => error && console.warn('[vtt] move write', error.message));
   }
 
   async persist(op) {
@@ -124,8 +153,8 @@ export class SupabaseAdapter {
       case 'light/update':  return sb.from('vtt_lights').update(lightPatchToRow(op.patch)).eq('id', op.id);
       case 'light/remove':  return sb.from('vtt_lights').delete().eq('id', op.id);
 
-      case 'fog/reveal':    return sb.from('vtt_fog').insert({ id: 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'reveal' });
-      case 'fog/hide':      return sb.from('vtt_fog').insert({ id: 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'hide' });
+      case 'fog/reveal':    return sb.from('vtt_fog').insert({ id: op.id || 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'reveal' });
+      case 'fog/hide':      return sb.from('vtt_fog').insert({ id: op.id || 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'hide' });
       case 'fog/reset':     return sb.from('vtt_fog').delete().eq('map_id', op.mapId);
 
       case 'initiative/set': return sb.from('vtt_campaign_state').upsert({ campaign_id: cid, initiative: op.initiative });
@@ -174,6 +203,7 @@ export class SupabaseAdapter {
       console.warn('[vtt] snapshot load errors:', errs.map((r) => r.error.message).join('; '));
       toast('Kampagnen-Daten unvollständig geladen — wird automatisch erneut versucht', 'warning');
     }
+    if (meta.data) this._noteMeta(meta.data);
     return {
       maps: keyBy((maps.data || []).map((r) => this.rowToMap(r))),
       tokens: keyBy((tokens.data || []).map(rowToToken)),
@@ -192,8 +222,33 @@ export class SupabaseAdapter {
     };
   }
 
+  // campaign_state-Feld seit der letzten Zeile geändert? (merkt sich den Wert)
+  _metaChanged(field, value) {
+    const v = safeJson(value ?? null);
+    if (this._meta[field] === v) return false;
+    this._meta[field] = v;
+    return true;
+  }
+
+  _noteMeta(row) {
+    this._metaChanged('active', row.active_map_id || null);
+    this._metaChanged('journal', row.journal || null);
+    this._metaChanged('handout', row.presented_handout || null);
+    this._metaChanged('paused', !!row.paused);
+    this._metaChanged('relay', row.relay_url || null);
+    this._metaChanged('initiative', row.initiative || null);
+  }
+
   // postgres_changes row event → store op (for the backstop path).
+  // `__db` markiert die Herkunft: der Store schützt damit frisch geänderte
+  // Felder vor veralteten Rückmeldungen und überspringt identische.
   rowEventToOp(table, e) {
+    const op = this._rowEventToOp(table, e);
+    if (op) op.__db = true;
+    return op;
+  }
+
+  _rowEventToOp(table, e) {
     const del = e.eventType === 'DELETE';
     const row = del ? e.old : e.new;
     if (!row) return null;
@@ -204,15 +259,15 @@ export class SupabaseAdapter {
       case 'vtt_transitions': return del ? { type: 'transition/remove', id: row.id } : { type: 'transition/add', transition: rowToTransition(row) };
       case 'vtt_lights':      return del ? { type: 'light/remove', id: row.id } : { type: 'light/add', light: rowToLight(row) };
       case 'vtt_maps':        return del ? { type: 'map/remove', id: row.id } : { type: 'map/add', map: this.rowToMap(row) };
-      case 'vtt_fog':         return del ? { type: 'fog/reset', mapId: row.map_id } : { type: row.mode === 'hide' ? 'fog/hide' : 'fog/reveal', mapId: row.map_id, polygon: row.polygon };
+      case 'vtt_fog':         return del ? { type: 'fog/reset', mapId: row.map_id } : { type: row.mode === 'hide' ? 'fog/hide' : 'fog/reveal', id: row.id, mapId: row.map_id, polygon: row.polygon };
       case 'vtt_campaign_state':
         if (del) return null;
-        if (row.active_map_id) this.handler?.({ type: 'map/setActive', mapId: row.active_map_id });
-        if (row.journal) this.handler?.({ type: 'journal/set', journal: row.journal });
-        this.handler?.({ type: 'handout/present', id: row.presented_handout || null });
-        this.handler?.({ type: 'session/pause', paused: !!row.paused });
-        this.handler?.({ type: 'relay/announce', url: row.relay_url || null });
-        return row.initiative ? { type: 'initiative/set', initiative: row.initiative } : null;
+        if (row.active_map_id && this._metaChanged('active', row.active_map_id)) this.handler?.({ type: 'map/setActive', mapId: row.active_map_id });
+        if (row.journal && this._metaChanged('journal', row.journal)) this.handler?.({ type: 'journal/set', journal: row.journal });
+        if (this._metaChanged('handout', row.presented_handout || null)) this.handler?.({ type: 'handout/present', id: row.presented_handout || null });
+        if (this._metaChanged('paused', !!row.paused)) this.handler?.({ type: 'session/pause', paused: !!row.paused });
+        if (this._metaChanged('relay', row.relay_url || null)) this.handler?.({ type: 'relay/announce', url: row.relay_url || null });
+        return row.initiative && this._metaChanged('initiative', row.initiative) ? { type: 'initiative/set', initiative: row.initiative } : null;
       default: return null;
     }
   }
@@ -245,7 +300,11 @@ export class SupabaseAdapter {
   }
 
   disconnect() {
-    for (const t of this._moveTimers.values()) clearTimeout(t);
+    // Ausstehende Schreibvorgänge NICHT verwerfen, sondern jetzt schreiben —
+    // sonst ging z.B. die Endposition eines gerade gezogenen Tokens verloren.
+    this._hot.flush();
+    this._hot.flushPersist();
+    for (const id of [...this._moveTimers.keys()]) this._writeMove(id);
     if (this.channel) this.sb.removeChannel(this.channel);
   }
 }
@@ -429,12 +488,13 @@ function rowToLight(r) {
 }
 
 function keyBy(arr) { const o = {}; for (const e of arr) o[e.id] = e; return o; }
+function safeJson(v) { try { return JSON.stringify(v); } catch { return String(Math.random()); } }
 function foldFog(rows) {
   const out = {};
   // Replay in insertion order so reveal/hide overrides are preserved on reload.
   const sorted = [...rows].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
   for (const r of sorted) {
-    (out[r.map_id] ??= { stamps: [] }).stamps.push({ poly: r.polygon, mode: r.mode === 'hide' ? 'hide' : 'reveal' });
+    (out[r.map_id] ??= { stamps: [] }).stamps.push({ id: r.id, poly: r.polygon, mode: r.mode === 'hide' ? 'hide' : 'reveal' });
   }
   return out;
 }
