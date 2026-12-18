@@ -463,19 +463,22 @@ export class VttRenderer {
         return poly;
       };
       const visiblePolys = playerDynamic ? observers.map(polyFor) : null;
-      // DM "preview a token's sight": with dynamic fog and a selected token on
-      // this level, the DM sees everything in grayscale except what that token
-      // currently sees (in colour). Without a selection, the DM sees all colour.
-      const previewTok = (isDM && mode === 'dynamic' && s.ui.selectedTokenId)
-        ? levelTokens[s.ui.selectedTokenId] : null;
-      const dmPreviewPolys = previewTok
-        ? [polyFor({ id: previewTok.id, x: previewTok.x, y: previewTok.y, inside: previewTok.inside })] : null;
+      // DM "preview a token's sight": with dynamic fog and selected token(s) on
+      // this level, the DM sees everything in grayscale except what those
+      // tokens currently see (in colour, with their light and darkvision).
+      // Mehrfachauswahl: die Sicht ALLER ausgewählten Tokens zusammen.
+      // Without a selection, the DM sees all colour.
+      const selTokIds = (s.ui.selectedTokenIds && s.ui.selectedTokenIds.length)
+        ? s.ui.selectedTokenIds : (s.ui.selectedTokenId ? [s.ui.selectedTokenId] : []);
+      const selToks = isDM ? selTokIds.map((id) => levelTokens[id]).filter(Boolean) : [];
+      const selPolyFor = (t) => polyFor({ id: t.id, x: t.x, y: t.y, inside: t.inside });
+      const dmPreviewPolys = (mode === 'dynamic' && selToks.length) ? selToks.map(selPolyFor) : null;
 
       // Darkvision: ONLY the relevant viewer's own token(s) see one step better
       // (dark→dim) within range, clipped to line of sight, local to this client.
       //  • A player: each of their OWN controlled tokens that has darkvision.
       //    A player whose character has none gets nothing (never others' DV).
-      //  • The DM: only the SELECTED token, and only if it has darkvision.
+      //  • The DM: only the SELECTED token(s), each only if it has darkvision.
       // `id` = Token-Id des Beobachters: der Licht-Live-Pfad lässt die
       // DV-Scheibe damit der GERENDERTEN Token-Position folgen (Drag/Glide).
       let darkvision = [];
@@ -484,13 +487,13 @@ export class VttRenderer {
           const ft = this.tokenDarkvisionFt(s.tokens[o.id]);
           return ft > 0 ? { id: o.id, x: o.x, y: o.y, radiusPx: feetToPx(ft, map.grid.size), poly: visiblePolys[i], polyOrigin: { x: o.x, y: o.y } } : null;
         }).filter(Boolean);
-      } else if (isDM && s.ui.selectedTokenId) {
-        const tok = levelTokens[s.ui.selectedTokenId];
-        const ft = tok ? this.tokenDarkvisionFt(tok) : 0;
-        if (ft > 0) {
-          const poly = (dmPreviewPolys && dmPreviewPolys[0]) || polyFor({ id: tok.id, x: tok.x, y: tok.y, inside: tok.inside });
-          darkvision = [{ id: tok.id, x: tok.x, y: tok.y, radiusPx: feetToPx(ft, map.grid.size), poly, polyOrigin: { x: tok.x, y: tok.y } }];
-        }
+      } else if (isDM && selToks.length) {
+        darkvision = selToks.map((tok, i) => {
+          const ft = this.tokenDarkvisionFt(tok);
+          if (!(ft > 0)) return null;
+          const poly = dmPreviewPolys ? dmPreviewPolys[i] : selPolyFor(tok);
+          return { id: tok.id, x: tok.x, y: tok.y, radiusPx: feetToPx(ft, map.grid.size), poly, polyOrigin: { x: tok.x, y: tok.y } };
+        }).filter(Boolean);
       }
 
       // Light sources on this level: standalone lights + "luminous tokens"
