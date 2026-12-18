@@ -3,7 +3,7 @@
 // als Referenz nachgebaut und gegen zufällige Wandsätze verglichen. Dazu das
 // Kreis-Clipping, das im Licht-Compositor die Stencil-Masken ersetzt.
 import { describe, it, expect } from 'vitest';
-import { visibilityPolygon, circleClipPolygon, pointInPolygon } from '../visibility';
+import { visibilityPolygon, circleClipPolygon, circlePolyArea, pointInPolygon } from '../visibility';
 
 // ── Referenz: der ursprüngliche O(n²)-Sweep ──
 function referencePolygon(origin, walls, bounds) {
@@ -156,5 +156,62 @@ describe('circleClipPolygon', () => {
   it('degeneriertes Polygon → voller Kreis wie die ungemaskte Scheibe', () => {
     const flat = circleClipPolygon([], { x: 0, y: 0 }, 0, 0, 50);
     expect(Math.abs(area(flat) - Math.PI * 2500) / (Math.PI * 2500)).toBeLessThan(0.02);
+  });
+
+  // Fehlerfall aus dem echten Betrieb: eine Wand liegt GENAU im Lichtradius
+  // (tangiert den Kreis), ihr Ende direkt unter dem Licht. Früher wurde die
+  // Berührung als Ein-/Austritt am selben Punkt gewertet → Fläche 0, das
+  // Licht verschwand (Räume blieben schwarz).
+  it('tangierende Wand verschluckt das Licht nicht', () => {
+    const walls = [{ a: { x: 450, y: 350 }, b: { x: 500, y: 350 } }, { a: { x: 300, y: 450 }, b: { x: 500, y: 450 } }];
+    const o = { x: 500, y: 250 }; const r = 100;
+    const poly = visibilityPolygon(o, walls, { minX: o.x - r - 12, minY: o.y - r - 12, maxX: o.x + r + 12, maxY: o.y + r + 12 });
+    const flat = circleClipPolygon(poly, o, o.x, o.y, r);
+    expect(flat).not.toBeNull();
+    expect(Math.abs(area(flat) - Math.PI * r * r) / (Math.PI * r * r)).toBeLessThan(0.02);
+  });
+
+  // Raster-Daten (Wände auf Gitterlinien, Lichter auf Zellmitten/Gitterlinien,
+  // Radien in halben Zellen) erzeugen ständig exakte Berührungen. Die Fläche
+  // muss der exakten Schnittfläche Kreis ∩ Sichtpolygon entsprechen.
+  it('Raster-Sonderfälle: Fläche = exakte Schnittfläche', () => {
+    const rand = rng(11);
+    const G = 50;
+    const pt = () => ({ x: Math.round(rand() * 12) * G, y: Math.round(rand() * 10) * G });
+    let checked = 0;
+    for (let n = 0; n < 1500; n++) {
+      const walls = [];
+      const k = 2 + Math.floor(rand() * 10);
+      for (let i = 0; i < k; i++) {
+        const a = pt(); const len = Math.round(rand() * 6) * G;
+        const b = rand() < 0.5 ? { x: a.x + len, y: a.y } : { x: a.x, y: a.y + len };
+        walls.push({ a, b });
+        if (rand() < 0.2) walls.push({ a: { ...b }, b: { ...a } });
+      }
+      const o = rand() < 0.5
+        ? { x: Math.round(rand() * 11) * G + G / 2, y: Math.round(rand() * 9) * G + G / 2 }
+        : { x: Math.round(rand() * 11) * G + G / 2, y: Math.round(rand() * 9) * G };
+      const r = [25, 50, 75, 100, 125, 175, 200][Math.floor(rand() * 7)];
+      const poly = visibilityPolygon(o, walls, { minX: o.x - r - 12, minY: o.y - r - 12, maxX: o.x + r + 12, maxY: o.y + r + 12 });
+      const flat = circleClipPolygon(poly, o, o.x, o.y, r);
+      expect(flat).not.toBeNull();
+      const want = circlePolyArea(poly, o.x, o.y, r);
+      const got = flat.length >= 6 ? area(flat) : 0;
+      expect(Math.abs(got - want)).toBeLessThan(Math.max(4, want * 0.02) + 0.35 * 2 * Math.PI * r);
+      checked++;
+    }
+    expect(checked).toBe(1500);
+  });
+});
+
+describe('circlePolyArea (Gegenprobe des Kreis-Clippings)', () => {
+  it('Quadrat um den Kreis → Kreisfläche; Kreis um das Quadrat → Quadratfläche', () => {
+    const sq = (h) => [{ x: -h, y: -h }, { x: h, y: -h }, { x: h, y: h }, { x: -h, y: h }];
+    expect(circlePolyArea(sq(100), 0, 0, 50)).toBeCloseTo(Math.PI * 2500, 6);
+    expect(circlePolyArea(sq(10), 0, 0, 50)).toBeCloseTo(400, 6);
+  });
+  it('Halbebene durch den Mittelpunkt → halber Kreis', () => {
+    const half = [{ x: -100, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: -100, y: 100 }];
+    expect(circlePolyArea(half, 0, 0, 50)).toBeCloseTo((Math.PI * 2500) / 2, 6);
   });
 });

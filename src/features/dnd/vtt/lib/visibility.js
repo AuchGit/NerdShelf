@@ -160,6 +160,65 @@ function circleFlat(cx, cy, r, step) {
  * vollen Kreis.
  */
 export function circleClipPolygon(poly, origin, cx, cy, r, maxErr = 0.35) {
+  const out = clipCore(poly, origin, cx, cy, r, maxErr);
+  if (!out || !poly || poly.length < 3 || !(r > 0)) return out;
+  // Gegenprobe: die Fläche des Ergebnisses muss der exakt berechneten
+  // Schnittfläche entsprechen. Weicht sie ab (ein Sonderfall, den das
+  // Ereignis-Verfahren falsch auflöst), null zurückgeben — der Aufrufer
+  // nimmt dann den bewährten Weg „Scheibe + Maske". So kann ein Rechenfehler
+  // hier nie mehr ein Licht verschlucken.
+  const want = circlePolyArea(poly, cx, cy, r);
+  const got = out.length >= 6 ? flatArea(out) : 0;
+  // Toleranz: die Bögen sind Sehnen-Polygone (≤ maxErr px vom Kreis).
+  const tol = Math.max(4, want * 0.02) + maxErr * TWO_PI * r;
+  return Math.abs(got - want) <= tol ? out : null;
+}
+
+// Fläche eines flachen Polygons [x0,y0,x1,y1,…] (Betrag).
+function flatArea(f) {
+  let a = 0;
+  const n = f.length;
+  for (let i = 0; i < n; i += 2) {
+    const j = i + 2 === n ? 0 : i + 2;
+    a += f[i] * f[j + 1] - f[j] * f[i + 1];
+  }
+  return Math.abs(a) / 2;
+}
+
+// Exakte Fläche „Kreis (cx, cy, r) ∩ einfaches Polygon": Summe der
+// vorzeichenbehafteten Schnittflächen Kreis ∩ Dreieck(Mittelpunkt, p_i, p_i+1).
+export function circlePolyArea(poly, cx, cy, r) {
+  const r2 = r * r;
+  let sum = 0;
+  const m = poly.length;
+  for (let i = 0; i < m; i++) {
+    const p = poly[i], q = poly[i + 1 === m ? 0 : i + 1];
+    sum += triCircleArea(p.x - cx, p.y - cy, q.x - cx, q.y - cy, r2);
+  }
+  return Math.abs(sum);
+}
+
+// Vorzeichenbehaftete Fläche Kreis(0, √r2) ∩ Dreieck(0, A, B).
+function triCircleArea(ax, ay, bx, by, r2) {
+  const da = ax * ax + ay * ay, db = bx * bx + by * by;
+  if (da <= r2 && db <= r2) return (ax * by - ay * bx) / 2;
+  const sector = (ux, uy, vx, vy) => (r2 * Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy)) / 2;
+  const dx = bx - ax, dy = by - ay;
+  const A = dx * dx + dy * dy;
+  if (A < 1e-18) return 0;
+  const B = ax * dx + ay * dy;
+  const disc = B * B - A * (da - r2);
+  if (disc <= 0) return sector(ax, ay, bx, by);
+  const s = Math.sqrt(disc);
+  const t1 = (-B - s) / A, t2 = (-B + s) / A;
+  if (t2 <= 0 || t1 >= 1) return sector(ax, ay, bx, by);
+  const u = t1 > 0 ? t1 : 0, v = t2 < 1 ? t2 : 1;
+  const p1x = ax + dx * u, p1y = ay + dy * u;
+  const p2x = ax + dx * v, p2y = ay + dy * v;
+  return sector(ax, ay, p1x, p1y) + (p1x * p2y - p1y * p2x) / 2 + sector(p2x, p2y, bx, by);
+}
+
+function clipCore(poly, origin, cx, cy, r, maxErr) {
   if (!(r > 0)) return [];
   const r2 = r * r;
   const odx = origin.x - cx, ody = origin.y - cy;
@@ -167,10 +226,18 @@ export function circleClipPolygon(poly, origin, cx, cy, r, maxErr = 0.35) {
   const step = arcStep(r, maxErr);
   if (!poly || poly.length < 3) return circleFlat(cx, cy, r, step);
   const m = poly.length;
+  // Berührungen sind KEINE Schnitte: eine Ecke genau auf dem Kreis gilt als
+  // außen, und eine Kante, die den Kreis nur tangiert, schneidet nicht. Sonst
+  // ergäbe die Berührung ein Ein-/Austritts-Paar am selben Punkt und der
+  // Bogen dazwischen hätte die Länge 0 statt eines vollen Umlaufs — das Licht
+  // verschwand. Auf dem Raster ist das häufig: Wände auf Gitterlinien liegen
+  // oft genau im Lichtradius (z.B. Token-Licht = Radius + halbe Zelle).
+  const rIn2 = r2 * (1 - 1e-9);
+  const MIN_CHORD = 1e-3; // px — kürzere „Sehnen" sind Berührungen
   const inside = new Uint8Array(m);
   for (let i = 0; i < m; i++) {
     const dx = poly[i].x - cx, dy = poly[i].y - cy;
-    inside[i] = dx * dx + dy * dy <= r2 ? 1 : 0;
+    inside[i] = dx * dx + dy * dy < rIn2 ? 1 : 0;
   }
   // Ereignisfolge entlang des Polygonrands: Ecken innerhalb des Kreises sowie
   // Ein-/Austrittspunkte. kind: 0 = Ecke, 1 = Eintritt, 2 = Austritt.
@@ -194,7 +261,7 @@ export function circleClipPolygon(poly, origin, cx, cy, r, maxErr = 0.35) {
     const at = (t) => { const tt = t < 0 ? 0 : t > 1 ? 1 : t; return [p.x + dx * tt, p.y + dy * tt]; };
     if (ip && !iq) { const [x, y] = at(t2); ex.push(x); ey.push(y); ek.push(2); crossings++; }
     else if (!ip && iq) { const [x, y] = at(t1); ex.push(x); ey.push(y); ek.push(1); crossings++; }
-    else if (disc > 0 && t1 > 0 && t2 < 1 && t2 - t1 > 1e-12) {
+    else if (disc > 0 && t1 > 0 && t2 < 1 && (t2 - t1) * Math.sqrt(A) > MIN_CHORD) {
       const [x1, y1] = at(t1); ex.push(x1); ey.push(y1); ek.push(1);
       const [x2, y2] = at(t2); ex.push(x2); ey.push(y2); ek.push(2);
       crossings += 2;
