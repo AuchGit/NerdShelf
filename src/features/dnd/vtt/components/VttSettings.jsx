@@ -10,7 +10,7 @@ import {
   useTerrainColor, setTerrainColor, useClimbHeightStyle, setClimbHeightStyle, useDifficultStyle, setDifficultStyle,
   useInitiativeRollEnabled, setInitiativeRollEnabled,
   usePingScale, setPingScale, usePingDurationS, setPingDurationS, useDmPingColor, setDmPingColor,
-  useDarkvisionTint, setDarkvisionTint, DARKVISION_TINT_DEFAULT,
+  useDarkvisionTint, setDarkvisionTint, DARKVISION_TINT_DEFAULT, DARKVISION_TINT_SUGGEST,
   useCustomWallPresets, setCustomWallPresets, useDisabledWallPresets, setDisabledWallPresets,
   useCustomLightPresets, setCustomLightPresets, useDisabledLightPresets, setDisabledLightPresets,
   useBuiltinWallEdits, setBuiltinWallEdits, useBuiltinLightEdits, setBuiltinLightEdits,
@@ -65,10 +65,13 @@ export default function VttSettings({ onClose }) {
               <input type="color" value={dmPingColor} onChange={(e) => setDmPingColor(e.target.value)} style={{ width: 44, height: 28, background: 'none', border: 'none', cursor: 'pointer' }} />
             </Row>
           )}
-          <Row label="Dunkelsicht-Färbung — Tönung der Fläche, die nur dank Dunkelsicht sichtbar ist">
+          <Row label="Dunkelsicht-Tönung — Dunkelheit, die du nur dank Dunkelsicht siehst, erscheint nach den Regeln in Graustufen; optional zusätzlich eingefärbt">
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <input type="color" value={dvTint} onChange={(e) => setDarkvisionTint(e.target.value)} style={{ width: 44, height: 28, background: 'none', border: 'none', cursor: 'pointer' }} />
-              {dvTint !== DARKVISION_TINT_DEFAULT && <button style={S.smallBtn} onClick={() => setDarkvisionTint('')}>Zurücksetzen</button>}
+              <div style={S.seg}>
+                <button onClick={() => setDarkvisionTint(DARKVISION_TINT_DEFAULT)} style={{ ...S.segBtn, ...(!dvTint ? S.segOn : null) }}>Keine</button>
+                <button onClick={() => { if (!dvTint) setDarkvisionTint(DARKVISION_TINT_SUGGEST); }} style={{ ...S.segBtn, ...(dvTint ? S.segOn : null) }}>Farbe</button>
+              </div>
+              {dvTint && <input type="color" value={dvTint} onChange={(e) => setDarkvisionTint(e.target.value)} style={{ width: 44, height: 28, background: 'none', border: 'none', cursor: 'pointer' }} />}
             </div>
           </Row>
 

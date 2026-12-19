@@ -24,12 +24,14 @@
 import { Container, Graphics, Sprite, Texture, RenderTexture, BlurFilter } from 'pixi.js';
 import { feetToPx } from '../../lib/geometry';
 import { visibilityPolygon, nudgeOffWalls, circleClipPolygon } from '../../lib/visibility';
-import { distPointToSeg } from '../../lib/wallGeometry';
+import { distPointToSeg, sameSideOfSeg } from '../../lib/wallGeometry';
 
 const BASELINE_ALPHA = { bright: 0, dim: 0.5, dark: 0.9 };
 const DARKNESS_ALPHA = 0.9;   // a placed darkness region
 const WARM = 0xffd9a0;        // flat warm tint colour for lit area (modern)
-const DV_TINT = 0x2e4370;     // Default-Färbung der Nur-Dunkelsicht-Fläche
+// Deckkraft der OPTIONALEN Dunkelsicht-Tönung (VTT-Einstellung). Ohne Tönung
+// erscheint die Fläche nach den Regeln nur in Graustufen (Renderer entsättigt).
+const DV_TINT_ALPHA = 0.3;
 // Längste Kante (Texel) des Ruhe-RT-Satzes. Bis 4096-px-Karten (Import-
 // Standard) bleibt es exakt 1:1; ältere 8192er-Karten komponieren mit halber
 // Dichte — sonst bräuchte allein der RT-Satz mehrere GB Grafikspeicher.
@@ -38,11 +40,12 @@ const MAX_RT_EDGE = 4096;
 // Ebenenwechsel, Snapshot) wird der Polygon-Cache komplett geleert.
 const MAX_TARGETED_WALL_CHANGES = 64;
 
-// '#rrggbb' (VTT-Einstellung) oder Zahl → Pixi-Tint-Zahl; sonst Default.
+// '#rrggbb' (VTT-Einstellung) oder Zahl → Pixi-Tint-Zahl; sonst null (= keine
+// Tönung, Standard).
 function tintNum(v) {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
   if (typeof v === 'string') { const m = /^#?([0-9a-f]{6})$/i.exec(v.trim()); if (m) return parseInt(m[1], 16); }
-  return DV_TINT;
+  return null;
 }
 
 export class LightLayer {
@@ -51,6 +54,13 @@ export class LightLayer {
     this.container.eventMode = 'none';
     this.sprite = new Sprite(Texture.EMPTY);
     this.container.addChild(this.sprite);
+    // Maske der Fläche, die NUR dank Dunkelsicht sichtbar ist (Dunkelheit in
+    // Reichweite, unbeleuchtet). Der Renderer hängt sie unter eine entsättigte
+    // Kopie der Karte: dort sieht man nach den Regeln nur Graustufen.
+    // dvActive sagt, ob die Maske gerade etwas enthält.
+    this.dvMaskSprite = new Sprite(Texture.EMPTY);
+    this.dvMaskSprite.eventMode = 'none';
+    this.dvActive = false;
     this._rts = null;     // Voll-Auflösung (Ruhezustand — verlustfrei)
     this._rtKey = null;
     this._rtsLow = null;  // Interaktions-Auflösung (nur WÄHREND Bewegung sichtbar)
@@ -151,12 +161,21 @@ export class LightLayer {
       ? { minX: s.x - R, minY: s.y - R, maxX: s.x + R, maxY: s.y + R }
       : bounds;
     const inReach = rangePx > 0 ? (wl) => distPointToSeg(s, wl.a, wl.b) <= R : () => true;
-    const lightWallsForSrc = walls.filter((wl) => inReach(wl) && !(wl.heightFt > 0 && lh >= wl.heightFt));
+    // „Von außen einsehbar" (Schatten nur dahinter): wie bei der Sicht fällt
+    // die nahe Wand eines solchen Loops weg, wenn das Licht außerhalb steht —
+    // es scheint hinein, Schatten wirft nur die Wand auf der anderen Seite.
+    // Steht das Licht im Loop (gleiche Seite wie dessen Mitte, oder Token mit
+    // „inside"), begrenzt der Loop es normal.
+    const stc = this._stCentroids;
+    const oneSided = (wl) => !!(stc && wl.seeThrough && s.inside !== true && stc.has(wl.id)
+      && !sameSideOfSeg(s, stc.get(wl.id), wl.a, wl.b));
+    const blocks = (wl) => inReach(wl) && !(wl.heightFt > 0 && lh >= wl.heightFt) && !oneSided(wl);
+    const lightWallsForSrc = walls.filter(blocks);
     const origin = nudgeOffWalls(s.x, s.y, lightWallsForSrc);
     const poly = visibilityPolygon(origin, lightWallsForSrc, b);
     const brightPoly = brightWalls === walls
       ? poly
-      : visibilityPolygon(origin, brightWalls.filter((wl) => inReach(wl) && !(wl.heightFt > 0 && lh >= wl.heightFt)), b);
+      : visibilityPolygon(origin, brightWalls.filter(blocks), b);
     return { poly, brightPoly, origin };
   }
 
@@ -164,7 +183,7 @@ export class LightLayer {
   // hell/dämmrig geclippten Reichweiten-Polygone. Gecacht pro Licht, Position,
   // Höhe und BEIDEN Radien (wallsRev-gültig, gezielt invalidiert).
   _lightGeom(s, walls, brightWalls, bounds, dimPx, brightPx, useCache) {
-    const key = `${s.id}|${Math.round(s.x)}|${Math.round(s.y)}|${s.heightFt || 0}|${Math.round(dimPx)}|${Math.round(brightPx)}`;
+    const key = `${s.id}|${Math.round(s.x)}|${Math.round(s.y)}|${s.heightFt || 0}|${Math.round(dimPx)}|${Math.round(brightPx)}|${s.inside ? 1 : 0}`;
     if (useCache) {
       const hit = this._polyCache.get(key);
       if (hit) { this._polyCache.delete(key); this._polyCache.set(key, hit); return hit; } // LRU
@@ -208,7 +227,19 @@ export class LightLayer {
   // opts: { renderer, sources, grid, walls, bounds, style, baseline, darkness, contrast, blur }
   update(opts) {
     const { renderer, sources = [], grid, walls = [], brightWalls = walls, shadowWalls = walls, bounds, style = 'modern', baseline = 'bright', darkness = [], darkPolys = [], worldShadow = null, darkvision = [], contrast = 0.5, blur = 0, rev = null, wallsRev = null } = opts || {};
-    if (!renderer || !grid || !bounds) { this.sprite.visible = false; return; }
+    if (!renderer || !grid || !bounds) { this.sprite.visible = false; this.dvActive = false; return; }
+
+    // Einseitige Loops („Von außen einsehbar"): Mitte je Loop-Wand. Ändert
+    // sich die Menge, verwerfen wir den Polygon-Cache komplett — kommt nur bei
+    // Wand-Änderungen an solchen Loops vor.
+    const stc = opts.stCentroids || null;
+    if (stc !== this._stCentroids) {
+      let stSig = '';
+      if (stc) for (const [id, c] of stc) stSig += `${id}:${Math.round(c.x)},${Math.round(c.y)};`;
+      if (stSig !== (this._stSig || '')) this._polyCache.clear();
+      this._stSig = stSig;
+      this._stCentroids = stc;
+    }
 
     // Blur softens the whole composited lighting (safe: post-process on the
     // display sprite, not on a mask). Stärke zoom-skaliert (siehe setZoom).
@@ -256,7 +287,9 @@ export class LightLayer {
       && Math.max(feetToPx(s.dimFt || 0, grid.size), feetToPx(s.brightFt || 0, grid.size)) > 0);
 
     if (!hasDark && valid.length === 0) {
-      if (this.sprite.visible) { this.sprite.visible = false; this.onComposed?.(); }
+      const dvWas = this.dvActive;
+      this.dvActive = false;
+      if (this.sprite.visible || dvWas) { this.sprite.visible = false; this.onComposed?.(); }
       this._sig = null;
       return;
     }
@@ -352,6 +385,8 @@ export class LightLayer {
     const rts = this._getRtSet(w, h, wantLow ? Math.min(resLow, resHi) : resHi, wantLow);
     if (this.sprite.texture !== rts.main) this.sprite.texture = rts.main;
     this.sprite.position.set(ox, oy);
+    if (this.dvMaskSprite.texture !== rts.covDVD) this.dvMaskSprite.texture = rts.covDVD;
+    this.dvMaskSprite.position.set(ox, oy);
     const { main, covB, covD, covShadow, covCB, covCD, covDV, covDVD } = rts;
 
     // Only the CPU-heavy coverage (visibility polys + light/shadow RTs) is gated
@@ -416,7 +451,14 @@ export class LightLayer {
       const sc = new Container();
       // Only SIGHT-blocking walls cast the sun shadow (a see-through fence or
       // movement-only barrier does not darken the world behind it).
+      // „Von außen einsehbar": eine Loop-Wand, deren Schatten IN den Loop
+      // fiele, wirft keinen — der Schatten fällt nur dahinter (nach außen).
+      const shStc = opts.shadowStCentroids || null;
       for (const wl of shadowWalls) {
+        if (shStc && wl.seeThrough && shStc.has(wl.id)) {
+          const probe = { x: (wl.a.x + wl.b.x) / 2 + dx, y: (wl.a.y + wl.b.y) / 2 + dy };
+          if (sameSideOfSeg(probe, shStc.get(wl.id), wl.a, wl.b)) continue;
+        }
         const ax = wl.a.x - ox; const ay = wl.a.y - oy; const bx = wl.b.x - ox; const by = wl.b.y - oy;
         sc.addChild(new Graphics().poly([ax, ay, bx, by, bx + dx * L, by + dy * L, ax + dx * L, ay + dy * L]).fill(0xffffff));
       }
@@ -476,11 +518,10 @@ export class LightLayer {
         udv.reach(flat, d, d.radiusPx, d.poly);
       }
       udv.renderTo(renderer, covDV);
-      // "World-dark within darkvision" = the DV reach MINUS everything actually
-      // lit (bright or dim by real lights, inkl. der BEWEGTEN Quellen). That
-      // area gets a cool desaturating wash below so a darkvision user still
-      // SEES that it's dark there (wo man schleichen kann) even though they
-      // can see.
+      // Unbeleuchtete Reichweite = DV-Reichweite MINUS alles tatsächlich
+      // Beleuchtete (hell oder dämmrig, inkl. der BEWEGTEN Quellen). Daraus
+      // werden nach dem Szenen-Pass die beleuchtete Reichweite und die
+      // Graustufen-Maske abgeleitet (_composeDarkvision).
       const dvd = new Container();
       dvd.addChild(stamp(covDV, 'normal', 1));
       dvd.addChild(stamp(eB, 'erase', 1));
@@ -542,25 +583,92 @@ export class LightLayer {
       if (BL < 1) scene.addChild(stamp(eD, 'erase', dimErase));
       scene.addChild(stamp(eB, 'erase', 1));
       if (wantDV && BL < 1) scene.addChild(stamp(covDV, 'erase', liftToDim));
+      // Dunkelsicht: dämmriges Grundlicht in Reichweite wird hell.
+      if (wantDV && BL === 1) scene.addChild(stamp(covDV, 'erase', 1));
     }
     // deep-dark layer (already carved by the lights) composites on top
     scene.addChild(stamp(rts.dark, 'normal', 1));
-    // Darkvision-Wäsche — auch im Live-Frame (covDVD wird oben jede Compose-
-    // Runde frisch kombiniert, inkl. Subtraktion der bewegten Quellen: keine
-    // blauen Sicheln mehr). Farbe pro Client einstellbar (VTT-Einstellungen).
-    if (wantDV) scene.addChild(stamp(covDVD, 'normal', 0.42, dvTint));
-    {
+    const colourAdds = (into) => {
       const dimA = style === 'classic' ? 0.10 : 0.14;
       const brightA = style === 'classic' ? 0.16 : 0.22;
-      scene.addChild(stamp(eCD, 'add', BL < 1 ? dimA : dimA * 0.5));
-      scene.addChild(stamp(eCB, 'add', BL < 2 ? brightA : brightA * 0.5));
-    }
+      into.addChild(stamp(eCD, 'add', BL < 1 ? dimA : dimA * 0.5));
+      into.addChild(stamp(eCB, 'add', BL < 2 ? brightA : brightA * 0.5));
+    };
+    // Mit Dunkelsicht kommen die Farbstempel erst nach dem Dunkelsicht-Schritt.
+    if (!wantDV) colourAdds(scene);
     renderer.render({ container: scene, target: main, clear: true });
     scene.destroy({ children: true });
+    // Dunkelsicht — auch im Live-Frame (covDV/covDVD werden oben jede Compose-
+    // Runde frisch kombiniert, inkl. Subtraktion der bewegten Quellen).
+    this.dvActive = wantDV
+      ? this._composeDarkvision({ renderer, rts, w, h, ox, oy, BL, darkPolys, darkness, wantShadow, dvTint, colourAdds })
+      : false;
     this._lastCompose = performance.now();
     // Der Renderer zeichnet den Bildschirm nur bei Änderungen neu — ein
     // (auch nachgeplanter) Compose ist so eine Änderung.
     this.onComposed?.();
+  }
+
+  // Dunkelsicht nach den Regeln: in Reichweite sieht man dämmriges Licht wie
+  // helles und Dunkelheit wie dämmriges Licht, in der Dunkelheit aber nur in
+  // Graustufen. Dunkel → dämmrig erledigen Dunkel- und Szenen-Pass schon
+  // (covDV-Erase), hier folgt der Rest:
+  //  1. L = beleuchtete Fläche in Reichweite (covDV − covDVD) wird hell: aus
+  //     main radieren. Hell bleibt hell, dämmrig Beleuchtetes wird hell.
+  //  2. covDVD wird zur Graustufen-Maske = unbeleuchtete DUNKELHEIT in
+  //     Reichweite. Bei dunklem Grundlicht ist das die ganze unbeleuchtete
+  //     Reichweite, sonst nur Räume, gemalte Dunkelheit und (bei dämmrigem
+  //     Grundlicht) der Weltschatten. Auf hellem oder dämmrigem Grund ist
+  //     sonst nichts dunkel, also auch nichts grau.
+  // rts.dark dient als Zwischenspeicher (der Dunkel-Pass steckt schon in main).
+  // Rückgabe: ob die Graustufen-Maske etwas enthalten kann.
+  _composeDarkvision({ renderer, rts, w, h, ox, oy, BL, darkPolys, darkness, wantShadow, dvTint, colourAdds }) {
+    const { main, covDV, covDVD, covShadow, dark: scratch } = rts;
+    const lit = new Container();
+    lit.addChild(stamp(covDV, 'normal', 1));
+    lit.addChild(stamp(covDVD, 'erase', 1));
+    renderer.render({ container: lit, target: scratch, clear: true });
+    lit.destroy({ children: true });
+    const post = new Container();
+    post.addChild(stamp(scratch, 'erase', 1));
+    colourAdds(post);
+    renderer.render({ container: post, target: main, clear: false });
+    post.destroy({ children: true });
+
+    if (BL > 0) {
+      const rooms = darkPolys.filter((p) => p && p.length >= 3);
+      const spots = darkness.filter((d) => d && (d.r > 0 || (d.w > 0 && d.h > 0)));
+      const shadowDark = BL === 1 && wantShadow;
+      if (!rooms.length && !spots.length && !shadowDark) return false;
+      // Komplement der unbeleuchteten Reichweite …
+      const inv = new Container();
+      inv.addChild(new Graphics().rect(0, 0, w, h).fill(0xffffff));
+      inv.addChild(stamp(covDVD, 'erase', 1));
+      renderer.render({ container: inv, target: scratch, clear: true });
+      inv.destroy({ children: true });
+      // … von den Dunkel-Flächen abziehen = Dunkelheit ∩ unbeleuchtete Reichweite.
+      const g = new Container();
+      const gfx = new Graphics();
+      for (const d of spots) {
+        if (d.r > 0) gfx.circle((d.x || 0) - ox, (d.y || 0) - oy, d.r);
+        else gfx.rect((d.x || 0) - ox, (d.y || 0) - oy, d.w, d.h);
+        gfx.fill(0xffffff);
+      }
+      for (const poly of rooms) gfx.poly(poly.flatMap((p) => [p.x - ox, p.y - oy])).fill(0xffffff);
+      g.addChild(gfx);
+      if (shadowDark) g.addChild(stamp(covShadow, 'normal', 1));
+      g.addChild(stamp(scratch, 'erase', 1));
+      renderer.render({ container: g, target: covDVD, clear: true });
+      g.destroy({ children: true });
+    }
+    // Optionale Tönung (VTT-Einstellung) über der Graustufen-Fläche.
+    if (dvTint != null) {
+      const t = new Container();
+      t.addChild(stamp(covDVD, 'normal', DV_TINT_ALPHA, dvTint));
+      renderer.render({ container: t, target: main, clear: false });
+      t.destroy({ children: true });
+    }
+    return true;
   }
 }
 

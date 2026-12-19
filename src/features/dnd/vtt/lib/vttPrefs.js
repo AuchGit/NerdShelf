@@ -101,10 +101,13 @@ export function getRelayUrl() { return read(RELAY_KEY, '') || ''; }
 export function setRelayUrl(v) { write(RELAY_KEY, v || null); }
 export function useRelayUrl() { return usePref(getRelayUrl); }
 
-// ── Dunkelsicht-Färbung (pro Client): Tönung der Fläche, die man nur dank
-//    Darkvision sieht (eine Stufe heller + kühle Wäsche). Default kühles Blau.
+// ── Dunkelsicht-Tönung (pro Client): OPTIONALE Färbung der Fläche, die man nur
+//    dank Darkvision sieht. Nach den Regeln ist sie nur grau (Renderer
+//    entsättigt), darum Standard = keine Tönung (''). Wer früher eine Farbe
+//    gewählt hat, behält sie.
 const DV_TINT_KEY = 'nerdshelf:vttDarkvisionTint';
-export const DARKVISION_TINT_DEFAULT = '#2e4370';
+export const DARKVISION_TINT_DEFAULT = '';
+export const DARKVISION_TINT_SUGGEST = '#2e4370'; // Startfarbe des Farbwählers
 export function getDarkvisionTint() { return read(DV_TINT_KEY, DARKVISION_TINT_DEFAULT); }
 export function setDarkvisionTint(v) { write(DV_TINT_KEY, v || null); }
 export function useDarkvisionTint() { return usePref(getDarkvisionTint); }

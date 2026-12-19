@@ -99,7 +99,20 @@ export class VttRenderer {
     this.transitions = new TransitionsLayer();
     this.terrain = new TerrainLayer();
     this.lights = new LightLayer();
-    this.lights.onComposed = () => this.markDirty();
+    this.lights.onComposed = () => { this.syncDarkvisionGray(); this.markDirty(); };
+    // Dunkelsicht-Graustufen: entsättigte Kopie der Karte direkt über dem
+    // Live-bg, maskiert auf die Fläche, die NUR dank Dunkelsicht sichtbar ist
+    // (Maske kommt vom Licht-Compositor). Nach den Regeln sieht man in der
+    // Dunkelheit keine Farben, nur Graustufen.
+    this.dvGrayMap = new Sprite();
+    const dvDesat = new ColorMatrixFilter();
+    dvDesat.desaturate();
+    this.dvGrayMap.filters = [dvDesat];
+    this.dvGray = new Container();
+    this.dvGray.eventMode = 'none';
+    this.dvGray.addChild(this.dvGrayMap, this.lights.dvMaskSprite);
+    this.dvGray.mask = this.lights.dvMaskSprite;
+    this.dvGray.visible = false;
     this.auras = new Container(); // colored ft range circles around tokens
     this.auras.eventMode = 'none';
     this.pings = new PingLayer();
@@ -152,7 +165,7 @@ export class VttRenderer {
     this.moveLayer.eventMode = 'none';
     // Zonen (AoE-Templates) liegen ÜBER den Tokens — man soll immer sehen,
     // welche Tokens in einer Fläche stehen (halbtransparente Füllung).
-    this.liveGroup.addChild(this.bg, this.grid.container, this.terrain.container, this.moveLayer, this.lights.container, this.auras, this.transitions.container, this.tokens.container, this.zones.container, this.currentMaskGfx);
+    this.liveGroup.addChild(this.bg, this.dvGray, this.grid.container, this.terrain.container, this.moveLayer, this.lights.container, this.auras, this.transitions.container, this.tokens.container, this.zones.container, this.currentMaskGfx);
 
     // DM-„Mauslicht" (Alt): KEIN additiver Lichtschein mehr — ein weicher
     // Kreis, in dem die Licht-/Dunkel-Überlagerung lokal ausgeblendet wird,
@@ -251,6 +264,18 @@ export class VttRenderer {
   }
 
   markDirty() { this._dirty = true; }
+
+  // Dunkelsicht-Graustufen-Ebene ein-/ausblenden und auf das aktuelle
+  // Karten-Bild setzen (nach jedem Licht-Compose und jedem Reconcile).
+  syncDarkvisionGray() {
+    const tex = this.bg?.texture;
+    const on = !!(this.lights?.dvActive && this.bg.visible && tex && tex !== Texture.EMPTY);
+    if (this.dvGray) this.dvGray.visible = on;
+    if (!on) return;
+    if (this.dvGrayMap.texture !== tex) this.dvGrayMap.texture = tex;
+    this.dvGrayMap.position.copyFrom(this.bg.position);
+    this.dvGrayMap.width = this.bg.width; this.dvGrayMap.height = this.bg.height;
+  }
 
   scheduleReconcile() {
     if (this._rafId) return;
@@ -407,6 +432,9 @@ export class VttRenderer {
         this._sightWalls = phys.filter((w) => wallBlocksSight(w)); // block vision
         this._loopIds = loopWallIds(this._sightWalls);
         this._stCentroids = seeThroughCentroids(this._sightWalls);
+        // Dasselbe für Licht: „Von außen einsehbar" lässt Licht von außen in
+        // den Loop, Schatten wirft nur die abgewandte Seite.
+        this._lightStCentroids = seeThroughCentroids(this._lightWalls);
       }
       const lightWalls = this._lightWalls;
       const milkyWindows = this._milkyWindows;
@@ -525,10 +553,11 @@ export class VttRenderer {
             const lx = live ? live.x : t.x;
             const ly = live ? live.y : t.y;
             if (moving) { movingLightIds.add('tl_' + t.id); movingLightKey += `${t.id}:${Math.round(lx)},${Math.round(ly)};`; }
-            else lumKey += `${t.id}:${Math.round(lx)},${Math.round(ly)};`;
+            else lumKey += `${t.id}:${Math.round(lx)},${Math.round(ly)}${t.inside === true ? 'i' : ''};`;
             // A luminous token's light sits at the token's elevation (climb
             // terrain) so it shines over lower walls when the token is raised.
-            return { id: 'tl_' + t.id, x: lx, y: ly, ...t.light, brightFt: (t.light.brightFt || 0) + halfFt, dimFt: (t.light.dimFt || 0) + halfFt, heightFt: t.light.heightFt ?? terrainHeightAt(map, level, lx, ly) };
+            // inside: Token steht IM einseitigen Loop → der Loop begrenzt sein Licht.
+            return { id: 'tl_' + t.id, x: lx, y: ly, ...t.light, brightFt: (t.light.brightFt || 0) + halfFt, dimFt: (t.light.dimFt || 0) + halfFt, heightFt: t.light.heightFt ?? terrainHeightAt(map, level, lx, ly), inside: t.inside === true };
           }),
       ];
       // Baseline darkness + placed darkness regions only apply while dynamic
@@ -566,6 +595,9 @@ export class VttRenderer {
         walls: lightWalls,
         brightWalls: milkyWindows.length ? lightWalls.concat(milkyWindows) : lightWalls,
         shadowWalls: sightWalls, // Welt-Schatten nur von Sicht-blockenden Wänden
+        // „Von außen einsehbar": Loop-Mitten für Licht und Weltschatten.
+        stCentroids: this._lightStCentroids,
+        shadowStCentroids: this._stCentroids,
         bounds,
         style: 'classic', // immer klassische, klare Hell/Dämmer-Stufen
         baseline,
@@ -590,6 +622,7 @@ export class VttRenderer {
       this.lights.update(lightsInMotion
         ? { ...lightOpts, bounds: this.visibleMapBounds(map) || bounds, fullBounds: bounds }
         : lightOpts);
+      this.syncDarkvisionGray(); // z.B. Karten-Bild nachgeladen ohne neuen Compose
       // Umgebung für den leichten Licht-only-Refresh (refreshLightsLive):
       // beim Drag/Glide eines leuchtenden Tokens ändern sich NUR die
       // Quellpositionen — alles andere (Wände, Ambients, Darkness, …)
@@ -1922,8 +1955,8 @@ export class VttRenderer {
           // Compositor stempelt sie pro Frame direkt, die statischen Coverage-
           // Unionen (rev aus liveKey) bleiben über die ganze Bewegung gültig.
           if (this._isTokenMoving(t.id)) { movingIds.add('tl_' + t.id); movingKey += `${t.id}:${Math.round(lx)},${Math.round(ly)};`; }
-          else liveKey += `${t.id}:${Math.round(lx)},${Math.round(ly)};`;
-          return { id: 'tl_' + t.id, x: lx, y: ly, ...t.light, brightFt: (t.light.brightFt || 0) + halfFt, dimFt: (t.light.dimFt || 0) + halfFt, heightFt: t.light.heightFt ?? terrainHeightAt(map, level, lx, ly) };
+          else liveKey += `${t.id}:${Math.round(lx)},${Math.round(ly)}${t.inside === true ? 'i' : ''};`;
+          return { id: 'tl_' + t.id, x: lx, y: ly, ...t.light, brightFt: (t.light.brightFt || 0) + halfFt, dimFt: (t.light.dimFt || 0) + halfFt, heightFt: t.light.heightFt ?? terrainHeightAt(map, level, lx, ly), inside: t.inside === true };
         }),
       ...env.ambientSources,
     ];

@@ -864,6 +864,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Nebel des Krieges</b></td><td><b>Aus</b> · <b>Manuell</b> (du deckst Rechtecke auf) · <b>Dynamisch</b> (Sichtlinie). Dynamisch heißt: Spieler sehen nur, was ihr Token durch sichtblockende Wände sehen kann. Als Spielleitung siehst du ohne Auswahl die ganze Karte in ihrer echten Helligkeit. Wählst du ein oder mehrere Tokens aus, siehst du in Farbe genau das, was diese Tokens zusammen sehen, inklusive Licht und Dunkelsicht. Der Rest der Karte erscheint in Graustufen.</td></tr>
       <tr><td class="k"><b>Erinnerung</b></td><td>Schon gesehene, aktuell unsichtbare Bereiche bleiben abgedunkelt oder in Schwarz-Weiß stehen. Zuletzt gesehene Tokens bleiben als grauer Schemen zurück, bis man sie wieder live sieht.</td></tr>
       <tr><td class="k"><b>Licht</b></td><td>Pro Karte an- oder abschaltbar. Lichtquellen setzt du mit dem Licht-Werkzeug; Reichweite in ft (hell/dämmrig), Farbe und An/Aus im Editor.</td></tr>
+      <tr><td class="k"><b>Dunkelsicht</b></td><td>Wie in den Regeln: In seiner Reichweite sieht ein Token mit Dunkelsicht dämmriges Licht wie helles und Dunkelheit wie dämmriges Licht. In der Dunkelheit erkennt es aber keine Farben, dort erscheint die Karte in Graustufen. Das sieht nur, wer das Token steuert. Als Spielleitung siehst du es, wenn du das Token auswählst.</td></tr>
     </tbody>
   </table></div>
 
@@ -874,6 +875,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Sicht</b> hat zwei Zusatzfelder in ft: ab welcher Nähe man hindurchsieht (0 = nie) und wie weit dahinter (0 = unbegrenzt) — damit baust du Fenster, Brüstungen und Deckung.</li>
     <li><b>Türen</b> und <b>Fenster</b> setzt du mit zwei Klicks auf Gitterpunkte. Ein Klick mit dem Auswahl-Werkzeug öffnet und schließt sie — auch Spieler dürfen das. Die Auswahl bleibt dabei erhalten.</li>
     <li>Setzt du eine Tür oder ein Fenster <b>auf eine bestehende Wand</b>, spart die Wand die Öffnung automatisch aus: Eine offene Tür lässt Licht, Sicht und Bewegung durch, und der Raum gilt weiter als geschlossen. Verschiebst oder löschst du die Tür, ist die Wand an der Stelle wieder zu.</li>
+    <li>Für niedrige Mauern oder Geländer um eine Fläche: Mit <span class="ui">Von außen einsehbar (Schatten nur dahinter)</span> sieht man von außen in die geschlossene Schleife hinein. Auch Licht von außen und die Sonne scheinen hinein, Schatten wirft nur die abgewandte Seite. Soll die Fläche bei <span class="ui">Räume dunkel</span> nicht als dunkler Raum gelten, setze zusätzlich <span class="ui">Loop ohne Dach (von oben einsehbar)</span>.</li>
     <li><b>Doppelklick</b> auf eine Wand wählt den ganzen Zug bzw. die geschlossene Schleife aus. <kbd>Strg</kbd> beim Ziehen eines Endpunkts löst ihn aus dem Verbund.</li>
   </ul>
 
@@ -883,6 +885,13 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Zonen / Flächenzauber:</b> Kreis, Kegel, Linie und Quadrat, in ft mit Live-Größenanzeige; betroffene Felder werden hervorgehoben. Später anklickbar zum Verschieben, Drehen, Skalieren, Umfärben oder Löschen. Auch Spieler dürfen ihre eigenen Zonen legen.</li>
     <li><b>🪜 Ebenen:</b> Mehrere Stockwerke auf einer Karte, jedes mit eigenem Bild. Tokens, Wände und Lichter gehören zu einer Ebene. <b>Treppen, Leitern und Portale</b> verbinden Felder über Ebenen hinweg; betritt ein Token so ein Feld, wechselt es automatisch die Ebene — bei mehreren Zielen fragt das Programm nach.</li>
   </ul>
+  <p>So setzt und verbindest du Treppen, Leitern und Portale:</p>
+  <ol class="steps">
+    <li>Panel <span class="ui">🪜 Ebenen</span> öffnen und unter „Treppen / Leitern / Portale" die Art wählen: <span class="ui">Treppe</span>, <span class="ui">Leiter</span> oder <span class="ui">Portal</span>.</li>
+    <li>Auf ein Feld der Karte klicken. Das Feld wird gesetzt und ausgewählt, ein Editor öffnet sich.</li>
+    <li>Im Editor einen Namen vergeben und unter „Verbinden mit" alle Ziele anhaken. Verbinden lassen sich nur Felder derselben Art, Portale auch auf derselben Ebene. Hakst du mehrere Ziele an, wählt der Spieler beim Betreten aus.</li>
+    <li>Ein vorhandenes Feld anklicken wählt es wieder aus, <kbd>Entf</kbd> löscht es. Mit <span class="ui">Fertig</span> beendest du das Werkzeug.</li>
+  </ol>
 
   <h3>Tokens setzen</h3>
   <ul>
@@ -992,7 +1001,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>UI-Größe</b></td><td>Skaliert alle Bedienelemente. Die Oberfläche passt sich zusätzlich automatisch an kleinere Bildschirme an.</td></tr>
       <tr><td class="k"><b>Token-Badges</b></td><td>Größe der Zustands-, HP- und Rüstungsklasse-Symbole an den Tokens; die Rüstungsklasse zusätzlich separat.</td></tr>
       <tr><td class="k"><b>Pings</b></td><td>Größe, Sichtdauer und — für die Spielleitung — die eigene Ping-Farbe.</td></tr>
-      <tr><td class="k"><b>Dunkelsicht-Färbung</b></td><td>Tönung der Fläche, die du nur dank Dunkelsicht siehst.</td></tr>
+      <tr><td class="k"><b>Dunkelsicht-Tönung</b></td><td>Standard ist <span class="ui">Keine</span>: Dunkelheit, die du nur dank Dunkelsicht siehst, erscheint nach den Regeln in Graustufen. Mit <span class="ui">Farbe</span> färbst du sie zusätzlich ein.</td></tr>
       <tr><td class="k"><b>Erkundeter Bereich</b></td><td>Farbig abgedunkelt oder Schwarz-Weiß, dazu die Helligkeit.</td></tr>
       <tr><td class="k"><b>Gelände</b></td><td>Deckkraft, Muster (Fläche, Schraffur, Punkte), Farbe sowie wie deutlich Kletterhöhe und schwieriges Gelände markiert werden.</td></tr>
       <tr><td class="k"><b>Lichtschalter</b></td><td>Schalter auf der Karte ein- oder ausblenden.</td></tr>

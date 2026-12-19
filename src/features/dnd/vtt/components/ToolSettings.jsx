@@ -7,7 +7,7 @@ import {
   setLightMode, setDarkBrush, setLightDefaults, setTransitionTool, updateMap, clearDarkness,
   setTerrainKind, setTerrainHeight, setTerrainVisible, commitTerrain, eraseTerrainCells, clearTerrainSelection,
 } from '../state/actions';
-import { ZONE_TYPES, ZONE_COLORS, FOG_MODES } from '../lib/constants';
+import { ZONE_TYPES, ZONE_COLORS, FOG_MODES, TRANSITION_KINDS } from '../lib/constants';
 import { useWallPresets, useLightPresets } from '../lib/presets';
 
 const PARAM_LABEL = { radiusFt: 'Radius', sideFt: 'Seite', lengthFt: 'Länge', widthFt: 'Breite' };
@@ -147,9 +147,10 @@ export default function ToolSettings({ map }) {
       {tool === 'transition' && (
         <>
           <span style={S.muted}>Typ:</span>
-          <button onClick={() => setTransitionTool('stairs')} style={{ ...S.btn, ...(ui.transitionKind === 'stairs' ? S.active : null) }}>🪜 Treppe</button>
-          <button onClick={() => setTransitionTool('ladder')} style={{ ...S.btn, ...(ui.transitionKind === 'ladder' ? S.active : null) }}>🪜 Leiter</button>
-          <span style={S.hint}>Feld setzen; mit ausgewähltem Feld auf anderer Ebene klicken = verbinden.</span>
+          {Object.entries(TRANSITION_KINDS).map(([k, label]) => (
+            <button key={k} onClick={() => setTransitionTool(k)} style={{ ...S.btn, ...(ui.transitionKind === k ? S.active : null) }}>{label}</button>
+          ))}
+          <span style={S.hint}>Feld setzen, dann im Editor benennen und mit Feldern gleicher Art verbinden. Portale verbinden auch auf derselben Ebene.</span>
         </>
       )}
 
