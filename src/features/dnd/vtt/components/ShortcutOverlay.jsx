@@ -21,6 +21,7 @@ const GROUPS = [
       ['Shift + Rahmen ziehen', 'Mehrere Wände / Lichter auswählen (Wand-/Licht-Werkzeug)'],
       ['Shift beim Endpunkt-Ziehen', 'Wand-Endpunkt frei ziehen (ohne Einrasten)'],
       ['Esc / Enter', 'Wandzug beenden · Tür-/Fenster-Entwurf abbrechen'],
+      ['Enter / Esc beim Raster-Ausrichten', 'Raster übernehmen / abbrechen'],
       ['Doppelklick Wand', 'Ganzen Wand-Zug / Loop auswählen'],
       ['Entf / Backspace', 'Ausgewähltes Element löschen'],
       ['Strg beim Endpunkt-Ziehen', 'Nur diesen Endpunkt bewegen (Verbund lösen)'],

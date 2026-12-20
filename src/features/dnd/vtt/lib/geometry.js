@@ -21,7 +21,8 @@ export function pxToFeet(px, gridSize) {
 
 // Zellgröße pro Achse: beim "auf volle Felder snappen" sind die Zellen minimal
 // rechteckig (sizeX/sizeY), damit ein GANZZAHLIGES Feldraster die Karte EXAKT
-// füllt (keine halben Felder am Rand). Ohne Snap = quadratisch (grid.size).
+// füllt (keine halben Felder am Rand). Auch die Ausrichtung am Bild kann
+// rechteckige Zellen ergeben. Sonst quadratisch (grid.size).
 export const cellX = (grid) => grid.sizeX || grid.size;
 export const cellY = (grid) => grid.sizeY || grid.size;
 
@@ -69,8 +70,8 @@ export function gridDistanceFt(a, b, grid, euclidean = false) {
   if (euclidean) {
     return pxToFeet(Math.hypot(dxPx, dyPx), grid.size);
   }
-  const dCols = dxPx / grid.size;
-  const dRows = dyPx / grid.size;
+  const dCols = dxPx / cellX(grid);
+  const dRows = dyPx / cellY(grid);
   return Math.max(dCols, dRows) * FEET_PER_CELL;
 }
 
@@ -98,6 +99,33 @@ export function fitGridToMap(mapWidth, mapHeight, desiredSize) {
     offsetY: 0,
     cols,
     rows,
+  };
+}
+
+/**
+ * "Am Bild ausrichten": aus einem Referenz-Rechteck (Map-Koordinaten) über
+ * `cols` × `rows` bekannten Feldern (z. B. ein Schachbrett auf der Karte) das
+ * Raster berechnen. `square` erzwingt quadratische Zellen (Mittel aus beiden
+ * Achsen); das Raster wird dann am MITTELPUNKT des Rechtecks ausgerichtet, so
+ * verteilt sich eine kleine Abweichung gleichmäßig auf beide Ränder.
+ * Liefert ein Grid-Patch: size, sizeX/sizeY (null = quadratisch), offsetX/Y.
+ */
+export function gridFromCalibration({ x, y, w, h, cols, rows, square = true }) {
+  const n = Math.max(1, Math.round(cols || 1));
+  const m = Math.max(1, Math.round(rows || 1));
+  let sx = w / n;
+  let sy = h / m;
+  if (square) { sx = (w + h) / (n + m); sy = sx; }
+  const left = x + w / 2 - (n * sx) / 2;
+  const top = y + h / 2 - (m * sy) / 2;
+  const mod = (a, b) => ((a % b) + b) % b;
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  return {
+    size: r3(square ? sx : (sx + sy) / 2),
+    sizeX: square ? null : r3(sx),
+    sizeY: square ? null : r3(sy),
+    offsetX: r3(mod(left, sx)),
+    offsetY: r3(mod(top, sy)),
   };
 }
 

@@ -21,7 +21,7 @@ import { TerrainLayer } from './layers/terrainLayer';
 import { LightLayer } from './layers/lightLayer';
 import { getState, subscribe, undo, redo, versions, transact } from '../state/store';
 import * as A from '../state/actions';
-import { snapToGrid, pointToCell, feetToPx, cellCenter } from '../lib/geometry';
+import { snapToGrid, pointToCell, feetToPx, cellCenter, cellX, cellY, gridFromCalibration } from '../lib/geometry';
 import { segmentsIntersect, visibilityPolygon, pointInAnyPolygon } from '../lib/visibility';
 import { WALL_TYPES, wallPeekFt, fogModeOf } from '../lib/constants';
 import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, VTT_PREFS_EVENT } from '../lib/vttPrefs';
@@ -88,7 +88,8 @@ export class VttRenderer {
     this.world = new Container();
     app.stage.addChild(this.world);
     this.viewport = new Viewport(this.world, app);
-    this.viewport.onChange = () => this.markDirty();
+    // Bei aktiver Raster-Ausrichtung hängen Griffgrößen am Zoom → mitzeichnen.
+    this.viewport.onChange = () => { this.markDirty(); if (this.calibGfx?.visible) this.drawGridCalib(); };
 
     this.bg = new Sprite();
     this.grid = new GridLayer();
@@ -119,6 +120,9 @@ export class VttRenderer {
     this.ruler = new RulerLayer();
     this.marqueeGfx = new Graphics();
     this.marqueeGfx.eventMode = 'none';
+    this.calibGfx = new Graphics(); // Raster am Bild ausrichten (DM, lokal)
+    this.calibGfx.eventMode = 'none';
+    this.calibGfx.visible = false;
     this.brushGfx = new Graphics(); // fog brush cursor preview
     this.brushGfx.eventMode = 'none';
     this.lightMarkers = new Container(); // editable light handles (DM, light tool)
@@ -188,7 +192,7 @@ export class VttRenderer {
       this.fog.container, this.walls.container, this.lightMarkers, this.lightSwitches,
       this.tokens.overlay,
       this.pings.container, this.ruler.container,
-      this.marqueeGfx, this.flashGfx, this.brushGfx, this.targetingGfx, this.dragLabel,
+      this.marqueeGfx, this.calibGfx, this.flashGfx, this.brushGfx, this.targetingGfx, this.dragLabel,
     );
 
     this.tokenMemory = {};      // tokenId -> {x,y,name,color} last-seen (per client)
@@ -207,6 +211,7 @@ export class VttRenderer {
     this.wallChain = null;  // in-progress chained wall
     this.wallHandleDrag = null; // dragging a selected wall's endpoint
     this.marquee = null;    // box multi-select
+    this.calibDrag = null;  // Referenz-Rechteck der Raster-Ausrichtung ziehen
     this._lastBroadcast = 0;
 
     this.tokens.onTokenPointerDown = (id, e) => this.onTokenDown(id, e);
@@ -337,6 +342,9 @@ export class VttRenderer {
           width: lvlObj.width || baseMap.width, height: lvlObj.height || baseMap.height };
       }
     }
+    // Angezeigte Fläche (inkl. Ebenen-Bild/-Grid) für die Raster-Ausrichtung.
+    this._viewMap = map;
+    this.drawGridCalib();
 
     // End an in-progress wall chain if the DM switched tools.
     if (this.wallChain && s.ui.tool !== 'walls') this.finishWallChain();
@@ -1214,6 +1222,10 @@ export class VttRenderer {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { if (e.shiftKey) redo(); else undo(); e.preventDefault(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { redo(); e.preventDefault(); return; }
       if (e.key === 'Escape' && getState().ui.pendingTokenPlace) { A.cancelTokenPlacement(); return; }
+      if (getState().ui.tool === 'gridCalib') {
+        if (e.key === 'Escape') { A.cancelGridCalibration(); return; }
+        if (e.key === 'Enter') { A.applyGridCalibration(); return; }
+      }
       if ((e.key === 'Escape' || e.key === 'Enter') && this.wallChain) { this.finishWallChain(); return; }
       if (e.key === 'Escape' && this.doorDraft) { this.doorDraft = null; this.walls.drawPreview(null, null); return; }
       const step = { w: [0, -1], a: [-1, 0], s: [0, 1], d: [1, 0] }[e.key.toLowerCase()];
@@ -1297,6 +1309,8 @@ export class VttRenderer {
     }
 
     const tool = s.ui.tool;
+    // Raster am Bild ausrichten: Referenz-Rechteck ziehen / anpassen.
+    if (tool === 'gridCalib' && s.session.role === 'dm') { this.startCalibDrag(pos, s); return; }
     // Terrain edge-edit mode: clicks ONLY toggle the selected terrain's
     // perimeter edges (open/close passages) — never paint a new selection.
     if (s.session.role === 'dm' && s.ui.terrainEdgeEdit && s.ui.selectedTerrainId) {
@@ -1443,6 +1457,7 @@ export class VttRenderer {
     if (this.zoneDrag) { this.onZoneMove(pos); return; }
     if (this.terrainMarquee) { this.terrainMarquee.to = pos; this.drawTerrainMarquee(); return; }
     if (this.marquee) { this.marquee.to = pos; this.drawMarquee(); return; }
+    if (this.calibDrag) { this.onCalibMove(pos); return; }
     if (this.wallChain) {
       const v = this.keys.ctrl ? pos : this.snapWallVertex(pos);
       this.walls.drawPreview(this.wallChain.last, v, getState().ui.wallKind);
@@ -1485,6 +1500,7 @@ export class VttRenderer {
 
   onStageUp() {
     if (this.pan) { this.pan = null; return; }
+    if (this.calibDrag) { this.endCalibDrag(); return; }
     if (this.lightDrag) { this.lightDrag = null; return; }
     if (this.terrainMarquee) { this.endTerrainMarquee(); return; }
     if (this.marquee) { this.endMarquee(); return; }
@@ -1508,6 +1524,104 @@ export class VttRenderer {
     }
     if (this.zoneDrag) { this.commitZoneEdit(); this.zoneDrag = null; return; }
     if (this.placing) this.onPlacingEnd();
+  }
+
+  // ---- Raster am Bild ausrichten ----
+  // Der DM zieht ein Rechteck über einen Bereich mit bekannter Feldzahl (z. B.
+  // ein Schachbrett auf der Karte). Ecken/Kanten ziehen passt es an, Ziehen im
+  // Inneren verschiebt es, Ziehen außerhalb beginnt ein neues. Alles lokal, erst
+  // „Übernehmen" schreibt das Raster.
+  startCalibDrag(pos, s) {
+    const c = s.ui.gridCalib;
+    const ok = c && c.w > 0 && c.h > 0 && c.mapId === s.activeMapId && c.level === (s.ui.activeLevel || null);
+    const hit = 10 / (this.viewport.scale || 1);
+    let mode = 'new'; let ex = null; let ey = null;
+    if (ok) {
+      const x1 = c.x, y1 = c.y, x2 = c.x + c.w, y2 = c.y + c.h;
+      const inY = pos.y >= y1 - hit && pos.y <= y2 + hit;
+      const inX = pos.x >= x1 - hit && pos.x <= x2 + hit;
+      const dl = Math.abs(pos.x - x1), dr = Math.abs(pos.x - x2);
+      const dt = Math.abs(pos.y - y1), db = Math.abs(pos.y - y2);
+      if (inY && Math.min(dl, dr) <= hit) ex = dl <= dr ? 'l' : 'r';
+      if (inX && Math.min(dt, db) <= hit) ey = dt <= db ? 't' : 'b';
+      if (ex || ey) mode = 'resize';
+      else if (pos.x > x1 && pos.x < x2 && pos.y > y1 && pos.y < y2) mode = 'move';
+    }
+    const orig = ok ? { ...c } : { x: pos.x, y: pos.y, w: 0, h: 0, square: c?.square !== false };
+    this.calibDrag = { mode, ex, ey, start: pos, orig, rect: { ...orig } };
+  }
+
+  onCalibMove(pos) {
+    const d = this.calibDrag;
+    const o = d.orig;
+    let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+    if (d.mode === 'new') { x1 = d.start.x; y1 = d.start.y; x2 = pos.x; y2 = pos.y; }
+    else if (d.mode === 'move') {
+      const dx = pos.x - d.start.x, dy = pos.y - d.start.y;
+      x1 += dx; x2 += dx; y1 += dy; y2 += dy;
+    } else {
+      if (d.ex === 'l') x1 = pos.x; else if (d.ex === 'r') x2 = pos.x;
+      if (d.ey === 't') y1 = pos.y; else if (d.ey === 'b') y2 = pos.y;
+    }
+    const r = { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+    if (d.mode === 'new') {
+      // Feldzahl aus dem aktuellen Raster schätzen — der DM korrigiert sie in
+      // der Leiste (z. B. 8 × 8 fürs Schachbrett).
+      const g = this._viewMap?.grid;
+      r.cols = Math.max(1, Math.round(r.w / (g ? cellX(g) : 70)));
+      r.rows = Math.max(1, Math.round(r.h / (g ? cellY(g) : 70)));
+    }
+    d.rect = { ...o, ...r };
+    this.drawGridCalib();
+  }
+
+  endCalibDrag() {
+    const d = this.calibDrag;
+    this.calibDrag = null;
+    // Ein bloßer Klick (ohne Ziehen) verwirft das bestehende Rechteck nicht.
+    const minPx = 4 / (this.viewport.scale || 1);
+    if (d.rect.w > minPx && d.rect.h > minPx) A.setGridCalib(d.rect);
+    this.drawGridCalib();
+  }
+
+  drawGridCalib() {
+    const gfx = this.calibGfx;
+    if (!gfx) return;
+    const s = getState();
+    const map = this._viewMap;
+    const on = !!map && s.ui.tool === 'gridCalib' && s.session.role === 'dm';
+    // Während der Ausrichtung das echte Raster ausblenden — nur die Vorschau zählt.
+    this.grid.container.visible = !on;
+    gfx.clear();
+    gfx.visible = on;
+    if (!on) return;
+    this.markDirty();
+    const stored = s.ui.gridCalib;
+    const c = this.calibDrag?.rect
+      || (stored && stored.mapId === map.id && stored.level === (s.ui.activeLevel || null) ? stored : null);
+    if (!c || !(c.w > 0) || !(c.h > 0)) return;
+    const k = 1 / (this.viewport.scale || 1);
+    const W = map.width, H = map.height;
+    if (c.cols > 0 && c.rows > 0) {
+      const fit = gridFromCalibration(c);
+      const sx = fit.sizeX || fit.size, sy = fit.sizeY || fit.size;
+      // Vorschau über die ganze Karte (bei absurd kleinen Zellen gedeckelt).
+      if (sx > 0 && sy > 0 && W / sx < 1500 && H / sy < 1500) {
+        for (let x = fit.offsetX; x <= W; x += sx) gfx.moveTo(x, 0).lineTo(x, H);
+        for (let y = fit.offsetY; y <= H; y += sy) gfx.moveTo(0, y).lineTo(W, y);
+        gfx.stroke({ width: 1.5 * k, color: 0xff3fd2, alpha: 0.85 });
+      }
+    }
+    // Referenz-Rechteck + Griffe (Ecken eckig, Kantenmitten rund).
+    gfx.rect(c.x, c.y, c.w, c.h).fill({ color: 0x53e08a, alpha: 0.08 }).stroke({ width: 2 * k, color: 0x53e08a, alpha: 0.95 });
+    const hs = 6 * k;
+    for (const [px, py] of [[c.x, c.y], [c.x + c.w, c.y], [c.x, c.y + c.h], [c.x + c.w, c.y + c.h]]) {
+      gfx.rect(px - hs, py - hs, hs * 2, hs * 2);
+    }
+    for (const [px, py] of [[c.x + c.w / 2, c.y], [c.x + c.w / 2, c.y + c.h], [c.x, c.y + c.h / 2], [c.x + c.w, c.y + c.h / 2]]) {
+      gfx.circle(px, py, hs * 0.8);
+    }
+    gfx.fill({ color: 0xffffff, alpha: 0.95 }).stroke({ width: 1.5 * k, color: 0x1f6f43, alpha: 1 });
   }
 
   // ---- marquee multi-select ----
@@ -1614,8 +1728,8 @@ export class VttRenderer {
     const key = `${cell.col},${cell.row}`;
     if (!o.cells.includes(key)) return false;
     // Which side of the cell is the click nearest?
-    const lx = (pos.x - grid.offsetX) / grid.size - cell.col; // 0..1 within cell
-    const ly = (pos.y - grid.offsetY) / grid.size - cell.row;
+    const lx = (pos.x - grid.offsetX) / cellX(grid) - cell.col; // 0..1 within cell
+    const ly = (pos.y - grid.offsetY) / cellY(grid) - cell.row;
     const dist = { L: lx, R: 1 - lx, T: ly, B: 1 - ly };
     const side = Object.keys(dist).sort((a, b) => dist[a] - dist[b])[0];
     const inObj = new Set(o.cells);
@@ -1683,6 +1797,7 @@ export class VttRenderer {
     // end a chain) even with the cursor over a wall.
     if (e.button !== 0 || this.keys.space) return;
     const s = getState();
+    if (s.ui.tool === 'gridCalib') return; // Raster-Ausrichtung: Klick geht an die Bühne
     // Door mode: clicking a NON-door wall must PLACE a door (handled by
     // onStageDown → placeDoorOnWall), so bail WITHOUT stopping propagation and
     // let the event bubble to the stage. Clicking an EXISTING door still falls
@@ -2453,7 +2568,7 @@ export class VttRenderer {
     const token = s.tokens[id];
     if (!token || !this.canDrag(token)) return;
     const grid = s.maps[s.activeMapId].grid;
-    const to = { x: token.x + dCol * grid.size, y: token.y + dRow * grid.size };
+    const to = { x: token.x + dCol * cellX(grid), y: token.y + dRow * cellY(grid) };
     const base = grid && (s.maps[s.activeMapId].levels?.[0]?.id || null);
     if (this.moveBlocked({ x: token.x, y: token.y }, to, token.level || base)) return; // wall blocks the step
     // Smooth the step: glide the sprite from its current spot to the new cell
@@ -2511,6 +2626,8 @@ export class VttRenderer {
       return;
     }
     if (e.button === 2) return; // handled by right-click
+    // Raster-Ausrichtung: Klicks gehen an die Bühne (Rechteck ziehen), auch über Tokens.
+    if (s.ui.tool === 'gridCalib') return;
     const token = s.tokens[id];
     if (!token) return;
     e.stopPropagation?.();
@@ -2798,18 +2915,19 @@ const toObj = (arr) => { const o = {}; for (const e of arr) o[e.id] = e; return 
 
 // Snap a point to the nearest grid-line intersection.
 function snapPointToGrid(p, grid) {
-  const sz = grid.size || 70;
+  const sx = cellX(grid) || 70; const sy = cellY(grid) || 70;
   return {
-    x: grid.offsetX + Math.round((p.x - grid.offsetX) / sz) * sz,
-    y: grid.offsetY + Math.round((p.y - grid.offsetY) / sz) * sz,
+    x: grid.offsetX + Math.round((p.x - grid.offsetX) / sx) * sx,
+    y: grid.offsetY + Math.round((p.y - grid.offsetY) / sy) * sy,
   };
 }
 
 // Snap a map-space point to the nearest grid vertex (line intersection), so
 // walls align cleanly to the grid. Hold Shift to place freely.
 function snapVertex(pos, grid) {
+  const sx = cellX(grid); const sy = cellY(grid);
   return {
-    x: grid.offsetX + Math.round((pos.x - grid.offsetX) / grid.size) * grid.size,
-    y: grid.offsetY + Math.round((pos.y - grid.offsetY) / grid.size) * grid.size,
+    x: grid.offsetX + Math.round((pos.x - grid.offsetX) / sx) * sx,
+    y: grid.offsetY + Math.round((pos.y - grid.offsetY) / sy) * sy,
   };
 }

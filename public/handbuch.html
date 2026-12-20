@@ -860,13 +860,33 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Bereich</th><th>Was einstellbar ist</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Raster</b></td><td>Feldgröße, „Karte auf volle Felder einrasten", Versatz, Farbe, Deckkraft, Dicke und Stil (durchgezogen, gestrichelt, Punkte). Ein Feld entspricht 5&nbsp;ft.</td></tr>
+      <tr><td class="k"><b>Raster</b></td><td>Feldgröße (mit <span class="ui">−</span>/<span class="ui">+</span> in Schritten von 0,1&nbsp;px), „Karte auf volle Felder einrasten", Versatz, Farbe, Deckkraft, Dicke und Stil (durchgezogen, gestrichelt, Punkte). Unter <span class="ui">Genau eintippen (px/Feld · Feldzahl)</span> gibst du Feldgröße, Feldzahl und Versatz als Zahl ein, auch mit Nachkommastellen. Ein Feld entspricht 5&nbsp;ft.</td></tr>
       <tr><td class="k"><b>Nebel des Krieges</b></td><td><b>Aus</b> · <b>Manuell</b> (du deckst Rechtecke auf) · <b>Dynamisch</b> (Sichtlinie). Dynamisch heißt: Spieler sehen nur, was ihr Token durch sichtblockende Wände sehen kann. Als Spielleitung siehst du ohne Auswahl die ganze Karte in ihrer echten Helligkeit. Wählst du ein oder mehrere Tokens aus, siehst du in Farbe genau das, was diese Tokens zusammen sehen, inklusive Licht und Dunkelsicht. Der Rest der Karte erscheint in Graustufen.</td></tr>
       <tr><td class="k"><b>Erinnerung</b></td><td>Schon gesehene, aktuell unsichtbare Bereiche bleiben abgedunkelt oder in Schwarz-Weiß stehen. Zuletzt gesehene Tokens bleiben als grauer Schemen zurück, bis man sie wieder live sieht.</td></tr>
       <tr><td class="k"><b>Licht</b></td><td>Pro Karte an- oder abschaltbar. Lichtquellen setzt du mit dem Licht-Werkzeug; Reichweite in ft (hell/dämmrig), Farbe und An/Aus im Editor.</td></tr>
       <tr><td class="k"><b>Dunkelsicht</b></td><td>Wie in den Regeln: In seiner Reichweite sieht ein Token mit Dunkelsicht dämmriges Licht wie helles und Dunkelheit wie dämmriges Licht. In der Dunkelheit erkennt es aber keine Farben, dort erscheint die Karte in Graustufen. Das sieht nur, wer das Token steuert. Als Spielleitung siehst du es, wenn du das Token auswählst.</td></tr>
     </tbody>
   </table></div>
+
+  <h3>Raster am Kartenbild ausrichten</h3>
+  <p>Hat die Karte ein eingezeichnetes Raster oder einen Bereich mit bekannter Feldzahl (zum Beispiel ein Schachbrett), richtest du das Raster daran aus, statt Größe und Versatz von Hand zu suchen.</p>
+  <div class="path">⚙ Grid · Fog · Licht → Am Kartenbild ausrichten → <span class="ui">Referenzbereich auf der Karte markieren</span></div>
+  <ol class="steps">
+    <li>Zieh mit der linken Maustaste ein Rechteck über den Bereich, dessen Feldzahl du kennst. Je größer der Bereich, desto genauer wird das Raster.</li>
+    <li>Trag in der Leiste unten unter <span class="ui">Felder im Rechteck</span> ein, wie viele Felder in der Breite und in der Höhe darin liegen, beim Schachbrett also 8 × 8. Ein rosa Vorschau-Raster zeigt sofort, wo die Linien über die ganze Karte landen; das bisherige Raster ist so lange ausgeblendet.</li>
+    <li>Zoom hinein und zieh die Ecken und Kanten des Rechtecks genau auf die Linien im Bild. Ziehen im Inneren verschiebt das Rechteck, ein neues Rechteck ziehst du außerhalb auf. Rechts ziehen verschiebt wie gewohnt die Ansicht.</li>
+    <li><span class="ui">Übernehmen</span> (oder <kbd>Enter</kbd>) setzt das Raster, <span class="ui">Abbrechen</span> (oder <kbd>Esc</kbd>) lässt alles, wie es war.</li>
+  </ol>
+  <p><span class="ui">Quadratische Felder</span> ist normalerweise an. Ist das Bild leicht verzerrt, zeigt die Leiste die Abweichung an. Dann prüf die Feldzahl oder schalte die Option aus: Breite und Höhe eines Feldes werden dann getrennt gemessen. Gehört die aktive Ebene zu einem Stockwerk mit eigenem Kartenbild, richtest du das Raster dieses Stockwerks aus.</p>
+
+  <h3>Karten vorbereiten</h3>
+  <p>Am besten passt eine Karte, wenn ihre Maße schon zum Raster passen. Das gilt für selbst gezeichnete Karten genauso wie für Karten aus einem Bildgenerator:</p>
+  <ul>
+    <li><b>Draufsicht</b>, senkrecht von oben, ohne Perspektive und ohne Rahmen, Rand, Kompass oder Beschriftung außerhalb der Spielfläche.</li>
+    <li><b>Ganze Felder:</b> Leg die Feldzahl vorher fest (z. B. 30 × 20, ein Feld = 5&nbsp;ft) und wähl das Bildformat passend dazu, also Breite : Höhe = 30 : 20. Die Bildkante ist dann auch eine Rasterlinie. Danach reicht unter <span class="ui">Genau eintippen (px/Feld · Feldzahl)</span> die Feldzahl.</li>
+    <li><b>Raster im Bild</b> nur dünn oder gar nicht einzeichnen; das Raster des Spieltischs liegt ohnehin darüber. Wenn doch, hilft ein klar erkennbarer Bereich mit bekannter Feldzahl beim Ausrichten.</li>
+    <li><b>Alles fertig eingestellt:</b> Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> bringt Raster, Wände, Türen und Lichter gleich mit. Damit sie genau sitzt, muss das Bild exakt Felder&nbsp;breit × Pixel&nbsp;pro&nbsp;Feld groß sein; das Raster beginnt oben links in der Bildecke. Wände und Türen werden in Feld-Koordinaten angegeben, Lichter mit ihrer Reichweite in Feldern.</li>
+  </ul>
 
   <h3>Wände, Türen und Fenster</h3>
   <p>Werkzeug <span class="ui">🧱 Wände</span>: klicken setzt Eckpunkte, die Wand wächst als zusammenhängender Zug weiter. <kbd>Esc</kbd>, <kbd>Enter</kbd> oder ein Rechtsklick beendet den Zug, <kbd>Strg</kbd> platziert frei ohne Einrasten. Klickst du beim Zeichnen mitten auf eine bestehende Wand, wird sie dort geteilt und dein Zug dockt an — beide Teile behalten alle Eigenschaften der Wand.</p>
@@ -903,7 +923,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </ul>
 
   <div class="note tip"><span class="lbl">Party im Blick</span>
-    <p>Solange kein Werkzeug aktiv ist, zeigt die untere Leiste alle gebundenen Charaktere mit Trefferpunkten, Rüstungsklasse, passiven Sinnen und Zuständen. Doppelklick auf eine Karte öffnet den zugehörigen Bogen schreibgeschützt.</p></div>
+    <p>Solange kein Werkzeug aktiv und kein Token ausgewählt ist, zeigt die untere Leiste alle gebundenen Charaktere mit Trefferpunkten, Rüstungsklasse, passiven Sinnen und Zuständen. Ein Charakter erscheint dort, sobald sein Spieler der Kampagne mit diesem Charakter beigetreten ist und sein Token auf der Karte steht; neue Mitspieler werden automatisch nachgeladen. Doppelklick auf eine Karte öffnet den zugehörigen Bogen schreibgeschützt.</p></div>
 </section>
 
 <section id="dnd-vtt-spieler" data-c="dnd">
@@ -1485,6 +1505,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><kbd>Shift</kbd> + Rahmen ziehen</td><td>Im Wand- bzw. Licht-Werkzeug mehrere Wände bzw. Lichter auswählen.</td></tr>
       <tr><td class="k"><kbd>Shift</kbd> beim Endpunkt-Ziehen</td><td>Wand-Endpunkt frei ziehen, ohne Einrasten.</td></tr>
       <tr><td class="k"><kbd>Esc</kbd> · <kbd>Enter</kbd></td><td>Wandzug beenden, Tür- oder Fenster-Entwurf abbrechen.</td></tr>
+      <tr><td class="k"><kbd>Enter</kbd> · <kbd>Esc</kbd> beim Raster-Ausrichten</td><td>Ausgerichtetes Raster übernehmen bzw. abbrechen.</td></tr>
       <tr><td class="k"><b>Doppelklick</b> auf Wand</td><td>Ganzen Wandzug bzw. die Schleife auswählen.</td></tr>
       <tr><td class="k"><kbd>Entf</kbd> · <kbd>Backspace</kbd></td><td>Ausgewähltes Element löschen.</td></tr>
       <tr><td class="k"><kbd>Strg</kbd> beim Endpunkt-Ziehen</td><td>Nur diesen Endpunkt bewegen und aus dem Verbund lösen.</td></tr>

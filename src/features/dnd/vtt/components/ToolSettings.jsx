@@ -1,12 +1,15 @@
 // Contextual settings for the active DM tool, shown in the DM bottom bar while
 // any tool other than "select" is active (replacing the party-passives view).
 // The Toolbar stays a pure tool PICKER; everything tool-specific lives here.
+import { useState } from 'react';
 import { useVtt } from '../state/useVtt';
 import {
   setZoneTool, setZoneParam, setWallTool, setDoorDouble, setFogMode,
   setLightMode, setDarkBrush, setLightDefaults, setTransitionTool, updateMap, clearDarkness,
   setTerrainKind, setTerrainHeight, setTerrainVisible, commitTerrain, eraseTerrainCells, clearTerrainSelection,
+  setGridCalib, applyGridCalibration, cancelGridCalibration,
 } from '../state/actions';
+import { gridFromCalibration } from '../lib/geometry';
 import { ZONE_TYPES, ZONE_COLORS, FOG_MODES, TRANSITION_KINDS } from '../lib/constants';
 import { useWallPresets, useLightPresets } from '../lib/presets';
 
@@ -178,12 +181,68 @@ export default function ToolSettings({ map }) {
         </>
       )}
 
+      {tool === 'gridCalib' && <GridCalibSettings map={map} calib={ui.gridCalib} activeLevel={ui.activeLevel || null} />}
+
       {(tool === 'ruler' || tool === 'ping') && <span style={S.hint}>{tool === 'ruler' ? 'Ziehen zum Messen (ft).' : 'Klicken zum Markieren (auch Alt+Klick).'}</span>}
     </div>
   );
 }
 
-const TOOL_LABEL = { zone: 'Zone', walls: 'Wände', fog: 'Fog', light: 'Licht', transition: 'Übergänge', terrain: 'Gelände', ruler: 'Messen', ping: 'Ping' };
+// Raster am Bild ausrichten: Feldzahl im Referenz-Rechteck + Übernehmen.
+function GridCalibSettings({ map, calib, activeLevel }) {
+  const c = calib && map && calib.mapId === map.id && calib.level === activeLevel && calib.w > 0 ? calib : null;
+  if (!c) {
+    return (
+      <>
+        <span style={S.hint}>Ziehe ein Rechteck über einen Bereich, dessen Feldzahl du kennst (z. B. ein Schachbrett oder ein paar Felder des Kartenrasters). Rechts ziehen verschiebt die Ansicht, Mausrad zoomt.</span>
+        <button style={S.btn} onClick={() => cancelGridCalibration()}>Abbrechen</button>
+      </>
+    );
+  }
+  const fit = gridFromCalibration(c);
+  const sx = fit.sizeX || fit.size, sy = fit.sizeY || fit.size;
+  const fmt = (v) => (Math.round(v * 100) / 100).toLocaleString('de-DE');
+  // Wie stark weichen die Zellen vom Quadrat ab (aus dem Rechteck gemessen)?
+  const rawX = c.w / Math.max(1, c.cols), rawY = c.h / Math.max(1, c.rows);
+  const skew = Math.abs(rawX - rawY) / Math.max(rawX, rawY);
+  return (
+    <>
+      <span style={S.muted}>Felder im Rechteck:</span>
+      <CalibNum value={c.cols} onCommit={(v) => setGridCalib({ cols: v })} title="Felder in der Breite" />
+      <span style={S.muted}>×</span>
+      <CalibNum value={c.rows} onCommit={(v) => setGridCalib({ rows: v })} title="Felder in der Höhe" />
+      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--fs-sm)' }}
+        title="An: gleiche Feldgröße in beiden Richtungen (Mittelwert). Aus: Breite und Höhe getrennt — für Bilder, die leicht verzerrt sind.">
+        <input type="checkbox" checked={c.square !== false} onChange={(e) => setGridCalib({ square: e.target.checked })} /> Quadratische Felder
+      </label>
+      <span style={S.muted}>{sx === sy ? `${fmt(sx)} px pro Feld` : `${fmt(sx)} × ${fmt(sy)} px pro Feld`}</span>
+      {c.square !== false && skew > 0.01 && (
+        <span style={{ ...S.hint, color: 'var(--color-warning, #e0a84f)' }}>Breite und Höhe weichen um {Math.round(skew * 1000) / 10} % ab — Feldzahl prüfen oder „Quadratische Felder" ausschalten.</span>
+      )}
+      <div style={S.sep} />
+      <button style={{ ...S.btn, ...S.active }} onClick={() => applyGridCalibration()}>Übernehmen</button>
+      <button style={S.btn} onClick={() => cancelGridCalibration()}>Abbrechen</button>
+      <span style={S.hint}>Ecken und Kanten ziehen zum Feinjustieren (reinzoomen hilft), innen ziehen verschiebt. Enter übernimmt, Esc bricht ab.</span>
+    </>
+  );
+}
+
+// Ganzzahl-Eingabe mit Entwurf: Tippen bleibt frei, gültige Werte gelten sofort.
+function CalibNum({ value, onCommit, title }) {
+  const [draft, setDraft] = useState(null);
+  return (
+    <input type="number" min="1" step="1" title={title} value={draft ?? String(value ?? '')}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = Math.round(+e.target.value);
+        if (Number.isFinite(n) && n >= 1 && n <= 1000) onCommit(n);
+      }}
+      onBlur={() => setDraft(null)}
+      style={{ ...S.numInput, width: 52 }} />
+  );
+}
+
+const TOOL_LABEL = { gridCalib: 'Raster ausrichten', zone: 'Zone', walls: 'Wände', fog: 'Fog', light: 'Licht', transition: 'Übergänge', terrain: 'Gelände', ruler: 'Messen', ping: 'Ping' };
 
 const S = {
   wrap: { display: 'flex', alignItems: 'center', gap: '8px 10px', flexWrap: 'wrap', rowGap: 8, padding: '6px 2px', minWidth: 640, maxWidth: 1100 },

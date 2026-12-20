@@ -39,18 +39,21 @@ export class GridLayer {
       return;
     }
 
-    const cols = Math.ceil((map.width - g.offsetX) / g.size);
-    const rows = Math.ceil((map.height - g.offsetY) / g.size);
+    // Freies Raster: Zellgröße pro Achse (aus der Kalibrierung am Bild auch
+    // leicht rechteckig, sonst quadratisch = grid.size).
+    const sx = g.sizeX || g.size; const sy = g.sizeY || g.size;
+    const cols = Math.ceil((map.width - g.offsetX) / sx);
+    const rows = Math.ceil((map.height - g.offsetY) / sy);
 
     // Vertical lines
     for (let c = 0; c <= cols; c++) {
-      const x = g.offsetX + c * g.size;
+      const x = g.offsetX + c * sx;
       if (x < 0 || x > map.width) continue;
       addLine(gfx, x, 0, x, map.height, dash);
     }
     // Horizontal lines
     for (let r = 0; r <= rows; r++) {
-      const y = g.offsetY + r * g.size;
+      const y = g.offsetY + r * sy;
       if (y < 0 || y > map.height) continue;
       addLine(gfx, 0, y, map.width, y, dash);
     }

@@ -46,14 +46,16 @@ export class TransitionsLayer {
   draw(node, t, grid, selected, isDM) {
     const c = cellCenter(t.col, t.row, grid);
     node.root.position.set(c.x, c.y);
-    const s = grid.size;
+    // Feld pro Achse (kalibrierte Raster können leicht rechteckig sein).
+    const sx = grid.sizeX || grid.size; const sy = grid.sizeY || grid.size;
+    const s = Math.min(sx, sy);
     const nExits = (t.exits || []).length || (t.toLevel ? 1 : 0);
     // Players see a plain travel marker; only the DM gets the orange
     // "unconnected" authoring warning.
     const strokeColor = (!nExits && isDM) ? 0xff9800 : 0x6c8cff;
 
     node.gfx.clear()
-      .rect(-s / 2, -s / 2, s, s)
+      .rect(-sx / 2, -sy / 2, sx, sy)
       .fill({ color: 0x6c8cff, alpha: selected ? 0.32 : 0.18 })
       .stroke({ width: selected ? 3 : 2, color: strokeColor, alpha: 0.9 });
 

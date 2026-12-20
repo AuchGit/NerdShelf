@@ -136,6 +136,21 @@ class CharacterBinding {
           this.project();
           this.publishChars();
         })
+      // Mitgliedschaften dieser Kampagne: tritt ein Spieler während der
+      // Session bei oder verknüpft seinen Charakter, lädt die Spielleitung ihn
+      // automatisch nach (vorher nur über „Aktualisieren" im Tokens-Panel).
+      // Nur echte Roster-Änderungen lösen das aus, entprellt.
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'dnd_campaign_members', filter: `campaign_id=eq.${this.campaignId}` },
+        (payload) => {
+          const row = payload.new && Object.keys(payload.new).length ? payload.new : payload.old;
+          const known = this.members.find((m) => m.user_id === row?.user_id);
+          const changed = payload.eventType !== 'UPDATE'
+            || !known || String(known.character_id ?? '') !== String(row?.character_id ?? '');
+          if (!changed) return;
+          clearTimeout(this._memberTimer);
+          this._memberTimer = setTimeout(() => { this.refreshCharacters().catch(() => {}); }, 800);
+        })
       .subscribe((status) => {
         // Konvergenz-Backstop wie im SupabaseAdapter: sobald der Kanal (wieder)
         // wirklich LIVE ist, einmal frisch laden — ein still gestorbener WS ließ
@@ -333,6 +348,7 @@ class CharacterBinding {
     this.unsubStore?.();
     if (this.channel) this.sb.removeChannel(this.channel);
     for (const t of Object.values(this._saveTimers || {})) clearTimeout(t);
+    clearTimeout(this._memberTimer);
     this.unsubStore = null;
     this.channel = null;
   }

@@ -193,6 +193,9 @@ export default function CharacterSheetPage({ session, readOnly = false, characte
   // nicht und der Bonus (z.B. Defense +1 AC) ginge verloren.
   const featMapRef = useRef(null)
   const [loading, setLoading] = useState(true)
+  // Popout: Laden fehlgeschlagen (z. B. keine Leserechte). Statt auf die
+  // Kampagnenseite zu springen, zeigt das randlose Fenster eine Meldung mit X.
+  const [loadFailed, setLoadFailed] = useState(false)
   // Active-Tab pro Charakter persistiert (localStorage keyed by id).
   // Beim Sheet-Neustart soll der User auf dem Tab landen den er
   // zuletzt benutzt hatte — z.B. wenn er gerade Inventar gepflegt
@@ -577,7 +580,12 @@ export default function CharacterSheetPage({ session, readOnly = false, characte
     let query = supabase.from('dnd_characters').select('*').eq('id', id)
     if (!readOnly) query = query.eq('user_id', session.user.id)
     const { data, error } = await query.single()
-    if (error || !data) { navigate(backTo); return }
+    if (error || !data) {
+      // Im randlosen Popout-Fenster nicht wegnavigieren: die Kampagnenseite
+      // hätte dort keinen Schließen-Knopf.
+      if (isPopoutWindow()) { setLoadFailed(true); setLoading(false); return }
+      navigate(backTo); return
+    }
 
     // Read-only viewers never touch the level-up backup machinery.
     if (readOnly) {
@@ -985,6 +993,24 @@ export default function CharacterSheetPage({ session, readOnly = false, characte
     loadCharacter()
   }
 
+  // Popout-Fenster haben keinen Fensterrahmen: auch Laden und Fehler brauchen
+  // eine Zieh-Leiste mit Schließen-Knopf, sonst bleibt das Fenster hängen.
+  if ((loading || !character) && isPopoutWindow()) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+        <div data-tauri-drag-region style={popoutDragBar}>
+          <span style={popoutDragTitle}>Character Sheet</span>
+          <button type="button" onClick={closePopoutWindow} style={popoutCloseBtn}
+            title="Popout schließen" aria-label="Popout schließen">×</button>
+        </div>
+        <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '40px 20px', fontSize: 14 }}>
+          {loading ? t('loading') : (loadFailed
+            ? 'Der Charakter konnte nicht geladen werden. Meist gehört er nicht (mehr) zu dieser Kampagne.'
+            : '')}
+        </div>
+      </div>
+    )
+  }
   if (loading) return <div style={{ color: 'var(--text-muted)', textAlign: 'center', padding: 80, fontSize: 16 }}>{t('loading')}</div>
   if (!character) return null
 

@@ -1,10 +1,16 @@
 // DM grid + fog controls for the active map. All edits go through setGrid /
 // updateMap and sync to every client.
 import { useState } from 'react';
-import { setGrid, updateLevel, updateMap, setLightMode, setTool, clearDarkness } from '../state/actions';
+import { patchActiveGrid, updateMap, setLightMode, setTool, clearDarkness, startGridCalibration } from '../state/actions';
 import { useVtt } from '../state/useVtt';
 import { GRID_STYLES } from '../lib/constants';
-import { fitGridToMap } from '../lib/geometry';
+import { fitGridToMap, cellX, cellY } from '../lib/geometry';
+
+// Pixelwerte mit bis zu 2 Nachkommastellen anzeigen (Ausrichtung am Bild
+// liefert Bruchteile, z. B. 70,4 px pro Feld).
+const fmtPx = (v) => (Math.round((+v || 0) * 100) / 100).toLocaleString('de-DE');
+// Versatz in [0, Feldgröße) halten — das Raster beginnt sonst erst nach einer Lücke.
+const wrapOff = (v, cell) => (cell > 0 ? Math.round((((v % cell) + cell) % cell) * 1000) / 1000 : 0);
 
 export default function GridControls({ map }) {
   const tool = useVtt((s) => s.ui.tool);
@@ -15,10 +21,7 @@ export default function GridControls({ map }) {
   // eingestellt (sonst das Grid der Basiskarte). So hat jede Ebene ihr Grid.
   const floorLvl = (map.levels || []).find((l) => l.id === activeLevel && l.imageUrl);
   const g = floorLvl?.grid || map.grid;
-  const patch = (p) => {
-    if (floorLvl) updateLevel(map.id, floorLvl.id, { grid: { ...(floorLvl.grid || map.grid), ...p } });
-    else setGrid(map.id, p);
-  };
+  const patch = (p) => patchActiveGrid(map.id, p);
   // Maße der aktuell bearbeiteten Fläche (Stockwerk-Bild kann eigene haben).
   map = floorLvl ? { ...map, width: floorLvl.width || map.width, height: floorLvl.height || map.height, grid: g } : map;
   // Eingabe-Methode (lokal): Default abgeleitet — snap-Maps sind Slider-Maps.
@@ -31,7 +34,8 @@ export default function GridControls({ map }) {
       const fit = fitGridToMap(map.width, map.height, size);
       patch({ size: fit.size, sizeX: fit.sizeX, sizeY: fit.sizeY, offsetX: fit.offsetX, offsetY: fit.offsetY, cols: fit.cols, rows: fit.rows });
     } else {
-      patch({ size });
+      // Größe ziehen = quadratische Felder (rechteckige aus der Ausrichtung am Bild verwerfen).
+      patch({ size, sizeX: null, sizeY: null });
     }
   };
 
@@ -56,7 +60,9 @@ export default function GridControls({ map }) {
 
   const cells = g.snapMapToGrid && g.cols
     ? `${g.cols} × ${g.rows} Felder`
-    : `${Math.round(map.width / g.size)} × ${Math.round(map.height / g.size)} Felder`;
+    : `${Math.round(map.width / cellX(g))} × ${Math.round(map.height / cellY(g))} Felder`;
+  const rectCells = !g.snapMapToGrid && g.sizeX && g.sizeY && Math.abs(g.sizeX - g.sizeY) > 0.001;
+  const calibActive = tool === 'gridCalib';
   // Slider-Obergrenze an der Map-Größe orientieren: große (hochauflösende)
   // Maps brauchen entsprechend große Zellen — ein fixes 200px-Maximum machte
   // Grid-Vergrößern und „auf volle Felder snappen" dort unbenutzbar.
@@ -69,6 +75,14 @@ export default function GridControls({ map }) {
 
   return (
     <>
+      <Row label="Am Kartenbild ausrichten">
+        <button style={{ ...S.modeBtn, width: '100%', ...(calibActive ? S.modeActive : null) }}
+          title="Rechteck über einen Bereich mit bekannter Feldzahl ziehen (z. B. ein Schachbrett auf der Karte) — das Raster wird daraus exakt berechnet, auch mit Bruchteilen von Pixeln."
+          onClick={() => (calibActive ? setTool('select') : startGridCalibration())}>
+          {calibActive ? 'Ausrichten aktiv — Leiste unten' : 'Referenzbereich auf der Karte markieren'}
+        </button>
+      </Row>
+
       <Row label="Grid einstellen mit">
         <select value={mode} onChange={(e) => pickMode(e.target.value)} style={S.select}>
           <option value="slider">Schieberegler (Größe ziehen)</option>
@@ -88,8 +102,12 @@ export default function GridControls({ map }) {
                 onChange={(e) => onCols(+e.target.value)} style={{ width: '100%' }} />
             </Row>
           ) : (
-            <Row label={`Größe (${Math.round(g.size)} px) · ${cells}`}>
-              <input type="range" min="20" max={sliderMax} value={Math.min(sliderMax, Math.round(g.size))} onChange={(e) => onSize(+e.target.value)} style={{ width: '100%' }} />
+            <Row label={`Größe (${fmtPx(g.size)} px) · ${cells}`}>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                <input type="range" min="20" max={sliderMax} value={Math.min(sliderMax, Math.round(g.size))} onChange={(e) => onSize(+e.target.value)} style={{ flex: 1 }} />
+                <button style={S.fine} title="0,1 px kleiner" onClick={() => onSize(Math.max(8, Math.round((g.size - 0.1) * 100) / 100))}>−</button>
+                <button style={S.fine} title="0,1 px größer" onClick={() => onSize(Math.round((g.size + 0.1) * 100) / 100)}>+</button>
+              </div>
             </Row>
           )}
           <label style={S.check} title="An: nur Zellgrößen, die die Karte EXAKT in ganze Felder teilen — keine halben Felder am Rand (Zellen minimal rechteckig). Der Regler stellt dann die Feldzahl ein.">
@@ -108,7 +126,7 @@ export default function GridControls({ map }) {
             const origScale = g.origWidth ? map.width / g.origWidth : 1;
             return (
               <div style={{ display: 'flex', gap: 6 }}>
-                <CommitNum label="px/Feld (dpi)" value={Math.round(g.size / origScale)} min={8} max={4000}
+                <CommitNum label="px/Feld (dpi)" value={Math.round((g.size / origScale) * 100) / 100} min={8} max={4000}
                   onCommit={(v) => onSize(v * origScale)} />
                 <CommitNum label="Felder breit" value={Math.max(1, Math.round(map.width / g.size))} min={1} max={500}
                   onCommit={(n) => onSize(map.width / n)} />
@@ -117,6 +135,12 @@ export default function GridControls({ map }) {
               </div>
             );
           })()}
+          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+            <CommitNum label="Versatz X (px)" value={Math.round((g.offsetX || 0) * 100) / 100} min={-4000} max={4000}
+              onCommit={(v) => patch({ offsetX: wrapOff(v, cellX(g)) })} />
+            <CommitNum label="Versatz Y (px)" value={Math.round((g.offsetY || 0) * 100) / 100} min={-4000} max={4000}
+              onCommit={(v) => patch({ offsetY: wrapOff(v, cellY(g)) })} />
+          </div>
           <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '3px 0 0' }}>
             Eingabe mit Enter bestätigen. „72 dpi" = 72 px/Feld, bezogen auf die Originaldatei{g.origWidth && Math.round(map.width / g.origWidth * 100) !== 100 ? ' (wird automatisch auf die komprimierte Map umgerechnet)' : ''}.
           </p>
@@ -124,12 +148,18 @@ export default function GridControls({ map }) {
       )}
 
       {mode === 'slider' && !g.snapMapToGrid && (
-        <Row label={`Offset X/Y (${g.offsetX}, ${g.offsetY})`}>
+        <Row label={`Offset X/Y (${fmtPx(g.offsetX)}, ${fmtPx(g.offsetY)})`}>
           <div style={{ display: 'flex', gap: 6 }}>
-            <input type="range" min="0" max={Math.round(g.size)} value={g.offsetX} onChange={(e) => patch({ offsetX: +e.target.value })} style={{ flex: 1 }} />
-            <input type="range" min="0" max={Math.round(g.size)} value={g.offsetY} onChange={(e) => patch({ offsetY: +e.target.value })} style={{ flex: 1 }} />
+            <input type="range" min="0" max={Math.ceil(cellX(g))} step="0.5" value={g.offsetX} onChange={(e) => patch({ offsetX: +e.target.value })} style={{ flex: 1 }} />
+            <input type="range" min="0" max={Math.ceil(cellY(g))} step="0.5" value={g.offsetY} onChange={(e) => patch({ offsetY: +e.target.value })} style={{ flex: 1 }} />
           </div>
         </Row>
+      )}
+
+      {rectCells && (
+        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '-2px 0 8px' }}>
+          Rechteckige Felder aus der Ausrichtung am Bild: {fmtPx(g.sizeX)} × {fmtPx(g.sizeY)} px. Größe ändern macht sie wieder quadratisch.
+        </p>
       )}
 
       <Row label="Stil">
@@ -217,7 +247,7 @@ function CommitNum({ label, value, min, max, onCommit }) {
   };
   return (
     <label style={S.numLbl}>{label}
-      <input type="number" min={min} max={max} value={draft}
+      <input type="number" min={min} max={max} step="any" value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => { setFocused(false); commit(); }}
@@ -238,6 +268,7 @@ function Row({ label, children }) {
 
 const S = {
   check: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--fs-sm)', margin: '6px 0' },
+  fine: { width: 26, padding: '2px 0', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontSize: 'var(--fs-sm)' },
   numLbl: { flex: 1, display: 'flex', flexDirection: 'column', gap: 2, fontSize: 11, color: 'var(--color-text-muted)' },
   numIn: { width: '100%', boxSizing: 'border-box', padding: '4px 6px', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' },
   select: { width: '100%', padding: '5px 8px', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)' },

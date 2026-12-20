@@ -6,6 +6,7 @@ import { toast } from '../lib/toast';
 import { DEFAULT_GRID, PING_TTL_MS, DEFAULT_LIGHT, DISPOSITIONS } from '../lib/constants';
 import { getPingDurationS } from '../lib/vttPrefs';
 import { patchCombat } from '../sync/characterBinding';
+import { gridFromCalibration } from '../lib/geometry';
 
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 10);
 
@@ -100,6 +101,45 @@ export const setGrid = (mapId, gridPatch) => {
   const cur = getState().maps[mapId]?.grid || {};
   apply({ type: 'map/setGrid', mapId, grid: { ...cur, ...gridPatch } });
 };
+// Grid der gerade bearbeiteten Fläche ändern: hat die aktive Ebene ein EIGENES
+// Kartenbild, deren Grid — sonst das Grid der Basiskarte.
+export function patchActiveGrid(mapId, gridPatch) {
+  const s = getState();
+  const map = s.maps[mapId];
+  if (!map) return;
+  const floorLvl = (map.levels || []).find((l) => l.id === s.ui.activeLevel && l.imageUrl);
+  if (floorLvl) updateLevel(mapId, floorLvl.id, { grid: { ...(floorLvl.grid || map.grid), ...gridPatch } });
+  else setGrid(mapId, gridPatch);
+}
+
+// ---- Raster am Bild ausrichten (DM, lokal bis „Übernehmen") ----
+// ui.gridCalib = { mapId, level, x, y, w, h, cols, rows, square } — das
+// Referenz-Rechteck in Map-Koordinaten + wie viele Felder darin liegen.
+export function startGridCalibration() {
+  const s = getState();
+  const cur = s.ui.gridCalib;
+  const keep = cur && cur.mapId === s.activeMapId && cur.level === (s.ui.activeLevel || null);
+  applyLocal({ type: 'ui/set', ui: { tool: 'gridCalib', gridCalib: keep ? cur : null } });
+}
+export function setGridCalib(patch) {
+  const s = getState();
+  if (!patch) { applyLocal({ type: 'ui/set', ui: { gridCalib: null } }); return; }
+  const level = s.ui.activeLevel || null;
+  const cur = s.ui.gridCalib;
+  const same = cur && cur.mapId === s.activeMapId && cur.level === level;
+  applyLocal({ type: 'ui/set', ui: { gridCalib: { square: true, ...(same ? cur : {}), ...patch, mapId: s.activeMapId, level } } });
+}
+export const cancelGridCalibration = () => applyLocal({ type: 'ui/set', ui: { tool: 'select', gridCalib: null } });
+export function applyGridCalibration() {
+  const s = getState();
+  const c = s.ui.gridCalib;
+  if (!c || !(c.w > 0) || !(c.h > 0) || !s.maps[c.mapId]) return false;
+  // Freies Raster (kein „volle Felder"-Snap): das Bild bestimmt das Raster.
+  patchActiveGrid(c.mapId, { ...gridFromCalibration(c), snapMapToGrid: false, cols: null, rows: null });
+  applyLocal({ type: 'ui/set', ui: { tool: 'select', gridCalib: null } });
+  toast('Raster übernommen', 'success');
+  return true;
+}
 
 // ---- tokens ----
 export function addToken(token) {
@@ -312,8 +352,8 @@ export const setTransitionTool = (transitionKind, transitionTarget) =>
 
 // Move a token through a transition exit (change level + position to the cell).
 export function travelToken(tokenId, exit, grid) {
-  const cx = grid.offsetX + (exit.col + 0.5) * grid.size;
-  const cy = grid.offsetY + (exit.row + 0.5) * grid.size;
+  const cx = grid.offsetX + (exit.col + 0.5) * (grid.sizeX || grid.size);
+  const cy = grid.offsetY + (exit.row + 0.5) * (grid.sizeY || grid.size);
   updateToken(tokenId, { level: exit.toLevel, x: cx, y: cy });
   // Anzeige der bewegenden Person auf die Ziel-Ebene mitnehmen: der DM folgt
   // dem Token, das er durch die Treppe/Portal geschickt hat; beim Spieler

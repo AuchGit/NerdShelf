@@ -3,7 +3,7 @@
 // handles to resize + rotate. The renderer wires selection / move / handle drag
 // via callbacks. Affected grid cells are highlighted Foundry-style.
 import { Container, Graphics, Text } from 'pixi.js';
-import { zonePolygon, cellCenter, feetToPx } from '../../lib/geometry';
+import { zonePolygon, cellCenter, feetToPx, cellX, cellY } from '../../lib/geometry';
 
 export class ZoneLayer {
   constructor() {
@@ -139,16 +139,17 @@ function makeHandle(_, color) {
 
 function highlightCells(g, poly, grid, color) {
   const xs = poly.map((p) => p.x), ys = poly.map((p) => p.y);
-  const minC = Math.floor((Math.min(...xs) - grid.offsetX) / grid.size);
-  const maxC = Math.floor((Math.max(...xs) - grid.offsetX) / grid.size);
-  const minR = Math.floor((Math.min(...ys) - grid.offsetY) / grid.size);
-  const maxR = Math.floor((Math.max(...ys) - grid.offsetY) / grid.size);
+  const sx = cellX(grid); const sy = cellY(grid);
+  const minC = Math.floor((Math.min(...xs) - grid.offsetX) / sx);
+  const maxC = Math.floor((Math.max(...xs) - grid.offsetX) / sx);
+  const minR = Math.floor((Math.min(...ys) - grid.offsetY) / sy);
+  const maxR = Math.floor((Math.max(...ys) - grid.offsetY) / sy);
   if ((maxC - minC) * (maxR - minR) > 4000) return;
   for (let c = minC; c <= maxC; c++) {
     for (let r = minR; r <= maxR; r++) {
       const center = cellCenter(c, r, grid);
       if (pointInPolygon(center.x, center.y, poly)) {
-        g.rect(grid.offsetX + c * grid.size, grid.offsetY + r * grid.size, grid.size, grid.size)
+        g.rect(grid.offsetX + c * sx, grid.offsetY + r * sy, sx, sy)
           .fill({ color, alpha: 0.18 });
       }
     }
