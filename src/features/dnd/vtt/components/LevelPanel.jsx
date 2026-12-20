@@ -78,6 +78,9 @@ export default function LevelPanel() {
         <Button size="sm" variant="ghost" style={{ flex: 1 }} disabled={busy} onClick={() => { dirRef.current = -1; fileRef.current?.click(); }}>{busy ? 'Lädt…' : '↓ mit Karte'}</Button>
       </div>
       {err && <p style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)' }}>{err}</p>}
+      {levels.length > 1 && (
+        <p style={S.muted}>Weit rauszoomen zeigt alle Ebenen nebeneinander. Klick auf eine Ebene oder hineinzoomen wechselt dorthin.</p>
+      )}
       {levels.find((l) => l.id === current)?.imageUrl && (
         <p style={S.muted}>Dieses Stockwerk hat eine eigene Karte. Grid im „Grid"-Menü gilt für diese Ebene. Tokens/Wände/Lichter hier gehören zu dieser Ebene.</p>
       )}

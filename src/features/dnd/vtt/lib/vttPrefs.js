@@ -118,6 +118,12 @@ export function getShowLightSwitches() { return read(LSW_KEY, '1') !== '0'; }
 export function setShowLightSwitches(on) { write(LSW_KEY, on ? null : '0'); } // default on → store only the opt-out
 export function useShowLightSwitches() { return usePref(getShowLightSwitches); }
 
+// ── Ebenen-Übersicht beim weiten Rauszoomen (Spielleitung, pro Gerät) ──
+const LVL_OV_KEY = 'nerdshelf:vttLevelOverview';
+export function getLevelOverview() { return read(LVL_OV_KEY, '1') !== '0'; }
+export function setLevelOverview(on) { write(LVL_OV_KEY, on ? null : '0'); } // Standard an
+export function useLevelOverview() { return usePref(getLevelOverview); }
+
 // ── how terrain is shown to a player (personal display, not game state) ──
 //   opacity 0..1; pattern 'fill' | 'hatch' | 'dots'; color '' = per-kind default.
 const T_OPACITY = 'nerdshelf:vttTerrainOpacity';

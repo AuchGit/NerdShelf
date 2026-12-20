@@ -5,7 +5,7 @@ import {
   useUiScale, setUiScale, useTokenBadgeScale, setTokenBadgeScale, useAcBadgeScale, setAcBadgeScale, useMemoryStyle, setMemoryStyle,
   useDmCursorLight, setDmCursorLight,
   useMemoryBrightness, setMemoryBrightness,
-  useShowLightSwitches, setShowLightSwitches,
+  useShowLightSwitches, setShowLightSwitches, useLevelOverview, setLevelOverview,
   useTerrainOpacity, setTerrainOpacity, useTerrainPattern, setTerrainPattern,
   useTerrainColor, setTerrainColor, useClimbHeightStyle, setClimbHeightStyle, useDifficultStyle, setDifficultStyle,
   useInitiativeRollEnabled, setInitiativeRollEnabled,
@@ -24,6 +24,7 @@ export default function VttSettings({ onClose }) {
   const memoryStyle = useMemoryStyle();
   const memoryBrightness = useMemoryBrightness();
   const showSwitches = useShowLightSwitches();
+  const levelOverview = useLevelOverview();
   const tOpacity = useTerrainOpacity();
   const tPattern = useTerrainPattern();
   const tColor = useTerrainColor();
@@ -91,6 +92,12 @@ export default function VttSettings({ onClose }) {
             <input type="checkbox" checked={showSwitches} onChange={(e) => setShowLightSwitches(e.target.checked)} />
             Lichtschalter auf der Karte anzeigen
           </label>
+          {isDM && (
+            <label style={S.check} title="Beim weiten Rauszoomen liegen alle Ebenen der Karte beschriftet nebeneinander. Klick auf eine Ebene oder hineinzoomen wechselt dorthin.">
+              <input type="checkbox" checked={levelOverview} onChange={(e) => setLevelOverview(e.target.checked)} />
+              Ebenen-Übersicht beim Rauszoomen (alle Ebenen nebeneinander)
+            </label>
+          )}
 
           <div style={S.section}>Geländedarstellung (für mich)</div>
           <Row label={`Deckkraft (${Math.round(tOpacity * 100)}%)`}>

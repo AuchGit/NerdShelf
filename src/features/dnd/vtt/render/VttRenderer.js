@@ -19,12 +19,14 @@ import { WallsLayer } from './layers/wallsLayer';
 import { TransitionsLayer } from './layers/transitionsLayer';
 import { TerrainLayer } from './layers/terrainLayer';
 import { LightLayer } from './layers/lightLayer';
+import { LevelOverviewLayer } from './layers/levelOverviewLayer';
+import { levelOverviewLayout, levelTileAt, overviewAlpha, OVERVIEW_FULL_AT } from '../lib/levelOverview';
 import { getState, subscribe, undo, redo, versions, transact } from '../state/store';
 import * as A from '../state/actions';
 import { snapToGrid, pointToCell, feetToPx, cellCenter, cellX, cellY, gridFromCalibration } from '../lib/geometry';
 import { segmentsIntersect, visibilityPolygon, pointInAnyPolygon } from '../lib/visibility';
 import { WALL_TYPES, wallPeekFt, fogModeOf } from '../lib/constants';
-import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, VTT_PREFS_EVENT } from '../lib/vttPrefs';
+import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, getLevelOverview, VTT_PREFS_EVENT } from '../lib/vttPrefs';
 import { relayFullUrl } from '../lib/mapStorage';
 import { carveOpenings } from '../lib/wallCarve';
 import { fiveEDistanceFt, rulerMoveFt, climbMapFor, climbStepFt, darkenColor, loopWallIds, planarFaces, seeThroughCentroids, sameSideOfSeg, terrainHeightAt, projectOnSeg, distPointToSeg, perpDistance, offsetSightWall } from '../lib/wallGeometry';
@@ -89,7 +91,11 @@ export class VttRenderer {
     app.stage.addChild(this.world);
     this.viewport = new Viewport(this.world, app);
     // Bei aktiver Raster-Ausrichtung hängen Griffgrößen am Zoom → mitzeichnen.
-    this.viewport.onChange = () => { this.markDirty(); if (this.calibGfx?.visible) this.drawGridCalib(); };
+    this.viewport.onChange = () => {
+      this.markDirty();
+      if (this.calibGfx?.visible) this.drawGridCalib();
+      this.updateLevelOverviewZoom();
+    };
 
     this.bg = new Sprite();
     this.grid = new GridLayer();
@@ -100,6 +106,11 @@ export class VttRenderer {
     this.transitions = new TransitionsLayer();
     this.terrain = new TerrainLayer();
     this.lights = new LightLayer();
+    // Ebenen-Übersicht (DM): andere Ebenen als Kacheln neben der aktiven.
+    this.levelOverview = new LevelOverviewLayer();
+    this.levelOverview.onLoaded = () => this.markDirty();
+    this._ovTiles = [];
+    this._ovAlpha = 0;
     this.lights.onComposed = () => { this.syncDarkvisionGray(); this.markDirty(); };
     // Dunkelsicht-Graustufen: entsättigte Kopie der Karte direkt über dem
     // Live-bg, maskiert auf die Fläche, die NUR dank Dunkelsicht sichtbar ist
@@ -188,6 +199,7 @@ export class VttRenderer {
     this.badgeMaskGfx = new Graphics();
     this.tokens.overlay.addChild(this.badgeMaskGfx);
     this.world.addChild(
+      this.levelOverview.container,
       this.bgGray, this.ghostLayer, this.liveGroup,
       this.fog.container, this.walls.container, this.lightMarkers, this.lightSwitches,
       this.tokens.overlay,
@@ -345,6 +357,7 @@ export class VttRenderer {
     // Angezeigte Fläche (inkl. Ebenen-Bild/-Grid) für die Raster-Ausrichtung.
     this._viewMap = map;
     this.drawGridCalib();
+    this.syncLevelOverview(s, baseMap);
 
     // End an in-progress wall chain if the DM switched tools.
     if (this.wallChain && s.ui.tool !== 'walls') this.finishWallChain();
@@ -1187,6 +1200,7 @@ export class VttRenderer {
       if (!e.ctrlKey && this.adjustSelectionWheel(dir, e.shiftKey)) return;
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
       this.viewport.zoomAt(e.offsetX, e.offsetY, factor);
+      if (factor > 1) this.maybeEnterLevelByZoom(e.offsetX, e.offsetY);
       // Licht-Blur ist screen-space — beim Zoomen sofort nachziehen, sonst
       // frisst er beim Rauszoomen die Schatten-/Dunkelflächen auf.
       this.lights?.setZoom?.(this.viewport.scale);
@@ -1306,6 +1320,12 @@ export class VttRenderer {
     if (e.button === 1 || (e.button === 0 && this.keys.space) || e.button === 2) {
       this.pan = { lastX: e.global.x, lastY: e.global.y };
       return;
+    }
+
+    // Ebenen-Übersicht: Klick auf eine andere Ebene wechselt dorthin.
+    if (s.session.role === 'dm' && e.button === 0 && this._ovAlpha > 0.3) {
+      const tile = levelTileAt(this._ovTiles || [], pos.x, pos.y);
+      if (tile) { this.switchToOverviewLevel(tile); return; }
     }
 
     const tool = s.ui.tool;
@@ -1524,6 +1544,77 @@ export class VttRenderer {
     }
     if (this.zoneDrag) { this.commitZoneEdit(); this.zoneDrag = null; return; }
     if (this.placing) this.onPlacingEnd();
+  }
+
+  // ---- Ebenen-Übersicht (DM) ----
+  // Beim weiten Rauszoomen liegen alle Ebenen der Karte nebeneinander. Klick
+  // auf eine andere Ebene (oder dort hineinzoomen) macht sie zur aktiven; die
+  // Kamera wird dabei mitgeführt, das Bild springt nicht.
+  syncLevelOverview(s, baseMap) {
+    if (!this.levelOverview) return;
+    const on = s.session.role === 'dm' && !!baseMap && (baseMap.levels || []).length > 1 && getLevelOverview();
+    if (!on) {
+      this._ovTiles = [];
+      this.levelOverview.update([], {});
+      this.updateLevelOverviewZoom();
+      return;
+    }
+    const base0 = baseMap.levels[0].id;
+    const active = this.displayedLevel(s, baseMap, base0);
+    const tiles = levelOverviewLayout(baseMap, active);
+    const gridOf = {};
+    for (const l of baseMap.levels) gridOf[l.id] = (l.imageUrl && l.grid) || baseMap.grid;
+    const tokens = {};
+    for (const t of Object.values(s.tokens)) {
+      if (t.mapId !== baseMap.id) continue;
+      const lv = t.level || base0;
+      if (lv === active || !gridOf[lv]) continue;
+      const r = cellX(gridOf[lv]) * (t.sizeCells || 1) * 0.42;
+      (tokens[lv] ||= []).push([Math.round(t.x), Math.round(t.y), Math.round(r), t.color || '#888888']);
+    }
+    this._ovTiles = tiles;
+    this.levelOverview.update(tiles, tokens);
+    this.updateLevelOverviewZoom();
+  }
+
+  updateLevelOverviewZoom() {
+    if (!this.levelOverview) return;
+    const act = (this._ovTiles || []).find((t) => t.active);
+    const sc = this.viewport.scale;
+    let alpha = 0;
+    if (act) {
+      const frac = Math.max((act.w * sc) / this.app.screen.width, (act.h * sc) / this.app.screen.height);
+      alpha = overviewAlpha(frac);
+    }
+    this._ovAlpha = alpha;
+    this.levelOverview.setZoom(sc, alpha);
+  }
+
+  // Andere Ebene aktivieren und die Kamera so verschieben, dass sie an
+  // derselben Bildschirmstelle bleibt (sie rückt im Layout auf (0,0)).
+  switchToOverviewLevel(tile) {
+    const s = getState();
+    const baseMap = s.maps[s.activeMapId];
+    if (!baseMap || !tile) return;
+    const sc = this.viewport.scale;
+    this._fittedMapId = `${baseMap.id}|${tile.w}x${tile.h}`; // kein Neu-Einpassen
+    if (this.wallChain) this.finishWallChain();
+    if (this.doorDraft) { this.doorDraft = null; this.walls.drawPreview(null, null); }
+    A.setActiveLevel(tile.id);
+    this.viewport.panBy(tile.x * sc, tile.y * sc);
+    this.reconcile();
+  }
+
+  // Mausrad-Zoom hinein über einer anderen Ebene: sobald sie den Bildschirm
+  // gut füllt, wird sie aktiv (Zoomen = „hineingehen").
+  maybeEnterLevelByZoom(screenX, screenY) {
+    if (getState().session.role !== 'dm' || this._ovAlpha <= 0) return;
+    const p = this.viewport.toMap(screenX, screenY);
+    const tile = levelTileAt(this._ovTiles || [], p.x, p.y);
+    if (!tile) return;
+    const sc = this.viewport.scale;
+    const frac = Math.max((tile.w * sc) / this.app.screen.width, (tile.h * sc) / this.app.screen.height);
+    if (frac >= OVERVIEW_FULL_AT) this.switchToOverviewLevel(tile);
   }
 
   // ---- Raster am Bild ausrichten ----
