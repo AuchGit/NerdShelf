@@ -34,6 +34,18 @@ function nextInside(t, nx, ny, wallsMap) {
 let state = freshState();
 const listeners = new Set();
 let adapter = null; // set via connectSync()
+// DM-Marker-Ops gehen NICHT an den Transport (Broadcast/Relay erreichen alle
+// Spieler), sondern an diese Senke (sync/markerSync.js → DM-only-Tabelle).
+let markerSink = null;
+export const isDmOnlyOp = (t) => typeof t === 'string' && t.startsWith('marker/');
+export function connectMarkerSink(fn) {
+  markerSink = fn;
+  return () => { if (markerSink === fn) markerSink = null; };
+}
+function sendOp(op) {
+  if (isDmOnlyOp(op.type)) { markerSink?.(op); return; }
+  adapter?.send(op);
+}
 
 function freshState() {
   return {
@@ -49,6 +61,13 @@ function freshState() {
     initiative: { order: [], activeIndex: 0, round: 1, active: false }, // entries: {id, tokenId, name, value}
     journal: [],       // persisted handouts: [{id, title, imageUrl, imagePath, body, createdAt}]
     presentedHandout: null, // id of the handout the DM is currently showing to everyone
+    // DM-Marker: Sammlungen pro Ort (Notizen, Würfe, Briefe, Items, NPCs).
+    // NUR beim DM — laufen nie über den gemeinsamen Transport (siehe sendOp),
+    // stehen in keinem Snapshot und kommen über sync/markerSync.js aus einer
+    // Tabelle, die nur der DM lesen darf. Spieler sehen höchstens die
+    // freigegebene Stecknadel (map.pins).
+    markers: {},       // id -> marker (lib/markers.js)
+    itemOffer: null,   // DM zeigt ein Item: {id, item, mode:'one'|'each', to:null|[charId], takenBy:[], claims:[]} (synct, transient)
     paused: false,     // DM froze the session: players can't move/act (synced)
     pings: [],         // transient {id, x, y, mapId, color, at}
     rollRequest: null, // DM fordert einen Wurf an: {id, characterIds:[], ability, kind:'save'|'check', dc, ts} (synct, transient)
@@ -97,6 +116,7 @@ export function persistSnapshot() {
 }
 
 // Serializable shared state (everything except client-local session/ui/transient).
+// Bewusst OHNE markers: ein Snapshot geht an alle Peers bzw. an den Relay.
 function serialize() {
   return {
     maps: state.maps,
@@ -174,6 +194,9 @@ function inverseOf(op) {
     case 'light/remove': return st.lights[op.id] ? { type: 'light/add', light: st.lights[op.id] } : null;
     case 'light/update': return st.lights[op.id] ? { type: 'light/update', id: op.id, patch: pick(st.lights[op.id], op.patch) } : null;
     case 'map/update':   return st.maps[op.id] ? { type: 'map/update', id: op.id, patch: pick(st.maps[op.id], op.patch) } : null;
+    case 'marker/add':    return { type: 'marker/remove', id: op.marker.id };
+    case 'marker/remove': return st.markers[op.id] ? { type: 'marker/add', marker: st.markers[op.id] } : null;
+    case 'marker/update': return st.markers[op.id] ? { type: 'marker/update', id: op.id, patch: pick(st.markers[op.id], op.patch) } : null;
     case 'initiative/set': return { type: 'initiative/set', initiative: st.initiative };
     default: return null; // addMany / fog / map-add / setActive / ui: not undoable
   }
@@ -240,7 +263,7 @@ function applyHistoryEntry(entry) {
   const inv = inverseOf(entry);
   noteEdit(entry);
   reduce(entry);
-  adapter?.send(entry);
+  sendOp(entry);
   return inv;
 }
 
@@ -294,13 +317,16 @@ export function apply(op) {
   if (op.type === 'wall/update' && op.patch && 'open' in op.patch) _localWallAt.set(op.id, Date.now());
   reduce(op);
   emit();
-  adapter?.send(op);
+  sendOp(op);
 }
 
 // Inbound from a peer / backstop: apply only, never re-broadcast (avoids echo
 // loops). Position from a token echo is dropped if WE moved that token just now.
 export function applyRemote(op) {
   if (!op || !op.type) return;
+  // Marker kommen nur aus der DM-Marker-Synchronisation (__marker), nie über
+  // den gemeinsamen Transport — ein fremder Client kann keine unterschieben.
+  if (isDmOnlyOp(op.type) && !op.__marker) return;
   // Pings: mit der EIGENEN Uhr neu stempeln (die Uhren der Clients laufen nicht
   // synchron — mit fremdem Zeitstempel startete die Animation mitten drin oder
   // gar nicht) und lokal auslaufen lassen.
@@ -345,7 +371,7 @@ export function applyRemote(op) {
 }
 
 // ---- Echo-Schutz & No-Op-Erkennung ----------------------------------------
-const ENTITY = { token: 'tokens', wall: 'walls', light: 'lights', zone: 'zones', transition: 'transitions', map: 'maps' };
+const ENTITY = { token: 'tokens', wall: 'walls', light: 'lights', zone: 'zones', transition: 'transitions', map: 'maps', marker: 'markers' };
 const EDIT_GUARD_MS = 2500;
 const _editAt = new Map();   // `${kind}:${id}` -> Map(feld -> zeitpunkt)
 const _deferred = new Map(); // `${kind}:${id}` -> timer der Wiedervorlage
@@ -524,6 +550,36 @@ function reduce(op) {
       for (const k in state.zones) if (onMap(state.zones[k])) delete state.zones[k];
       for (const k in state.transitions) if (onMap(state.transitions[k])) delete state.transitions[k];
       for (const k in state.lights) if (onMap(state.lights[k])) delete state.lights[k];
+      for (const k in state.markers) if (onMap(state.markers[k])) delete state.markers[k];
+      break;
+    }
+
+    // DM-Marker (nur auf dem DM-Client vorhanden, siehe sendOp).
+    case 'marker/set': // kompletter Stand aus der DM-Tabelle (Laden)
+      state.markers = op.markers || {};
+      break;
+    case 'marker/add':
+      state.markers[op.marker.id] = op.marker;
+      break;
+    case 'marker/update':
+      if (state.markers[op.id]) state.markers[op.id] = { ...state.markers[op.id], ...op.patch };
+      break;
+    case 'marker/remove':
+      delete state.markers[op.id];
+      break;
+
+    // DM zeigt ein Item (Karte mit „Nehmen"). Transient wie rollRequest.
+    case 'itemOffer/set':
+      state.itemOffer = op.offer || null;
+      break;
+    case 'itemOffer/claim': {
+      // Ein Spieler möchte nehmen — entschieden wird auf dem DM-Client
+      // (components/ItemOfferOverlay.jsx), damit ein Einzelstück nicht doppelt
+      // vergeben wird. Hier nur vormerken.
+      const o = state.itemOffer;
+      if (!o || o.id !== op.offerId || !op.claim) break;
+      if ((o.claims || []).some((c) => c.id === op.claim.id)) break;
+      state.itemOffer = { ...o, claims: [...(o.claims || []), op.claim] };
       break;
     }
 

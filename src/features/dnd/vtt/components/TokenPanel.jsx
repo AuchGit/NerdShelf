@@ -2,7 +2,7 @@
 // add their own token. New tokens spawn at the map center, snapped to grid.
 import { Button } from '../../../../shared/ui';
 import { useVtt, useActiveMap, useIsDM, useSession } from '../state/useVtt';
-import { armTokenPlacement, selectToken, removeToken, updateMap } from '../state/actions';
+import { armTokenPlacement, selectToken, removeToken, updateMap, focusToken } from '../state/actions';
 import { spawnMemberToken, spawnAllMemberTokens, refreshCharacters } from '../sync/characterBinding';
 
 const PALETTE = ['#42a5f5', '#ef5350', '#66bb6a', '#ab47bc', '#ffa726', '#26c6da'];
@@ -84,7 +84,7 @@ export default function TokenPanel() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 10 }}>
         {tokens.map((t) => (
-          <div key={t.id} style={S.row} onClick={() => selectToken(t.id)}>
+          <div key={t.id} style={S.row} onClick={() => (isDM ? focusToken(t.id) : selectToken(t.id))} title={isDM ? 'Hinspringen (wechselt auch die Ebene)' : undefined}>
             <span style={{ width: 10, height: 10, borderRadius: '50%', background: t.color, flexShrink: 0 }} />
             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
             {t.hp != null && <span style={S.hp}>{t.hp}/{t.hpMax}</span>}

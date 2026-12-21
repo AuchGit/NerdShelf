@@ -16,7 +16,8 @@ import { HotOps } from './hotOps';
 // Transient/client-only ops are never sent. Unlike Supabase, the snapshot
 // handshake (__reqState/__snapshot) MUST travel over the wire here (no DB).
 // Pings gehen an alle; ihr Auslaufen macht jeder Client selbst.
-const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
+// marker/*: DM-Geheimnisse — der Relay verteilt an alle, also nie hierüber.
+const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t.startsWith('marker/') || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
 
 export class RelayAdapter {
   constructor({ url, userId }) {

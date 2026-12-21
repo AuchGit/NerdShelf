@@ -172,5 +172,72 @@ describe('docs/kartenformat/vorlage.nsmap', () => {
     const ents = buildNsMapEntities(spec, info);
     expect(ents.conflicts).toEqual([]);
     expect(new Set(ents.transitions.map((t) => t.kind))).toEqual(new Set(['stairs', 'portal']));
+    expect(ents.markers.length).toBe(2);
+    expect(spec.homebrew.counts).toEqual({ creatures: 1, items: 1 });
+  });
+});
+
+describe('DM-Marker und mitgeliefertes Homebrew', () => {
+  const withMarkers = {
+    ...FILE,
+    homebrew: {
+      _meta: { sources: [{ json: 'TESTABENTEUER' }] },
+      monster: [{ name: 'Wärter Grimm', size: ['M'], hp: { average: 22 }, cr: '1', disposition: 'Neutral' }],
+      item: [{ name: 'Rostiger Schlüssel', type: 'G' }],
+    },
+    levels: FILE.levels.map((l) => (l.id !== 'eg' ? l : {
+      ...l,
+      markers: [
+        {
+          at: [5.5, 4.5], title: 'Kammer', icon: 'NPC', remindFt: 15, pin: { title: 'Tür', text: 'Abgeschlossen' },
+          entries: [
+            'Geruch nach Schwefel erwähnen',
+            { type: 'roll', skill: 'Perception', dc: 15, label: 'Falltür' },
+            { type: 'creature', ref: 'Wärter Grimm', note: 'redet nur gegen Gold' },
+            { type: 'item', ref: 'Rostiger Schlüssel' },
+            { type: 'handout', title: 'Brief', body: '**Geh nicht in den Keller.**', language: 'elvish' },
+            { type: 'journal', journalId: 'x' },
+            { type: 'quatsch' },
+            { type: 'item' },
+          ],
+        },
+        { title: 'ohne Ort' },
+      ],
+    })),
+  };
+  const spec = parseNsMap(withMarkers);
+
+  it('liest Marker mit Einträgen, meldet Unbrauchbares', () => {
+    const eg = spec.levels.find((l) => l.key === 'eg');
+    expect(eg.markers).toHaveLength(1);
+    const m = eg.markers[0];
+    expect(m).toMatchObject({ at: { x: 5.5, y: 4.5 }, title: 'Kammer', icon: 'npc', remindFt: 15, pin: { title: 'Tür', text: 'Abgeschlossen' } });
+    expect(m.entries.map((e) => e.type)).toEqual(['note', 'roll', 'creature', 'item', 'handout']);
+    expect(m.entries[0].text).toBe('Geruch nach Schwefel erwähnen');
+    const w = spec.warnings.join('\n');
+    expect(w).toMatch(/Journal-Verweise/);
+    expect(w).toMatch(/type „quatsch"/);
+    expect(w).toMatch(/Item braucht "ref"/);
+    expect(w).toMatch(/at \[x, y\] fehlt/);
+  });
+
+  it('liest das mitgelieferte Homebrew', () => {
+    expect(spec.homebrew.counts).toEqual({ creatures: 1, items: 1 });
+    const npc = spec.homebrew.entries.find((e) => e.kind === 'creatures').entry;
+    expect(npc).toMatchObject({ source: 'TESTABENTEUER', disposition: 'neutral' });
+  });
+
+  it('rechnet Marker in Pixel der Ebene um', () => {
+    const info = { eg: { id: 'L0', sx: 70, sy: 70 }, og: { id: 'L1', sx: 50, sy: 50 }, k: { id: 'L2', sx: 70, sy: 70 } };
+    const e = buildNsMapEntities(spec, info);
+    expect(e.markers).toHaveLength(1);
+    expect(e.markers[0]).toMatchObject({ x: 385, y: 315, level: 'L0', title: 'Kammer' });
+    expect(e.markers[0].at).toBeUndefined();
+  });
+
+  it('Datei ohne Marker bleibt wie bisher', () => {
+    const plain = parseNsMap(FILE);
+    expect(plain.homebrew).toBeNull();
+    expect(plain.levels.every((l) => l.markers.length === 0)).toBe(true);
   });
 });

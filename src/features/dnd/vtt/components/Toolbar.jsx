@@ -5,6 +5,7 @@ import { setTool, setZoneTool, setWallTool } from '../state/actions';
 import { ZONE_TYPES, ZONE_COLORS } from '../lib/constants';
 import { useWallPresets } from '../lib/presets';
 import Icon from './Icon';
+import LevelSwitcher from './LevelSwitcher';
 
 // `iconSrc` points at public/Assets/vtt/*.svg; until a file exists the emoji
 // fallback shows (see Icon.jsx).
@@ -14,6 +15,7 @@ const TOOLS = [
   { id: 'ping', label: 'Ping', icon: '📍', iconSrc: '/Assets/vtt/ping.svg', hint: 'Stelle markieren (auch Alt+Klick)' },
   { id: 'walls', label: 'Wände', icon: '🧱', iconSrc: '/Assets/vtt/wall.svg', hint: 'Wände: klicken für Eckpunkte (zusammenhängend) · Rechtsklick/Esc/Enter beendet · Shift = frei', dmOnly: true },
   { id: 'light', label: 'Licht', icon: '💡', iconSrc: '/Assets/vtt/light.svg', hint: 'Lichtquelle setzen (klicken). Auswählen/verschieben/bearbeiten nur in diesem Tool; Spieler sehen nur den Schein.', dmOnly: true },
+  { id: 'marker', label: 'Marker', icon: '', iconSrc: '/Assets/vtt/marker.svg', hint: 'DM-Marker setzen: Klick auf die Karte legt eine Sammlung für diesen Ort an (Stichpunkte, Würfe, Briefe, Items, NPCs). Nur du siehst sie — außer du gibst sie frei. Strg = frei statt Feldmitte.', dmOnly: true },
   { id: 'terrain', label: 'Gelände', icon: '⛰', iconSrc: '/Assets/vtt/terrain.svg', hint: 'Felder wählen (Box ziehen, Shift erweitert / Shift-Klick einzeln) und Höhe (Klettern) oder schwieriges Gelände zuweisen.', dmOnly: true },
 ];
 
@@ -63,6 +65,8 @@ export default function Toolbar() {
           />
         ))}
       </div>
+
+      {isDM && <LevelSwitcher />}
 
       {isDM && tool === 'walls' && (
         <>

@@ -21,7 +21,8 @@ const BUCKET = 'vtt-maps';
 const MOVE_DEBOUNCE_MS = 250;
 // Pings gehen live an alle (Broadcast, ohne DB); ihr Auslaufen macht jeder
 // Client selbst.
-const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t === '__reqState' || t === '__snapshot' || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
+// marker/*: DM-Geheimnisse — gehen nie über diesen Kanal (siehe sync/markerSync.js).
+const LOCAL_ONLY = (t) => !t || t.startsWith('ui/') || t.startsWith('marker/') || t === '__reqState' || t === '__snapshot' || t === 'session/set' || t === 'ruler/set' || t === 'ping/expire';
 
 export class SupabaseAdapter {
   constructor({ supabase, campaignId, userId }) {
@@ -288,6 +289,7 @@ export class SupabaseAdapter {
       worldShadowLen: r.world_shadow_len ?? 0,
       darkness: r.darkness || [],
       terrain: r.terrain || [],
+      pins: r.pins || [],
       memoryStyle: r.memory_style || 'darkened',
       memoryStrength: r.memory_strength ?? 0.55,
       lightContrast: r.light_contrast ?? 0.5,
@@ -382,7 +384,7 @@ function mapToRow(m, cid) {
   return { id: m.id, campaign_id: cid, name: m.name, image_path: m.imagePath || null,
     width: m.width, height: m.height, grid: m.grid, fog_mode: m.fogMode || 'none',
     levels: m.levels || [], player_visible: !!m.playerVisible, lighting_enabled: m.lightingEnabled !== false, light_style: m.lightStyle || 'modern',
-    light_baseline: m.lightBaseline || 'bright', enclosed_dark: m.enclosedDark === true, world_shadow_dir: m.worldShadowDir ?? 135, world_shadow_strength: m.worldShadowStrength ?? 0, world_shadow_len: m.worldShadowLen ?? 0, darkness: m.darkness || [], terrain: m.terrain || [],
+    light_baseline: m.lightBaseline || 'bright', enclosed_dark: m.enclosedDark === true, world_shadow_dir: m.worldShadowDir ?? 135, world_shadow_strength: m.worldShadowStrength ?? 0, world_shadow_len: m.worldShadowLen ?? 0, darkness: m.darkness || [], terrain: m.terrain || [], ...(m.pins?.length ? { pins: m.pins } : {}),
     memory_style: m.memoryStyle || 'darkened', memory_strength: m.memoryStrength ?? 0.55,
     light_contrast: m.lightContrast ?? 0.5, light_blur: m.lightBlur ?? 0, bloody_tokens: m.bloodyTokens === true,
     turn_marker_scope: m.turnMarkerScope || 'all', turn_marker_view: m.turnMarkerView || 'all', turn_marker_style: m.turnMarkerStyle || 'ring', token_badge_scale: m.tokenBadgeScale ?? 1,
@@ -403,6 +405,7 @@ function mapPatchToRow(p) {
   if ('worldShadowLen' in p) r.world_shadow_len = p.worldShadowLen;
   if ('darkness' in p) r.darkness = p.darkness;
   if ('terrain' in p) r.terrain = p.terrain;
+  if ('pins' in p) r.pins = p.pins;
   if ('memoryStyle' in p) r.memory_style = p.memoryStyle;
   if ('memoryStrength' in p) r.memory_strength = p.memoryStrength;
   if ('lightContrast' in p) r.light_contrast = p.lightContrast;

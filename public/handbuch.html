@@ -193,7 +193,7 @@ li{margin-bottom:5px}
 li::marker{color:var(--dim)}
 hr{border:0;border-top:1px solid var(--border);margin:34px 0}
 
-/* Pfadangabe „wo finde ich das" */
+/* Pfadangabe „wo finde ich das“ */
 .path{
   display:flex;flex-wrap:wrap;align-items:center;gap:6px;
   font-family:var(--font-mono);font-size:12px;color:var(--muted);
@@ -358,6 +358,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-session">Session-Übersicht (SL)</a>
     <a href="#dnd-vtt">VTT — Einstieg</a>
     <a href="#dnd-vtt-dm">VTT — Karten &amp; Werkzeuge</a>
+    <a href="#dnd-vtt-marker">VTT — DM-Marker</a>
     <a href="#dnd-vtt-spieler">VTT — Am Tisch spielen</a>
     <a href="#dnd-vtt-wuerfel">VTT — Würfel, Initiative, Journal</a>
     <a href="#dnd-vtt-technik">VTT — Einstellungen &amp; Verbindung</a>
@@ -451,7 +452,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <ol class="steps">
     <li><b>Registrieren.</b> Unten auf <span class="ui">Noch kein Account? → Registrieren</span> klicken. Du brauchst einen <b>Player-Namen</b> (2–50 Zeichen — so tauchst du bei Mitspielern auf), eine E-Mail und ein Passwort mit mindestens 6 Zeichen.</li>
-    <li><b>E-Mail bestätigen.</b> Falls du beim Anmelden „Bitte bestätige zuerst deine E-Mail-Adresse" liest: im Postfach nachsehen.</li>
+    <li><b>E-Mail bestätigen.</b> Falls du beim Anmelden „Bitte bestätige zuerst deine E-Mail-Adresse“ liest: im Postfach nachsehen.</li>
     <li><b>Auf Freischaltung warten.</b> Neue Konten müssen freigeschaltet werden. Bis dahin siehst du die Seite <span class="ui">Warte auf Freischaltung</span>. Das ist kein Fehler — ein Admin muss dich durchwinken.</li>
     <li><b>Anmelden.</b> Danach landest du direkt in dem Bereich, in dem du zuletzt warst.</li>
   </ol>
@@ -607,7 +608,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 <section id="start-handy">
   <div class="eyebrow">Start</div>
   <h2>Am Handy (PWA)</h2>
-  <p>Öffne NerdShelf im Handy-Browser und füge es zum Startbildschirm hinzu. Danach erkennt die App, dass sie „in der Hand" läuft, und schaltet die Bedienung um.</p>
+  <p>Öffne NerdShelf im Handy-Browser und füge es zum Startbildschirm hinzu. Danach erkennt die App, dass sie „in der Hand“ läuft, und schaltet die Bedienung um.</p>
 
   <div class="cards">
     <div class="card"><span class="cap">Navigation</span><h4>Tab-Leiste unten</h4><p>Statt Seitenleiste: <b>DnD</b>, <b>MTG</b>, <b>WH40k</b> und <b>Mehr</b>. Hinter <b>Mehr</b> liegen Kalender, Handbuch, Einstellungen, Fehler melden und Abmelden.</p></div>
@@ -850,7 +851,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <h3>Karten</h3>
   <ol class="steps">
-    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit; danach setzt du nur noch Spielerfiguren und NSCs. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit.</li>
+    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit.</li>
     <li><b>Aktivieren.</b> Die aktive Karte ist die, auf der gespielt wird — sie erscheint bei allen.</li>
     <li><b>Sichtbar machen.</b> Zusätzlich kannst du einzelne Karten für die Spieler freigeben. Sie bekommen dann oben eine Auswahl und dürfen selbst zwischen den freigegebenen Karten blättern; die aktive ist mit <span class="ui">● aktiv</span> markiert.</li>
     <li><b>Geteilte Karten.</b> Im selben Panel kannst du die aktive Karte unter einem Namen hochladen und Karten anderer Spielleiter als eigene Kopie in deine Kampagne laden.</li>
@@ -860,12 +861,12 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Bereich</th><th>Was einstellbar ist</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Raster</b></td><td>Feldgröße (mit <span class="ui">−</span>/<span class="ui">+</span> in Schritten von 0,1&nbsp;px), „Karte auf volle Felder einrasten", Versatz, Farbe, Deckkraft, Dicke und Stil (durchgezogen, gestrichelt, Punkte). Unter <span class="ui">Genau eintippen (px/Feld · Feldzahl)</span> gibst du Feldgröße, Feldzahl und Versatz als Zahl ein, auch mit Nachkommastellen. Ein Feld entspricht 5&nbsp;ft.</td></tr>
+      <tr><td class="k"><b>Raster</b></td><td>Feldgröße (mit <span class="ui">−</span>/<span class="ui">+</span> in Schritten von 0,1&nbsp;px), „Karte auf volle Felder einrasten“, Versatz, Farbe, Deckkraft, Dicke und Stil (durchgezogen, gestrichelt, Punkte). Unter <span class="ui">Genau eintippen (px/Feld · Feldzahl)</span> gibst du Feldgröße, Feldzahl und Versatz als Zahl ein, auch mit Nachkommastellen. Ein Feld entspricht 5&nbsp;ft.</td></tr>
       <tr><td class="k"><b>Nebel des Krieges</b></td><td><b>Aus</b> · <b>Manuell</b> (du deckst Rechtecke auf) · <b>Dynamisch</b> (Sichtlinie). Dynamisch heißt: Spieler sehen nur, was ihr Token durch sichtblockende Wände sehen kann. Als Spielleitung siehst du ohne Auswahl die ganze Karte in ihrer echten Helligkeit. Wählst du ein oder mehrere Tokens aus, siehst du in Farbe genau das, was diese Tokens zusammen sehen, inklusive Licht und Dunkelsicht. Der Rest der Karte erscheint in Graustufen.</td></tr>
       <tr><td class="k"><b>Erinnerung</b></td><td>Schon gesehene, aktuell unsichtbare Bereiche bleiben abgedunkelt oder in Schwarz-Weiß stehen. Zuletzt gesehene Tokens bleiben als grauer Schemen zurück, bis man sie wieder live sieht.</td></tr>
       <tr><td class="k"><b>Licht</b></td><td>Pro Karte an- oder abschaltbar. Lichtquellen setzt du mit dem Licht-Werkzeug; Reichweite in ft (hell/dämmrig), Farbe und An/Aus im Editor.</td></tr>
-      <tr><td class="k"><b>Umgebungslicht und Räume</b></td><td><span class="ui">Umgebungslicht (Grundlicht)</span> legt fest, wie hell die Karte ohne Lichtquellen ist: Hell (Tag), Dämmrig oder Dunkel (Nacht, Höhle). Mit <span class="ui">Räume dunkel (Licht nur durch Fenster und offene Türen)</span> sind geschlossene Wand-Schleifen innen dunkel. Tageslicht fällt dann nur durch offene Türen, offene Fenster und milchige oder farbige Fenster auf der Sonnenseite herein, durch milchige und farbige eine Stufe schwächer. Ein geschlossenes klares Fenster wirkt wie ein Fensterladen. Flächen mit <span class="ui">Loop ohne Dach (von oben einsehbar)</span> zählen nicht als Raum. Umgebungslicht und „Räume dunkel" findest du auch in der Leiste des Licht-Werkzeugs.</td></tr>
-      <tr><td class="k"><b>Sonne und Welt-Schatten</b></td><td><span class="ui">Sonnenrichtung</span> sagt, von wo das Licht kommt (oben auf der Karte ist Norden). Sie bestimmt, durch welche Öffnungen Tageslicht in Räume fällt. Mit <span class="ui">Welt-Schatten (eine Stufe dunkler als Umgebungslicht)</span> werfen Wände Schatten in die Gegenrichtung. Wie weit, stellst du mit <span class="ui">Schattenlänge</span> in ft ein: kurz für Mittagssonne, lang für Abendsonne, ganz rechts bis zum Kartenrand. Unter Dächern fällt kein Sonnenschatten. Bei Umgebungslicht „Dunkel" gibt es keine Sonne.</td></tr>
+      <tr><td class="k"><b>Umgebungslicht und Räume</b></td><td><span class="ui">Umgebungslicht (Grundlicht)</span> legt fest, wie hell die Karte ohne Lichtquellen ist: Hell (Tag), Dämmrig oder Dunkel (Nacht, Höhle). Mit <span class="ui">Räume dunkel (Licht nur durch Fenster und offene Türen)</span> sind geschlossene Wand-Schleifen innen dunkel. Tageslicht fällt dann nur durch offene Türen, offene Fenster und milchige oder farbige Fenster auf der Sonnenseite herein, durch milchige und farbige eine Stufe schwächer. Ein geschlossenes klares Fenster wirkt wie ein Fensterladen. Flächen mit <span class="ui">Loop ohne Dach (von oben einsehbar)</span> zählen nicht als Raum. Umgebungslicht und „Räume dunkel“ findest du auch in der Leiste des Licht-Werkzeugs.</td></tr>
+      <tr><td class="k"><b>Sonne und Welt-Schatten</b></td><td><span class="ui">Sonnenrichtung</span> sagt, von wo das Licht kommt (oben auf der Karte ist Norden). Sie bestimmt, durch welche Öffnungen Tageslicht in Räume fällt. Mit <span class="ui">Welt-Schatten (eine Stufe dunkler als Umgebungslicht)</span> werfen Wände Schatten in die Gegenrichtung. Wie weit, stellst du mit <span class="ui">Schattenlänge</span> in ft ein: kurz für Mittagssonne, lang für Abendsonne, ganz rechts bis zum Kartenrand. Die Länge gilt für eine volle Wand, die als 10&nbsp;ft hoch zählt; daneben steht, wie lang der Schatten einer Person (5&nbsp;ft, ein Feld hoch) wäre. Wände mit eigener Höhe werfen anteilig kürzere oder längere Schatten, eine 5-ft-Gartenmauer also halb so lange. Unter Dächern fällt kein Sonnenschatten. Bei Umgebungslicht „Dunkel“ gibt es keine Sonne.</td></tr>
       <tr><td class="k"><b>Dunkelsicht</b></td><td>Wie in den Regeln: In seiner Reichweite sieht ein Token mit Dunkelsicht dämmriges Licht wie helles und Dunkelheit wie dämmriges Licht. In der Dunkelheit erkennt es aber keine Farben, dort erscheint die Karte in Graustufen. Das sieht nur, wer das Token steuert. Als Spielleitung siehst du es, wenn du das Token auswählst.</td></tr>
     </tbody>
   </table></div>
@@ -901,6 +902,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Türen</b> und <b>Fenster</b> setzt du mit zwei Klicks auf Gitterpunkte. Ein Klick mit dem Auswahl-Werkzeug öffnet und schließt sie — auch Spieler dürfen das. Die Auswahl bleibt dabei erhalten.</li>
     <li>Setzt du eine Tür oder ein Fenster <b>auf eine bestehende Wand</b>, spart die Wand die Öffnung automatisch aus: Eine offene Tür lässt Licht, Sicht und Bewegung durch, und der Raum gilt weiter als geschlossen. Verschiebst oder löschst du die Tür, ist die Wand an der Stelle wieder zu.</li>
     <li>Für niedrige Mauern oder Geländer um eine Fläche: Mit <span class="ui">Von außen einsehbar (Schatten nur dahinter)</span> sieht man von außen in die geschlossene Schleife hinein. Auch Licht von außen und die Sonne scheinen hinein, Schatten wirft nur die abgewandte Seite. Soll die Fläche bei <span class="ui">Räume dunkel</span> nicht als dunkler Raum gelten, setze zusätzlich <span class="ui">Loop ohne Dach (von oben einsehbar)</span>.</li>
+    <li><b>Höhe:</b> Im Wand-Editor unter <span class="ui">Erweitert</span> gibst du die Höhe in ft an (0 = volle Wand). Erhöhte Tokens sehen über niedrigere Wände, und die Höhe bestimmt die Länge des Sonnenschattens. Ein Feld ist 5&nbsp;ft hoch, etwa eine Person.</li>
     <li><b>Doppelklick</b> auf eine Wand wählt den ganzen Zug bzw. die geschlossene Schleife aus. <kbd>Strg</kbd> beim Ziehen eines Endpunkts löst ihn aus dem Verbund.</li>
   </ul>
 
@@ -909,27 +911,72 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>⛰ Gelände:</b> Felder mit einer Box auswählen (<kbd>Shift</kbd> erweitert) und ihnen <b>Höhe zum Klettern</b> oder <b>schwieriges Gelände</b> zuweisen. Einzelne Kanten lassen sich als Durchgang öffnen.</li>
     <li><b>Zonen / Flächenzauber:</b> Kreis, Kegel, Linie und Quadrat, in ft mit Live-Größenanzeige; betroffene Felder werden hervorgehoben. Später anklickbar zum Verschieben, Drehen, Skalieren, Umfärben oder Löschen. Auch Spieler dürfen ihre eigenen Zonen legen.</li>
     <li><b>🪜 Ebenen:</b> Mehrere Stockwerke auf einer Karte, jedes mit eigenem Bild. Tokens, Wände und Lichter gehören zu einer Ebene. <b>Treppen, Leitern und Portale</b> verbinden Felder über Ebenen hinweg; betritt ein Token so ein Feld, wechselt es automatisch die Ebene — bei mehreren Zielen fragt das Programm nach. Landet das Token außerhalb des Bildausschnitts, springt die Ansicht zu ihm. Was ein Spieler auf einer Ebene schon erkundet hat, bleibt erhalten, wenn er später dorthin zurückkehrt.</li>
+    <li><b>Ebene wechseln:</b> Hat die Karte mehrere Ebenen, steht in der Werkzeugleiste hinter <span class="ui">Ebene:</span> ein Knopf pro Ebene, die oberste zuerst. Die Zahl daran zeigt, wie viele Spieler-Tokens dort stehen; ein Klick auf die Zahl springt zum ersten davon. <kbd>Bild&nbsp;↑</kbd> / <kbd>Bild&nbsp;↓</kbd> geht eine Ebene höher oder tiefer.</li>
+    <li><b>Zu einem Token springen:</b> Ein Klick auf ein Token im Panel <span class="ui">👤 Tokens</span>, auf eine Charakterkarte in der Party-Leiste unten oder auf ein Portrait in der Initiative-Leiste wählt das Token aus, wechselt auf seine Ebene und schwenkt die Ansicht dorthin.</li>
     <li><b>Ebenen-Übersicht:</b> Zoomst du als Spielleitung weit heraus, liegen alle Ebenen der Karte nebeneinander wie auf einer großen Arbeitsfläche, mit ihrem Namen darüber. Keller liegen links, höhere Stockwerke rechts. Die aktive Ebene ist grün markiert, Tokens der anderen Ebenen erscheinen als farbige Punkte. Ein Klick auf eine andere Ebene oder Hineinzoomen auf sie macht sie zur aktiven, die Ansicht springt dabei nicht. Spieler sehen die Übersicht nicht.</li>
   </ul>
   <p>So setzt und verbindest du Treppen, Leitern und Portale:</p>
   <ol class="steps">
-    <li>Panel <span class="ui">🪜 Ebenen</span> öffnen und unter „Treppen / Leitern / Portale" die Art wählen: <span class="ui">Treppe</span>, <span class="ui">Leiter</span> oder <span class="ui">Portal</span>.</li>
+    <li>Panel <span class="ui">🪜 Ebenen</span> öffnen und unter „Treppen / Leitern / Portale“ die Art wählen: <span class="ui">Treppe</span>, <span class="ui">Leiter</span> oder <span class="ui">Portal</span>.</li>
     <li>Auf ein Feld der Karte klicken. Das Feld wird gesetzt und ausgewählt, ein Editor öffnet sich.</li>
-    <li>Im Editor einen Namen vergeben und unter „Verbinden mit" alle Ziele anhaken. Verbinden lassen sich nur Felder derselben Art, Portale auch auf derselben Ebene. Hakst du mehrere Ziele an, wählt der Spieler beim Betreten aus.</li>
+    <li>Im Editor einen Namen vergeben und unter „Verbinden mit“ alle Ziele anhaken. Verbinden lassen sich nur Felder derselben Art, Portale auch auf derselben Ebene. Hakst du mehrere Ziele an, wählt der Spieler beim Betreten aus.</li>
     <li>Ein vorhandenes Feld anklicken wählt es wieder aus, <kbd>Entf</kbd> löscht es. Mit <span class="ui">Fertig</span> beendest du das Werkzeug.</li>
   </ol>
 
   <h3>Tokens setzen</h3>
   <ul>
     <li><b>Spieler-Tokens:</b> im Panel <span class="ui">👤 Tokens</span> gezielt für ein Mitglied oder für alle auf einmal. Sie sind fest mit dem Charakter verbunden.</li>
-    <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter Monster suchen und anklicken — Name, Trefferpunkte und Größe kommen aus dem Statblock. Das Token erscheint in der Kartenmitte, von dort ziehst du es an seinen Platz. Alternativ eine 5e.tools-Bestiary-Adresse einfügen.</li>
+    <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter Monster suchen und anklicken — Name, Trefferpunkte und Größe kommen aus dem Statblock. Danach klickst du auf das Feld, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Alternativ eine 5e.tools-Bestiary-Adresse einfügen.</li>
+    <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew-Datei importieren</span> im selben Panel übernimmt NPCs, Monster, Items und Zauber aus einer <a href="#dnd-homebrew">Homebrew-Datei</a> in dein Homebrew; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
     <li><b>Gegenstände und Zauber verschenken:</b> in denselben Panel-Reitern suchen und einem Charakter zuweisen — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
     <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen.</li>
     <li><b>Doppelklick</b> auf ein Monster-Token öffnet dessen Statblock als schwebendes Fenster — mehrere gleichzeitig möglich. Auch die Zauber im Statblock werden mit vollen Daten angezeigt, nicht nur als Namensliste.</li>
   </ul>
 
   <div class="note tip"><span class="lbl">Party im Blick</span>
-    <p>Solange kein Werkzeug aktiv und kein Token ausgewählt ist, zeigt die untere Leiste alle gebundenen Charaktere mit Trefferpunkten, Rüstungsklasse, passiven Sinnen und Zuständen. Ein Charakter erscheint dort, sobald sein Spieler der Kampagne mit diesem Charakter beigetreten ist und sein Token auf der Karte steht; neue Mitspieler werden automatisch nachgeladen. Doppelklick auf eine Karte öffnet den zugehörigen Bogen schreibgeschützt.</p></div>
+    <p>Solange kein Werkzeug aktiv und kein Token ausgewählt ist, zeigt die untere Leiste alle gebundenen Charaktere mit Trefferpunkten, Rüstungsklasse, passiven Sinnen und Zuständen. Ein Charakter erscheint dort, sobald sein Spieler der Kampagne mit diesem Charakter beigetreten ist und sein Token auf der Karte steht; neue Mitspieler werden automatisch nachgeladen. Ein Klick auf eine Karte springt zum Token, auch auf eine andere Ebene; steht es nicht auf der Ebene, die du gerade siehst, zeigt die Karte „auf:“ und den Namen der Ebene. Doppelklick öffnet den zugehörigen Bogen schreibgeschützt.</p></div>
+</section>
+
+<section id="dnd-vtt-marker" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons · Spieltisch</div>
+  <h2>VTT — DM-Marker (Spielleitung)</h2>
+  <p class="lede">Ein DM-Marker ist eine Sammlung an einem Ort der Karte: alles, was du dort nicht vergessen willst. Stichpunkte, die du erwähnen willst, ein Vorlesetext, ein Wurf, ein Brief, ein Item oder ein NPC. Journal, Notizen und Kompendium an der Seite bleiben wie gewohnt; Marker sind dieselben Dinge, nur dort abgelegt, wo sie passieren. Nur du siehst sie.</p>
+  <div class="path">Werkzeugleiste → <span class="ui">Marker</span> · Seitenleiste → <span class="ui">Marker</span></div>
+
+  <h3>Marker setzen und füllen</h3>
+  <ol class="steps">
+    <li>Werkzeug <span class="ui">Marker</span> wählen und auf die Karte klicken. Der Marker sitzt in der Feldmitte, mit <kbd>Strg</kbd> genau an der Klickstelle. Sein Fenster öffnet sich.</li>
+    <li>Titel, Symbol und Farbe wählen.</li>
+    <li>Mit <span class="ui">+ Eintrag</span> Inhalte hinzufügen (siehe unten). Mit <span class="ui">↑</span> / <span class="ui">↓</span> sortierst du sie, <span class="ui">✕</span> löscht einen Eintrag.</li>
+    <li>Im Spiel öffnet ein Klick auf den Marker sein Fenster (mit dem Auswahl- oder Marker-Werkzeug; beim Zeichnen von Wänden oder Nebel klickst du durch ihn hindurch), Ziehen verschiebt ihn, <kbd>Entf</kbd> löscht den ausgewählten Marker. Stichpunkte hakst du ab, sobald du sie erwähnt hast; am Marker steht der Stand, etwa 2/3. <span class="ui">Erledigt</span> dimmt den ganzen Marker.</li>
+  </ol>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Eintrag</th><th>Was du damit machst</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>Stichpunkt</b></td><td>Eine Zeile zum Abhaken: „Geruch nach Rauch erwähnen“.</td></tr>
+      <tr><td class="k"><b>Beschreibung</b></td><td>Überschrift und Vorlesetext für dich.</td></tr>
+      <tr><td class="k"><b>Wurf</b></td><td><span class="ui">Fertigkeit</span>, <span class="ui">Attribut-Check</span>, <span class="ui">Save</span> (jeweils mit DC) oder freie <span class="ui">Würfel</span>. <span class="ui">Anfordern</span> schickt die Aufforderung an alle am Tisch oder an einen Charakter, gewürfelt wird mit dem richtigen Bonus des Charakters. Das Feld „Wofür?“ siehst nur du, die Spieler sehen nur die Probe. <span class="ui">Würfeln</span> wirft freie Würfel, etwa Fallenschaden.</td></tr>
+      <tr><td class="k"><b>Brief / Bild</b></td><td>Text mit Formatierung, Ingame-Sprache und Bild. Er bleibt geheim, bis du <span class="ui">Zeigen</span> drückst: Dann erscheint er bei allen und landet im Journal, wo die Spieler ihn später nachlesen. <span class="ui">Ansehen</span> öffnet ihn nur für dich.</td></tr>
+      <tr><td class="k"><b>Journal-Eintrag</b></td><td>Verweist auf einen vorhandenen Journal-Eintrag; <span class="ui">Zeigen</span> blendet ihn bei allen ein.</td></tr>
+      <tr><td class="k"><b>Item</b></td><td>Ein Item aus Kompendium oder Homebrew. <span class="ui">Zeigen</span> blendet bei den Spielern eine Karte mit <span class="ui">Nehmen</span> ein: als <span class="ui">Einzelstück</span> bekommt es, wer zuerst nimmt, bei <span class="ui">Jeder einmal</span> jeder Charakter eins. <span class="ui">Geben an…</span> legt es direkt ins Inventar eines Charakters.</td></tr>
+      <tr><td class="k"><b>NPC / Monster</b></td><td>Ein Statblock aus Kompendium oder Homebrew, mit Anzahl und Notiz. <span class="ui">Token setzen</span>, dann auf ein Feld klicken; für mehrere einfach wiederholen.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Erinnerung, wenn die Gruppe näher kommt</h3>
+  <p><span class="ui">Erinnern ab</span> gibt eine Entfernung in ft an. Kommt ein Spieler-Token so nah an den Marker, pulsiert er und du bekommst einen Hinweis — auch wenn du gerade eine andere Ebene ansiehst; deren Knopf in der Werkzeugleiste leuchtet dann. 0 schaltet die Erinnerung aus. Erledigte Marker melden sich nicht mehr.</p>
+
+  <h3>Für Spieler sichtbar</h3>
+  <p>Mit <span class="ui">Für Spieler sichtbar (Stecknadel)</span> sehen Spieler an der Stelle eine Stecknadel mit einem Titel und einem kurzen Text, den du dafür extra einträgst, zum Beispiel ein Ladenschild. Vom übrigen Marker sehen sie nichts. Bei dynamischem Nebel erscheint die Nadel erst, wenn ein Spieler die Stelle gesehen hat.</p>
+
+  <h3>Marker-Liste</h3>
+  <p>Die Seitenleiste <span class="ui">Marker</span> zeigt alle Marker der Karte nach Ebene, mit Suche (auch in den Einträgen) und Abhak-Stand. Ein Klick springt hin, wechselt dabei die Ebene und öffnet den Marker. <span class="ui">Marker setzen</span> wählt das Werkzeug, <span class="ui">Ausblenden</span> blendet die Marker nur auf deiner Karte aus.</p>
+
+  <div class="note"><span class="lbl">Wo Marker liegen</span>
+    <p>Marker werden mit der Kampagne gespeichert und sind nur für die Spielleitung abrufbar, auch auf deinem zweiten Gerät. Fehlt der Datenbank noch die nötige Erweiterung, speichert der Spieltisch sie vorerst auf diesem Gerät und sagt dir das.</p></div>
+  <div class="note tip"><span class="lbl">Vorbereiten</span>
+    <p>Briefe, die noch geheim sind, gehören in einen Marker, nicht ins Journal: Das Journal können die Spieler lesen. Eine <a href="#dnd-vtt-dm">NerdShelf-Kartendatei</a> kann Marker samt NPCs und Items gleich mitbringen; das Format beschreibt der Ordner „kartenformat“ im Quellcode-Repository.</p></div>
 </section>
 
 <section id="dnd-vtt-spieler" data-c="dnd">
@@ -961,6 +1008,12 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     </tbody>
   </table></div>
   <p>Die Panels öffnen sich nach oben und stapeln sich; ihre Höhe ziehst du an der Kopfzeile. Mit <span class="ui">⧉</span> löst du das Aktionen-Panel als frei verschiebbares, in der Größe änderbares Fenster heraus.</p>
+
+  <h3>Gegenstände und Hinweise der Spielleitung</h3>
+  <ul>
+    <li><b>Gegenstand nehmen:</b> Zeigt die Spielleitung einen Gegenstand, erscheint eine Karte mit Namen und Beschreibung. <span class="ui">Nehmen</span> meldet, dass du ihn willst; bekommst du ihn, liegt er sofort in deinem Inventar. Ist es ein Einzelstück, bekommt ihn, wer zuerst nimmt. <span class="ui">Liegen lassen</span> schließt die Karte.</li>
+    <li><b>Stecknadeln:</b> Manche Stellen der Karte tragen eine Stecknadel, etwa ein Schild. Ein Klick darauf zeigt den Text.</li>
+  </ul>
 
   <h3>Notizen</h3>
   <p>Der Knopf neben dem Würfel unten rechts öffnet deine Charakternotizen als kleines schwebendes Fenster. Es speichert automatisch und landet auch auf dem Charakterbogen.</p>
@@ -995,19 +1048,20 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <p>Panel <span class="ui">🎲 Roll-Log</span>: wer wann was mit welcher Formel gewürfelt hat, neueste oben. Die Spielleitung sieht alle Würfe, Spieler nur ihre eigenen. Die letzten Würfe überleben auch ein Neuladen.</p>
 
   <h4>Würfe anfordern (Spielleitung)</h4>
-  <p>In der Party-Leiste unten hat jede Spielerkarte einen Würfel-Knopf — oder du nimmst <span class="ui">Wurf: alle</span>. Dann wählst du Attribut, <b>Save</b> oder <b>Check</b> und optional einen Schwierigkeitsgrad. Die Betroffenen bekommen eine Aufforderung eingeblendet und würfeln mit ihrem korrekten Bonus (oder tragen von Hand ein). Die Ergebnisse laufen im Roll-Log ein.</p>
+  <p>In der Party-Leiste unten hat jede Spielerkarte einen Würfel-Knopf — oder du nimmst <span class="ui">Wurf: alle</span>. Dann wählst du Attribut, <b>Save</b> oder <b>Check</b> oder eine <span class="ui">Fertigkeit…</span> wie Perception und optional einen Schwierigkeitsgrad. Die Betroffenen bekommen eine Aufforderung eingeblendet und würfeln mit ihrem korrekten Bonus (oder tragen von Hand ein). Die Ergebnisse laufen im Roll-Log ein.</p>
 
   <h3>Initiative</h3>
   <ol class="steps">
     <li><b>Kampf starten:</b> Tokens auswählen und den Initiative-Knopf über der Karte drücken. Ohne Auswahl nimmt er alle Tokens der Ebene. Läuft schon ein Kampf, fügt derselbe Knopf die Auswahl nachträglich hinzu.</li>
     <li><b>Werte würfeln:</b> das 🎲 pro Eintrag wirft W20 und rechnet den richtigen Initiative-Bonus dazu — beim gebundenen Charakter aus dessen Werten, bei Monstern aus dem Statblock. Spieler, deren Wert noch offen ist, bekommen eine eigene Abfrage.</li>
     <li><b>Züge schalten:</b> die Spielleitung geht vor und zurück; der aktive Zug ist in der Leiste über der Karte hervorgehoben, ein Klick auf ein Portrait wählt das Token aus.</li>
-    <li><b>Hinweise:</b> Spieler bekommen „Du bist dran" groß in die Mitte und eine Vorwarnung, wenn sie als Nächste dran sind.</li>
+    <li><b>Hinweise:</b> Spieler bekommen „Du bist dran“ groß in die Mitte und eine Vorwarnung, wenn sie als Nächste dran sind.</li>
   </ol>
 
   <h3>Journal &amp; Handouts</h3>
   <ul>
     <li><b>Spielleitung:</b> Bild hochladen, Titel und Notizen dazu, dann <span class="ui">Allen zeigen</span> — es erscheint bei allen als großes, verschiebbares Fenster. Der Eintrag bleibt danach im Journal.</li>
+    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe, die erst später auftauchen, legst du in einen <a href="#dnd-vtt-marker">DM-Marker</a>; beim Zeigen kommen sie ins Journal.</li>
     <li><b>Spieler:</b> können frühere Handouts jederzeit über <span class="ui">Ansehen</span> für sich öffnen. Schließen blendet nur bei ihnen aus; die Spielleitung beendet es mit <span class="ui">Für alle beenden</span> für alle.</li>
     <li><b>Text mit Formatierung:</b> Fett, kursiv, Überschriften, Listen, Zitate und Links über eine Werkzeugleiste — keine Sonderzeichen-Syntax nötig.</li>
     <li><b>Ingame-Sprachen:</b> Mit dem 🗣-Menü markierst du eine Textstelle als Passage in einer Sprache. Spieler, deren Charakter diese Sprache nicht beherrscht, sehen dort <span class="term" data-def="Der Text wird für Unkundige in eine unleserliche Fantasieschrift verwandelt — die Länge bleibt erhalten, der Inhalt nicht lesbar.">Fantasieschrift</span>. Die Spielleitung liest immer alles.</li>
@@ -1084,6 +1138,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Ein Eintrag lässt sich auf <b>öffentlich</b> stellen; dann finden ihn andere über <span class="ui">Library</span>.</li>
     <li><span class="ui">Widerrufen</span> nimmt einen Token zurück — bisherige Empfänger verlieren den Zugriff auf Aktualisierungen.</li>
     <li><span class="ui">Duplizieren</span> legt eine Kopie an, praktisch für Varianten.</li>
+    <li><span class="ui">Datei importieren</span> übernimmt NPCs, Monster, Items, Zauber, Hintergründe und Völker aus einer <span class="term" data-def="JSON-Datei im Aufbau einer 5etools-Homebrew-Datei (Listen monster, item, spell, background, race), optional mit Token-Bildern und Gesinnung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span>. Vorher siehst du, was drin ist, und Hinweise zu Einträgen, die nicht passen. Ein Eintrag mit gleichem Namen und gleicher Quelle wird aktualisiert statt verdoppelt. Derselbe Import steht im Spieltisch im Panel <span class="ui">🐉 Kompendium</span>.</li>
+    <li><span class="ui">Datei speichern</span> schreibt dein Homebrew in eine solche Datei, zum Sichern oder Weitergeben. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
   </ul>
 
   <div class="note"><span class="lbl">Für Bastler</span>
@@ -1160,7 +1216,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <tbody>
       <tr><td class="k"><span class="ui">+ Hinzufügen</span></td><td>Ins Mainboard.</td></tr>
       <tr><td class="k"><span class="ui">+ Sideboard</span></td><td>Direkt ins Sideboard (max. 15).</td></tr>
-      <tr><td class="k"><span class="ui">+ Ideen</span></td><td>In den <span class="term" data-def="Ein Sammelbecken ohne Obergrenze für „vielleicht später". Ideen zählen nicht zum Deck, fließen aber in die Wunschliste ein.">Ideen-Pool</span>.</td></tr>
+      <tr><td class="k"><span class="ui">+ Ideen</span></td><td>In den <span class="term" data-def="Ein Sammelbecken ohne Obergrenze für „vielleicht später“. Ideen zählen nicht zum Deck, fließen aber in die Wunschliste ein.">Ideen-Pool</span>.</td></tr>
       <tr><td class="k"><span class="ui">+ Sammlung</span> / <span class="ui">− Sammlung</span></td><td>Ein Exemplar zur eigenen Sammlung hinzufügen oder abziehen.</td></tr>
       <tr><td class="k"><span class="ui">★</span></td><td>Als Favorit markieren.</td></tr>
     </tbody>
@@ -1188,7 +1244,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <p>Erzeugen Karten im Deck Tokens, zeigt der Reiter <span class="ui">Tokens</span> im Deck-Panel sie mit Bild und den Karten, von denen sie kommen. Gleiche Tokens verschiedener Karten stehen nur einmal da.</p>
   <ul>
     <li>Mit <span class="ui">+</span> und <span class="ui">−</span> legst du fest, wie viele du davon brauchst (Standard: 1). <span class="ui">✕</span> setzt die Anzahl auf 0 — der Token wird dann nicht mitbestellt.</li>
-    <li>Die Anzahl wird mit dem Deck gespeichert und im <a href="#mtg-wunschliste">Cardmarket-Export</a> verwendet. Auch „Ansehen" am Handy und geteilte Decks zeigen die Tokens.</li>
+    <li>Die Anzahl wird mit dem Deck gespeichert und im <a href="#mtg-wunschliste">Cardmarket-Export</a> verwendet. Auch „Ansehen“ am Handy und geteilte Decks zeigen die Tokens.</li>
     <li>Nicht nur Tokens: Auch die Hilfskarten, die ein Deck braucht, stehen hier — die <b>Tag- und Nacht-Karte</b> bei Werwölfen, <b>Energy Reserve</b> bei Energie-Decks, Dungeon-Karten. Sie werden genauso mitbestellt.</li>
     <li>Tokens sind meist Rücken an Rücken gedruckt: eine Karte trägt zwei verschiedene. Braucht dein Deck beide — etwa den 2/2-grünen und den 1/1-schwarzen Wolf —, steht dafür <b>ein</b> Eintrag mit dem Namen der Karte, die du kaufst, und dem Vermerk <span class="ui">beide Seiten auf einer Karte</span>. Die Anzahl gilt dann für beide Seiten zugleich.</li>
     <li>Welche Tokens eine Karte erzeugt, kommt aus den Kartendaten von Scryfall. Ist eine Karte dort nicht mit ihrem Token verknüpft, fehlt er in der Liste.</li>
@@ -1281,7 +1337,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Konsistenz-Simulation</h3>
   <p>Ein Monte-Carlo-Test: Das Programm zieht viele tausend Starthände und misst, wie oft dein Deck tut, was du willst.</p>
   <ul>
-    <li><b>Regeln</b> definierst du selbst — z.&nbsp;B. „Karte X bis Zug 3", „bestimmte Manaanforderung bis Zug 4", „Kartengruppe in der Starthand", „Mulligan-Bedingungen".</li>
+    <li><b>Regeln</b> definierst du selbst — z.&nbsp;B. „Karte X bis Zug 3“, „bestimmte Manaanforderung bis Zug 4“, „Kartengruppe in der Starthand“, „Mulligan-Bedingungen“.</li>
     <li>Ergebnis sind <b>Keep-Rate</b> (Hände ohne Mulligan), <b>Brick-Rate</b> (nach allen Mulligans unspielbar) und die Trefferquote deiner eigenen Regeln.</li>
     <li>Die Zahl der Durchläufe stellst du selbst ein — mehr Iterationen, stabilere Werte.</li>
   </ul>
@@ -1295,7 +1351,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ul>
     <li><b>Direkt im Builder pflegen:</b> die Knöpfe <span class="ui">+ Sammlung</span> / <span class="ui">− Sammlung</span> auf jeder Karte.</li>
     <li><b>Massenimport:</b> Eine Textliste einfügen — <code>4 Lightning Bolt</code>, <code>2x Counterspell</code>, <code>1 Sol Ring (CMR)</code>. Fehlt die Zahl, wird 1 angenommen; Zeilen, die mit <code>#</code> oder <code>//</code> <em>beginnen</em>, gelten als Kommentar und werden übersprungen — Kartennamen wie <code>Fire // Ice</code> sind davon nicht betroffen.</li>
-    <li><b>Hinzufügen statt Überschreiben:</b> Karten, die schon drin sind, bekommen die importierte Menge <em>dazu</em>. Für „ich habe alles neu gezählt" gibt es ein Häkchen zum Ersetzen.</li>
+    <li><b>Hinzufügen statt Überschreiben:</b> Karten, die schon drin sind, bekommen die importierte Menge <em>dazu</em>. Für „ich habe alles neu gezählt“ gibt es ein Häkchen zum Ersetzen.</li>
     <li>Im Builder blendet <span class="ui">◉</span> die Suche auf deine Sammlung ein.</li>
   </ul>
 </section>
@@ -1457,7 +1513,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Regel-Auffrischung</b></td><td>Was in dieser Phase zu tun ist, in kurzen Schritten formuliert — nicht als Regelbuch-Abschrift.</td></tr>
       <tr><td class="k"><b>Erinnerungen</b></td><td>Dinge, die nicht von selbst auslösen: Oath of Moment ansagen, Doctrina wählen, Acts of Faith aufrufen &hellip; passend zu deiner Fraktion.</td></tr>
       <tr><td class="k"><b>Stratageme</b></td><td>Die Stratageme deines Detachments, gefiltert auf die aktive Phase, mit CP-Kosten.</td></tr>
-      <tr><td class="k"><b>Fähigkeiten</b></td><td>Fähigkeiten deiner noch lebenden Einheiten, die in dieser Phase greifen — mit Markierungen wie „1× pro Schlacht" oder „Beim Schießen".</td></tr>
+      <tr><td class="k"><b>Fähigkeiten</b></td><td>Fähigkeiten deiner noch lebenden Einheiten, die in dieser Phase greifen — mit Markierungen wie „1× pro Schlacht“ oder „Beim Schießen“.</td></tr>
       <tr><td class="k"><b>Einheiten-Karten</b></td><td>Status (aktiv, im Gefecht, zerstört), Modellzahl, Wunden, die Werte, die diese Phase zählen, und die Waffen, die jetzt zum Einsatz kommen.</td></tr>
       <tr><td class="k"><b>Einmal-Marker</b></td><td>Alles, was einmal pro Schlacht, Runde oder Phase geht, bekommt ein Kästchen zum Abhaken.</td></tr>
       <tr><td class="k"><b>CP &amp; VP</b></td><td>Kommandopunkte und Siegpunkte für beide Seiten, mit der Wertungshilfe zur gewählten Mission.</td></tr>
@@ -1514,7 +1570,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><kbd>Esc</kbd> · <kbd>Enter</kbd></td><td>Wandzug beenden, Tür- oder Fenster-Entwurf abbrechen.</td></tr>
       <tr><td class="k"><kbd>Enter</kbd> · <kbd>Esc</kbd> beim Raster-Ausrichten</td><td>Ausgerichtetes Raster übernehmen bzw. abbrechen.</td></tr>
       <tr><td class="k"><b>Doppelklick</b> auf Wand</td><td>Ganzen Wandzug bzw. die Schleife auswählen.</td></tr>
-      <tr><td class="k"><kbd>Entf</kbd> · <kbd>Backspace</kbd></td><td>Ausgewähltes Element löschen.</td></tr>
+      <tr><td class="k"><kbd>Entf</kbd> · <kbd>Backspace</kbd></td><td>Ausgewähltes Element löschen, auch einen DM-Marker.</td></tr>
+      <tr><td class="k"><kbd>Bild&nbsp;↑</kbd> · <kbd>Bild&nbsp;↓</kbd></td><td>Eine Ebene höher bzw. tiefer (Karten mit mehreren Ebenen).</td></tr>
       <tr><td class="k"><kbd>Strg</kbd> beim Endpunkt-Ziehen</td><td>Nur diesen Endpunkt bewegen und aus dem Verbund lösen.</td></tr>
       <tr><td class="k"><kbd>Strg</kbd>+<kbd>Z</kbd></td><td>Rückgängig.</td></tr>
       <tr><td class="k"><kbd>Strg</kbd>+<kbd>Y</kbd> · <kbd>Strg</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Wiederholen.</td></tr>
@@ -1560,7 +1617,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Popout</b></td><td>Ein eigenes, immer sichtbares Fenster mit dem Charakterbogen — nur in der Desktop-App.</td></tr>
       <tr><td class="k"><b>Homebrew</b></td><td>Selbst erstellte Regelinhalte, die im Programm genauso funktionieren wie die mitgelieferten.</td></tr>
       <tr><td class="k"><b>Kompendium</b></td><td>Das Nachschlage-Panel im Spieltisch: Monster als Token setzen, Gegenstände und Zauber an Charaktere geben.</td></tr>
-      <tr><td class="k"><b>Ideen-Pool</b></td><td>MTG: Sammelbecken ohne Obergrenze für „vielleicht später". Zählt nicht zum Deck, fließt aber in die Wunschliste.</td></tr>
+      <tr><td class="k"><b>Ideen-Pool</b></td><td>MTG: Sammelbecken ohne Obergrenze für „vielleicht später“. Zählt nicht zum Deck, fließt aber in die Wunschliste.</td></tr>
       <tr><td class="k"><b>Tags</b></td><td>MTG: Stichworte aus dem Scryfall Tagger, die beschreiben, was eine Karte tut (z.&nbsp;B. <em>ramp</em>, <em>removal</em>). In der Kartensuche und per Klick in der Vorschau als Filter nutzbar.</td></tr>
       <tr><td class="k"><b>Farbidentität</b></td><td>MTG: alle Farbsymbole einer Karte inklusive Regeltext. Im Commander-Format begrenzt der Commander damit, was ins Deck darf.</td></tr>
       <tr><td class="k"><b>Manabasis</b></td><td>MTG: die Länder eines Decks. Der Vorschlag im Programm richtet sich nach Farbbedarf, Kurve und Budget.</td></tr>
@@ -1580,16 +1637,16 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="eyebrow">Referenz</div>
   <h2>Wenn etwas klemmt</h2>
 
-  <details><summary>„Warte auf Freischaltung" — und jetzt?</summary>
+  <details><summary>„Warte auf Freischaltung“ — und jetzt?</summary>
     <div class="dbody"><p>Dein Konto existiert, ist aber noch nicht freigegeben. Ein Admin muss das tun; danach reicht ein Neuladen bzw. neues Anmelden.</p></div></details>
 
-  <details><summary>Der Spieltisch zeigt „Keine aktive Map"</summary>
+  <details><summary>Der Spieltisch zeigt „Keine aktive Map“</summary>
     <div class="dbody"><p>Es ist noch keine Karte aktiviert. Als Spielleitung: Panel <span class="ui">🗺 Karten</span> öffnen, Karte importieren und aktivieren. Als Spieler: warten, bis die Spielleitung eine Karte öffnet.</p></div></details>
 
   <details><summary>Ich sehe als Spieler fast nichts auf der Karte</summary>
     <div class="dbody"><p>Das ist meist der dynamische Nebel des Krieges — du siehst nur, was dein Token sieht. Prüfe, ob du überhaupt ein Token auf dieser Karte hast und ob es auf der richtigen Ebene steht. Bereits erkundete Bereiche bleiben abgedunkelt sichtbar.</p></div></details>
 
-  <details><summary>Oben steht „Zuschauer — keine Session aktiv"</summary>
+  <details><summary>Oben steht „Zuschauer — keine Session aktiv“</summary>
     <div class="dbody"><p>Die Spielleitung hat die Session nicht gestartet. Du darfst die Karte ansehen, aber nichts bewegen. Sobald <span class="ui">▶ Session starten</span> gedrückt wird, schaltet sich deine Ansicht ohne Neuladen frei.</p></div></details>
 
   <details><summary>Die LAN-Direktverbindung kommt nicht zustande</summary>
@@ -1789,7 +1846,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   function render(list, needle) {
     box.innerHTML = '';
     if (!list.length) {
-      box.innerHTML = '<div class="none">Nichts gefunden. Versuch es mit einem anderen Wort — z.&nbsp;B. „Token", „Wunschliste" oder „Phase".</div>';
+      box.innerHTML = '<div class="none">Nichts gefunden. Versuch es mit einem anderen Wort — z.&nbsp;B. „Token“, „Wunschliste“ oder „Phase“.</div>';
       box.classList.add('open'); return;
     }
     list.forEach(function (e, i) {

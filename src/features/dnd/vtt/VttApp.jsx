@@ -29,6 +29,10 @@ import SpellsSidebar from './components/SpellsSidebar';
 import PlayerBottomBar from './components/PlayerBottomBar';
 import Icon from './components/Icon';
 import TransitionEditor from './components/TransitionEditor';
+import MarkerPanel from './components/MarkerPanel';
+import MarkerSidebar from './components/MarkerSidebar';
+import ItemOfferOverlay from './components/ItemOfferOverlay';
+import PinPopup from './components/PinPopup';
 import ContextEditorDock from './components/ContextEditorDock';
 import InitiativeBar from './components/InitiativeBar';
 import InitiativeFab from './components/InitiativeFab';
@@ -50,10 +54,11 @@ import { useAuth } from '../../../core/auth/AuthContext';
 import { openSheetPopout } from '../character-builder/lib/sheetPopout';
 import { openHandbook } from '../../../shared/help/openHandbook';
 import { TooltipProvider, TooltipLayer } from './components/tooltip/Tooltips';
-import { connectSync, getState, persistSnapshot } from './state/store';
+import { connectSync, getState, persistSnapshot, applyRemote, connectMarkerSink } from './state/store';
 import { setSession, presentHandout, setPaused, confirmTargeting, cancelTargeting, setContextTokens, setViewedMap, setSpectator } from './state/actions';
 import { SupabaseAdapter } from './sync/SupabaseAdapter';
 import { RelayAdapter } from './sync/RelayAdapter';
+import { MarkerSync } from './sync/markerSync';
 import { connectCharacterBinding, disconnectCharacterBinding } from './sync/characterBinding';
 import { useIsDM, useActiveMap, useVtt } from './state/useVtt';
 import { useUiScale, getConnectionMode, getRelayUrl, setConnectionMode, setRelayUrl, useConnectionMode } from './lib/vttPrefs';
@@ -252,6 +257,7 @@ export default function VttApp({ campaignId, userId, isGM = false, playerName = 
     { id: 'features', label: 'Features', icon: '✨', iconSrc: '/Assets/vtt/features.svg', show: effPlayer, width: 400, render: () => <PlayerSheetCategory tab="features" /> },
     { id: 'personality', label: 'Persönlichkeit', icon: '📖', iconSrc: '/Assets/vtt/personality.svg', show: effPlayer, width: 380, render: () => <PlayerSheetCategory tab="personality" /> },
     { id: 'levelhistory', label: 'Level-Historie', icon: '📈', iconSrc: '/Assets/vtt/levelhistory.svg', show: effPlayer, render: () => <LevelHistorySidebar /> },
+    { id: 'markers', label: 'Marker', icon: '', iconSrc: '/Assets/vtt/marker.svg', show: effDM && !!activeMap, render: () => <MarkerSidebar /> },
     { id: 'tokens', label: 'Tokens', icon: '👤', iconSrc: '/Assets/vtt/tokens.svg', show: effDM, render: () => <TokenPanel /> },
     { id: 'bestiary', label: 'Kompendium', icon: '🐉', iconSrc: '/Assets/vtt/bestiary.svg', show: effDM && !!activeMap, render: () => <DataPanel edition={edition} /> },
     { id: 'initiative', label: 'Initiative', icon: '⚔', iconSrc: '/Assets/vtt/initiative.svg', show: effDM && !!activeMap, render: () => <InitiativeTracker /> },
@@ -341,7 +347,7 @@ export default function VttApp({ campaignId, userId, isGM = false, playerName = 
   );
 
   useEffect(() => {
-    setSession({ userId, role: isGM ? 'dm' : 'player', realGM: isGM, name: playerName, campaignId });
+    setSession({ userId, role: isGM ? 'dm' : 'player', realGM: isGM, name: playerName, campaignId, edition });
     // Transport: Supabase (cloud) or a direct WebSocket relay hosted on the GM's
     // PC (no cloud). Battlemap state flows through the chosen adapter; character
     // sheets still load from Supabase (see connectCharacterBinding).
@@ -370,6 +376,20 @@ export default function VttApp({ campaignId, userId, isGM = false, playerName = 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, userId, isGM, transportNonce]);
+
+  // DM-Marker: eigene, DM-only Synchronisation (nie über Broadcast/Relay) —
+  // siehe sync/markerSync.js. Läuft auch im Relay-Modus über Supabase.
+  useEffect(() => {
+    if (!isGM) return undefined;
+    const ms = new MarkerSync({ supabase, campaignId, getMarkers: () => getState().markers, onOp: applyRemote });
+    const off = connectMarkerSink((op) => ms.send(op));
+    ms.connect();
+    return () => {
+      off();
+      ms.disconnect();
+      applyRemote({ type: 'marker/set', markers: {}, __marker: true });
+    };
+  }, [campaignId, isGM]);
 
   // Effective role (GM can preview the player view). Drives UI gating + renderer.
   useEffect(() => {
@@ -552,6 +572,11 @@ export default function VttApp({ campaignId, userId, isGM = false, playerName = 
       {/* Übergangs-Editor: eigenes schwebendes, verschieb-/schließbares Fenster
           (per Klick aufs Feld wieder öffenbar) — nicht im fixen Kontext-Block. */}
       <TransitionEditor />
+      {/* DM-Marker: Fenster des gewählten Markers (nur DM-Ansicht). */}
+      {effDM && activeMap && <MarkerPanel edition={edition} />}
+      {/* Item-Karte mit „Nehmen" (Spieler) bzw. Status (DM). */}
+      {activeMap && <ItemOfferOverlay edition={edition} />}
+      {activeMap && !effDM && <PinPopup />}
 
       {ctxMenus.map((m) => (
         <TokenContextMenu key={m.tokenId} tokenId={m.tokenId} x={m.x} y={m.y} onClose={() => closeCtxMenu(m.tokenId)} />

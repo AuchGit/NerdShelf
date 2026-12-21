@@ -6,7 +6,7 @@ Nur Standardbibliothek; Pillow (pip install pillow) wird fuer `preview`
 und fuer Bilder als PIL.Image gebraucht.
 
 Kommandozeile:
-  python nsmap.py check   karte.nsmap
+  python nsmap.py check   karte.nsmap       (auch Homebrew-Dateien: python nsmap.py check npcs.homebrew.json)
   python nsmap.py preview karte.nsmap [-o vorschau.png]
   python nsmap.py from-uvtt eg.dd2vtt [og.dd2vtt ...] [--names "Erdgeschoss,Obergeschoss"]
                            [--floors "0,1"] [--name "Karte"] -o karte.nsmap
@@ -24,6 +24,17 @@ Als Bibliothek:
   m.transition("stairs", ("eg", (15, 10)), ("og", (15, 10)), name="Treppe")
   m.save("taverne.nsmap")                   # prueft vorher
 
+DM-Marker (nur der DM sieht sie) und mitgelieferte NPCs/Items:
+  m.homebrew(monster=[{"name": "Waerter Grimm", "cr": "1", "hp": {"average": 27}}],
+             item=[{"name": "Rostiger Schluessel", "type": "G"}])
+  eg.marker((12.5, 8.5), "Kammer", icon="npc", entries=[
+      "Geruch nach Rauch erwaehnen",                               # Stichpunkt
+      roll(skill="Perception", dc=14, label="Falltuer"),
+      creature("Waerter Grimm", note="redet nur gegen Gold"),
+      item("Rostiger Schluessel"),
+      handout("Brief", "**Morgen um Mitternacht.**", language="elvish"),
+  ])
+
 Rundungen und frei platzierte Formen (Kommazahlen ueberall erlaubt):
   from nsmap import circle, arc, ellipse, box, segment, on_segment
   turm = circle((10, 10), 4)                # Punktliste, ca. 1 Punkt pro Feld Umfang
@@ -36,6 +47,7 @@ import base64
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -50,6 +62,16 @@ LIGHT_PRESETS = {  # wie im Spieltisch: hell / daemmrig in ft
 }
 LIGHT_ICONS = ("switch", "torch", "lantern", "candle")
 TRANSITION_KINDS = ("stairs", "ladder", "portal")
+MARKER_ICONS = ("event", "note", "letter", "treasure", "trap", "npc", "combat", "secret", "puzzle")
+ENTRY_TYPES = ("note", "text", "roll", "handout", "item", "creature")
+ABILITIES = ("str", "dex", "con", "int", "wis", "cha")
+SKILLS = ("Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "History", "Insight",
+          "Intimidation", "Investigation", "Medicine", "Nature", "Perception", "Performance", "Persuasion",
+          "Religion", "Sleight of Hand", "Stealth", "Survival")
+LANGUAGES = ("common", "dwarvish", "elvish", "giant", "gnomish", "goblin", "halfling", "orc", "abyssal",
+             "celestial", "draconic", "deepspeech", "infernal", "primordial", "sylvan", "undercommon",
+             "druidic", "thievescant")
+HOMEBREW_KEYS = ("monster", "item", "spell", "background", "race")
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
@@ -278,6 +300,59 @@ class Level:
     def darkness(self, at, radius):
         self.d.setdefault("darkness", []).append({"at": _p(at), "radius": radius})
 
+    def marker(self, at, title, icon="event", entries=None, remind_ft=None, pin=None, color=None):
+        """DM-Marker: nur der DM sieht ihn. entries: Texte (= Stichpunkte) und
+        roll()/text()/handout()/item()/creature(). pin=(titel, text): Spieler
+        sehen an der Stelle eine Stecknadel mit genau diesem Text."""
+        mk = {"at": _p(at), "title": title, "icon": icon, "entries": list(entries or [])}
+        if remind_ft is not None:
+            mk["remindFt"] = remind_ft
+        if pin:
+            mk["pin"] = {"title": pin[0], "text": pin[1] if len(pin) > 1 else ""}
+        if color:
+            mk["color"] = color
+        self.d.setdefault("markers", []).append(mk)
+        return mk
+
+
+# Eintraege fuer Level.marker(...)
+def text(body, title=""):
+    return {"type": "text", "title": title, "text": body}
+
+
+def roll(skill=None, dc=None, label="", ability=None, save=False, formula=None):
+    """roll(skill="Perception", dc=14) | roll(ability="dex", save=True, dc=12) | roll(formula="2d6")"""
+    r = {"type": "roll", "label": label}
+    if formula:
+        r["formula"] = formula
+    elif save:
+        r.update(mode="save", ability=ability or "dex")
+    elif skill:
+        r["skill"] = skill
+    else:
+        r.update(mode="check", ability=ability or "wis")
+    if dc is not None and not formula:
+        r["dc"] = dc
+    return r
+
+
+def handout(title, body="", language=None, image=None):
+    """Brief/Bild, geheim bis der DM ihn zeigt. body: Markdown. image: Pfad, Bytes oder PIL.Image."""
+    h = {"type": "handout", "title": title, "body": body}
+    if language:
+        h["language"] = language
+    if image is not None:
+        h["image"] = image if isinstance(image, str) and image.startswith(("data:", "http")) else to_data_url(image)
+    return h
+
+
+def item(ref, note=""):
+    return {"type": "item", "ref": ref, "note": note}
+
+
+def creature(ref, count=1, note=""):
+    return {"type": "creature", "ref": ref, "count": count, "note": note}
+
 
 class NsMap:
     def __init__(self, name, cols, rows, **grid_style):
@@ -308,6 +383,16 @@ class NsMap:
             if lv.get("id") == id:
                 return Level(lv)
         raise KeyError(id)
+
+    def homebrew(self, **lists):
+        """Mitgelieferte NPCs/Items: homebrew(monster=[...], item=[...]) im 5etools-Aufbau.
+        Fuer Token-Bilder: monster["token"] = to_data_url("grimm.png")."""
+        hb = self.d.setdefault("homebrew", {})
+        for k, v in lists.items():
+            if k not in HOMEBREW_KEYS:
+                raise ValueError("homebrew: %s unbekannt (%s)" % (k, ", ".join(HOMEBREW_KEYS)))
+            hb.setdefault(k, []).extend(v)
+        return hb
 
     def transition(self, kind, a, b, name="", one_way=False):
         """a/b = (ebenen_id, (spalte, zeile))"""
@@ -531,6 +616,46 @@ def validate(d):
         for j, dk in enumerate(lv.get("darkness") or []):
             if not _pt(dk.get("at")) or not dk.get("radius"):
                 E.append("%s, Dunkelflaeche %d: at + radius noetig" % (tag, j + 1))
+        for j, mk in enumerate(lv.get("markers") or []):
+            mt = '%s, Marker %d "%s"' % (tag, j + 1, mk.get("title", ""))
+            p = _pt(mk.get("at"))
+            if not p:
+                W.append("%s: at fehlt - wird uebersprungen" % mt)
+            elif not inb(p):
+                W.append("%s: ausserhalb der Karte" % mt)
+            if mk.get("icon") is not None and str(mk.get("icon")).lower() not in MARKER_ICONS:
+                W.append("%s: icon unbekannt (%s)" % (mt, ", ".join(MARKER_ICONS)))
+            for k, e in enumerate(mk.get("entries") or []):
+                et = "%s, Eintrag %d" % (mt, k + 1)
+                if isinstance(e, str):
+                    continue
+                t = e.get("type") if isinstance(e, dict) else None
+                if t not in ENTRY_TYPES:
+                    W.append("%s: type %r unbekannt (%s)" % (et, t, ", ".join(ENTRY_TYPES)))
+                    continue
+                if t == "roll" and e.get("skill") and e.get("mode") != "save" and str(e["skill"]).replace(" ", "").lower() not in [x.replace(" ", "").lower() for x in SKILLS]:
+                    W.append("%s: Fertigkeit %r unbekannt" % (et, e["skill"]))
+                if t == "roll" and e.get("ability") and e["ability"] not in ABILITIES:
+                    W.append("%s: ability %r unbekannt (%s)" % (et, e["ability"], ", ".join(ABILITIES)))
+                if t == "handout" and e.get("language") and e["language"] not in LANGUAGES:
+                    W.append("%s: language %r unbekannt" % (et, e["language"]))
+                if t == "item" and not e.get("ref") and not isinstance(e.get("item"), dict):
+                    W.append('%s: Item braucht "ref" oder "item"' % et)
+                if t == "creature" and not e.get("ref") and not isinstance(e.get("statblock"), dict):
+                    W.append('%s: NPC braucht "ref" oder "statblock"' % et)
+                if t in ("item", "creature") and e.get("ref"):
+                    key = "item" if t == "item" else "monster"
+                    name = str(e["ref"]).split("|")[0].strip().lower()
+                    own = [str(x.get("name", "")).lower() for x in (d.get("homebrew") or {}).get(key) or []]
+                    if name not in own:
+                        W.append('%s: "%s" steht nicht im homebrew der Datei - muss beim DM im Homebrew '
+                                 'oder Kompendium stehen' % (et, e["ref"]))
+    hb = d.get("homebrew")
+    if hb is not None:
+        if not isinstance(hb, dict):
+            W.append("homebrew: muss ein Objekt mit Listen wie monster und item sein")
+        else:
+            W.extend(validate_homebrew(hb, "homebrew.")[1])
     if base is None and levels:
         base = levels[0]
         W.append("keine Ebene mit floor 0 - die erste wird Basis")
@@ -567,6 +692,72 @@ def validate(d):
     return E, W
 
 
+HOMEBREW_FORMAT = "nerdshelf-homebrew"
+
+
+def is_homebrew(d):
+    return isinstance(d, dict) and (d.get("format") == HOMEBREW_FORMAT
+                                    or (not d.get("format") and any(isinstance(d.get(k), list) for k in HOMEBREW_KEYS)))
+
+
+def validate_homebrew(hb, prefix=""):
+    """Homebrew-Datei bzw. homebrew-Block einer .nsmap -> (fehler, hinweise). Regeln wie beim Import."""
+    E, W = [], []
+    names = set()
+    total = 0
+    for k, lst in hb.items():
+        if k in ("format", "version", "name", "_meta"):
+            continue
+        if k not in HOMEBREW_KEYS:
+            W.append("%s%s wird nicht importiert (%s)" % (prefix, k, ", ".join(HOMEBREW_KEYS)))
+            continue
+        if not isinstance(lst, list):
+            W.append("%s%s ist keine Liste" % (prefix, k))
+            continue
+        for j, e in enumerate(lst):
+            tag = '%s%s[%d] "%s"' % (prefix, k, j, (e or {}).get("name", "") if isinstance(e, dict) else "")
+            if not isinstance(e, dict) or not str(e.get("name", "")).strip():
+                W.append("%s: ohne Namen - wird uebersprungen" % tag)
+                continue
+            total += 1
+            key = (k, e["name"].strip().lower(), str(e.get("source", "")).lower())
+            if key in names:
+                W.append("%s: doppelt (gleicher Name und Quelle)" % tag)
+            names.add(key)
+            if e.get("_copy"):
+                W.append("%s: _copy wird nicht unterstuetzt - Eintrag ausschreiben" % tag)
+            if k == "monster":
+                if e.get("disposition") and str(e["disposition"]).lower() not in ("hostile", "neutral", "friendly"):
+                    W.append("%s: disposition hostile, neutral oder friendly" % tag)
+                if e.get("token") and not str(e["token"]).startswith(("data:image/", "http://", "https://")):
+                    W.append("%s: token muss data:image-URL oder https-Adresse sein" % tag)
+                for f in ("hp", "cr", "ac"):
+                    if e.get(f) is None:
+                        W.append("%s: %s fehlt" % (tag, f))
+                for sect in ("action", "bonus", "reaction", "legendary"):
+                    for a in e.get(sect) or []:
+                        txt = " ".join(x for x in (a.get("entries") or []) if isinstance(x, str))
+                        if "{@atk" in txt and "{@hit" not in txt:
+                            W.append('%s: Angriff "%s" ohne {@hit N} - nicht wuerfelbar' % (tag, a.get("name")))
+                        if re.search(r"\(\d+d\d+", txt) and "{@damage" not in txt and "{@atk" in txt:
+                            W.append('%s: Angriff "%s": Schaden als {@damage XdY + Z} schreiben' % (tag, a.get("name")))
+            if k == "item" and not e.get("type"):
+                W.append("%s: type fehlt (G, M, R, LA, MA, HA, S, P, SC, RG, WD, RD, ST, W, $)" % tag)
+            if k == "spell":
+                if not isinstance(e.get("level"), int) or not 0 <= e["level"] <= 9:
+                    E.append("%s: level 0 bis 9" % tag)
+                if e.get("classes") is not None and not isinstance(e.get("classes"), (list, dict)):
+                    W.append('%s: classes als Liste ["Wizard", ...]' % tag)
+    if not total and not prefix:
+        E.append("keine importierbaren Eintraege (monster, item, spell, background, race)")
+    return E, W
+
+
+def summary_homebrew(d):
+    parts = ["%d %s" % (len(v), k) for k, v in d.items() if k in HOMEBREW_KEYS and isinstance(v, list) and v]
+    return '"%s": %s' % (d.get("name") or "Homebrew", ", ".join(parts) or "leer")
+
+
 def summary(d):
     out = ['"%s": %dx%d Felder, %d Ebene(n)' % (d.get("name"), d["grid"]["cols"], d["grid"]["rows"], len(d.get("levels", [])))]
     for lv in d.get("levels", []):
@@ -575,17 +766,20 @@ def summary(d):
         for w in walls:
             kinds[w.get("type", "wall")] = kinds.get(w.get("type", "wall"), 0) + 1
         size = image_size(data_url_bytes(lv["image"])) if lv.get("image") else None
-        out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende' % (
+        out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende, %d Marker' % (
             lv.get("name"), lv.get("floor"), "%dx%d" % size if size else "-",
             ", ".join("%d %s" % (n, k) for k, n in sorted(kinds.items())) or "keine Waende",
-            len(lv.get("lights") or []), len(lv.get("terrain") or [])))
+            len(lv.get("lights") or []), len(lv.get("terrain") or []), len(lv.get("markers") or [])))
     out.append("  %d Uebergaenge" % len(d.get("transitions") or []))
+    hb = d.get("homebrew") or {}
+    if isinstance(hb, dict) and any(isinstance(v, list) and v for v in hb.values()):
+        out.append("  Homebrew: " + ", ".join("%d %s" % (len(v), k) for k, v in hb.items() if isinstance(v, list) and v))
     return "\n".join(out)
 
 
 # --------------------------------------------------------------- Vorschau --
 def preview(d, path, max_width=1600):
-    """Alle Ebenen nebeneinander mit Waenden, Tueren, Fenstern, Lichtern und Uebergaengen."""
+    """Alle Ebenen nebeneinander mit Waenden, Tueren, Fenstern, Lichtern, Uebergaengen und DM-Markern."""
     import io
     from PIL import Image, ImageDraw
     cols, rows = d["grid"]["cols"], d["grid"]["rows"]
@@ -638,6 +832,16 @@ def preview(d, path, max_width=1600):
                     dr.rectangle([c[0] * sx + 2, c[1] * sy + 2, (c[0] + 1) * sx - 2, (c[1] + 1) * sy - 2],
                                  outline=(200, 80, 255, 255), width=3)
                     dr.text((c[0] * sx + 4, c[1] * sy + 2), t["kind"][0].upper(), fill=(255, 255, 255, 255))
+        for mk in lv.get("markers") or []:
+            p = _pt(mk.get("at"))
+            if not p:
+                continue
+            x, y = P(p)
+            rr = max(5, sx * 0.3)
+            dr.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(224, 175, 104, 220), outline=(0, 0, 0, 255), width=2)
+            if mk.get("pin"):
+                dr.ellipse([x - rr + 3, y - rr + 3, x + rr - 3, y + rr - 3], outline=(255, 255, 255, 255), width=2)
+            dr.text((x + rr + 2, y - 6), str(mk.get("title") or "")[:24], fill=(255, 255, 255, 255))
         dr.text((6, 4), "%s (floor %s)" % (lv.get("name"), lv.get("floor")), fill=(255, 255, 255, 255))
         tiles.append(im)
     W = sum(t.width for t in tiles) + 10 * (len(tiles) - 1)
@@ -779,6 +983,16 @@ def main(argv=None):
     if a.cmd in ("check", "preview"):
         with open(a.file, encoding="utf-8") as fh:
             d = json.load(fh)
+        if a.cmd == "check" and is_homebrew(d):
+            errors, warnings = validate_homebrew(d)
+            if not errors:
+                print(summary_homebrew(d))
+            for w in warnings:
+                print("Hinweis:", w)
+            for e in errors:
+                print("FEHLER:", e)
+            print("OK" if not errors else "%d Fehler" % len(errors))
+            return 1 if errors else 0
         errors, warnings = validate(d)
         if a.cmd == "check":
             if not errors:

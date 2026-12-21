@@ -10,6 +10,9 @@
 // Dieses Modul ist rein: prüfen + in Spieltisch-Objekte umrechnen. Bild-Upload
 // und Anlegen im Store macht nsMapImport.js.
 import { WALL_TYPES, LIGHT_PRESETS, LIGHT_ICONS, TRANSITION_KINDS, GRID_STYLES, DEFAULT_LIGHT } from './constants';
+import { MARKER_ICONS, ENTRY_TYPES, normalizeEntry } from './markers';
+import { INGAME_LANGUAGES } from './fantasyLanguage';
+import { isHomebrewFile, parseHomebrewFile } from '../../homebrew/lib/homebrewFile';
 
 export const NSMAP_FORMAT = 'nerdshelf-map';
 export const NSMAP_VERSION = 1;
@@ -87,6 +90,7 @@ export function parseNsMap(data) {
       lights: parseLights(l?.lights, where, cols, rows, problems, warnings),
       terrain: parseTerrain(l?.terrain, where, cols, rows, problems, warnings),
       darkness: parseDarkness(l?.darkness, where, problems),
+      markers: parseMarkers(l?.markers, where, cols, rows, warnings),
     };
   });
   // Basis-Ebene = Stockwerk 0 (sonst die erste); sie trägt das Kartenbild.
@@ -96,9 +100,10 @@ export function parseNsMap(data) {
   if (base) { levels.splice(levels.indexOf(base), 1); levels.unshift(base); }
 
   const transitions = parseTransitions(data.transitions, keys, cols, rows, problems, warnings);
+  const homebrew = parseHomebrewBlock(data.homebrew, warnings);
 
   if (problems.length) throw new NsMapError(problems);
-  return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, warnings };
+  return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, homebrew, warnings };
 }
 
 function mapSettings(s, warnings) {
@@ -284,7 +289,7 @@ function parseTransitions(list, levelKeys, cols, rows, problems, warnings) {
  * @param levelInfo key → { id, sx, sy } (neue Ebenen-Id + Pixel pro Feld)
  */
 export function buildNsMapEntities(spec, levelInfo) {
-  const walls = []; const lights = []; const terrain = []; const darkness = [];
+  const walls = []; const lights = []; const terrain = []; const darkness = []; const markers = [];
   const rid = (p) => p + Math.random().toString(36).slice(2, 10);
   for (const l of spec.levels) {
     const info = levelInfo[l.key];
@@ -294,6 +299,7 @@ export function buildNsMapEntities(spec, levelInfo) {
     for (const t of l.terrain) terrain.push({ id: rid('terr_'), ...t, level: info.id, disabledEdges: t.disabledEdges || [] });
     const r = (info.sx + info.sy) / 2;
     for (const d of l.darkness) darkness.push({ id: rid('dark_'), ...P(d.at), r: d.radius * r, level: info.id });
+    for (const m of l.markers || []) { const { at, ...rest } = m; markers.push({ ...rest, ...P(at), level: info.id }); }
   }
   // Übergänge: ein Feld je (Ebene, Spalte, Zeile); mehrere Verbindungen am
   // selben Feld sammeln ihre Ausgänge (der Spieler wählt dann beim Betreten).
@@ -315,7 +321,60 @@ export function buildNsMapEntities(spec, levelInfo) {
     add(fa, fb);
     if (!t.oneWay) add(fb, fa);
   }
-  return { walls, lights, terrain, darkness, transitions: [...fields.values()], conflicts };
+  return { walls, lights, terrain, darkness, markers, transitions: [...fields.values()], conflicts };
+}
+
+// DM-Marker einer Ebene (nur der DM sieht sie; siehe lib/markers.js). Item-
+// und NPC-Einträge dürfen per Name verweisen („ref") — aufgelöst wird beim
+// Import (Homebrew der Datei, eigenes Homebrew, Kompendium).
+function parseMarkers(list, where, cols, rows, warnings) {
+  const out = [];
+  if (list != null && !Array.isArray(list)) { warnings.push(`${where}: markers ist keine Liste — ignoriert.`); return out; }
+  (list || []).forEach((m, i) => {
+    const tag = `${where}, Marker ${i + 1}${m?.title ? ` „${m.title}"` : ''}`;
+    const at = pt(m?.at);
+    if (!at) { warnings.push(`${tag}: at [x, y] fehlt — übersprungen.`); return; }
+    if (!inBounds(at, cols, rows)) warnings.push(`${tag}: liegt außerhalb der Karte.`);
+    const iconKey = String(m.icon || '').toLowerCase();
+    const icon = MARKER_ICONS[iconKey] ? iconKey : null;
+    if (m.icon != null && !icon) warnings.push(`${tag}: icon „${m.icon}" unbekannt (${Object.keys(MARKER_ICONS).join(', ')}).`);
+    const marker = { at, title: typeof m.title === 'string' ? m.title : '', entries: [] };
+    if (icon) marker.icon = icon;
+    if (typeof m.color === 'string') marker.color = m.color;
+    if (isNum(m.remindFt)) marker.remindFt = Math.max(0, m.remindFt);
+    if (typeof m.done === 'boolean') marker.done = m.done;
+    if (m.pin && typeof m.pin === 'object') marker.pin = { title: String(m.pin.title || marker.title || ''), text: String(m.pin.text || '') };
+    else if (m.pin === true) marker.pin = { title: marker.title, text: '' };
+    (Array.isArray(m.entries) ? m.entries : []).forEach((e, j) => {
+      const etag = `${tag}, Eintrag ${j + 1}`;
+      if (typeof e === 'string') { marker.entries.push(normalizeEntry({ type: 'note', text: e })); return; }
+      if (!e || typeof e !== 'object' || !ENTRY_TYPES[e.type]) { warnings.push(`${etag}: type „${e?.type}" unbekannt (${Object.keys(ENTRY_TYPES).join(', ')}) — übersprungen.`); return; }
+      if (e.type === 'roll' && e.skill && !normalizeEntry(e).skill && e.mode !== 'save') warnings.push(`${etag}: Fertigkeit „${e.skill}" unbekannt — wird als Attributs-Check angelegt.`);
+      if (e.type === 'item' && !e.ref && !(e.item && typeof e.item === 'object')) { warnings.push(`${etag}: Item braucht "ref" (Name) oder "item" (Daten) — übersprungen.`); return; }
+      if (e.type === 'creature' && !e.ref && !(e.statblock && typeof e.statblock === 'object')) { warnings.push(`${etag}: NPC braucht "ref" (Name) oder "statblock" (Daten) — übersprungen.`); return; }
+      if (e.type === 'handout' && e.image != null && !(typeof e.image === 'string' && /^(data:image\/|https?:\/\/)/i.test(e.image))) warnings.push(`${etag}: image muss eine data:image-URL oder https-Adresse sein — ignoriert.`);
+      if (e.type === 'handout' && e.language && !INGAME_LANGUAGES.some((x) => x.id === e.language)) warnings.push(`${etag}: language „${e.language}" unbekannt (${INGAME_LANGUAGES.map((x) => x.id).join(', ')}).`);
+      if (e.type === 'journal') { warnings.push(`${etag}: Journal-Verweise gehen in Kartendateien nicht (die Einträge gibt es dort noch nicht) — nimm "handout".`); return; }
+      // ref/image bleiben roh stehen; normalisiert wird nach dem Auflösen beim Import.
+      marker.entries.push({ ...e, _raw: true });
+    });
+    out.push(marker);
+  });
+  return out;
+}
+
+// Mitgelieferte NPCs/Items („homebrew": wie eine Homebrew-Datei, ohne format).
+function parseHomebrewBlock(block, warnings) {
+  if (block == null) return null;
+  if (!isHomebrewFile(block)) { warnings.push('homebrew: erwartet Listen wie "monster" und "item" — ignoriert.'); return null; }
+  try {
+    const hb = parseHomebrewFile(block);
+    for (const w of hb.warnings) warnings.push(`homebrew: ${w}`);
+    return hb;
+  } catch (e) {
+    warnings.push(`homebrew: ${(e?.problems || [e?.message]).join(' ')}`);
+    return null;
+  }
 }
 
 /** data:…;base64,… oder reines Base64 → Blob (Typ aus dem Data-URL-Kopf). */

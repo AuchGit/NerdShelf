@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { patchActiveGrid, updateMap, setLightMode, setTool, clearDarkness, startGridCalibration } from '../state/actions';
 import { useVtt } from '../state/useVtt';
-import { GRID_STYLES } from '../lib/constants';
+import { GRID_STYLES, FULL_WALL_FT, FEET_PER_CELL } from '../lib/constants';
 import { fitGridToMap, cellX, cellY } from '../lib/geometry';
 
 // Pixelwerte mit bis zu 2 Nachkommastellen anzeigen (Ausrichtung am Bild
@@ -244,12 +244,12 @@ export default function GridControls({ map }) {
         Welt-Schatten (eine Stufe dunkler als Umgebungslicht)
       </label>
       {!noSun && (map.worldShadowStrength ?? 0) > 0 && (
-        <Row label={`Schattenlänge: ${shadowLen > 0 ? `${shadowLen} ft` : 'bis zum Kartenrand'}`}>
+        <Row label={`Schattenlänge: ${shadowLen > 0 ? `${shadowLen} ft bei ${FULL_WALL_FT}-ft-Wand · Person ${Math.round((shadowLen * FEET_PER_CELL) / FULL_WALL_FT)} ft` : 'bis zum Kartenrand'}`}>
           <input type="range" min={SHADOW_LEN_MIN} max={SHADOW_LEN_MAX + 5} step="5"
             value={shadowLen > 0 ? Math.min(shadowLen, SHADOW_LEN_MAX) : SHADOW_LEN_MAX + 5}
             onChange={(e) => { const v = +e.target.value; updateMap(map.id, { worldShadowLen: v > SHADOW_LEN_MAX ? 0 : v }); }}
             style={{ width: '100%' }}
-            title="Kurz = Sonne hoch am Himmel (Mittag), lang = tief stehende Sonne. Ganz rechts reicht der Schatten bis zum Kartenrand." />
+            title={`Kurz = Sonne hoch am Himmel (Mittag), lang = tief stehende Sonne. Gilt für eine volle Wand (${FULL_WALL_FT} ft); Wände mit eigener Höhe (Wand-Editor → Erweitert) werfen anteilig kürzere oder längere Schatten — ein Feld ist ${FEET_PER_CELL} ft, etwa eine Person. Ganz rechts reicht jeder Schatten bis zum Kartenrand.`} />
         </Row>
       )}
     </>

@@ -81,6 +81,7 @@ alter table public.vtt_maps add column if not exists turn_marker_style text not 
 alter table public.vtt_maps add column if not exists token_badge_scale real not null default 1;       -- scales conditions/HP/AC/elev badges
 alter table public.vtt_maps add column if not exists image_url_full text;  -- legacy baked relay URL for the full-res original
 alter table public.vtt_maps add column if not exists image_full_name text;  -- relative key of the full-res original in the GM's relay maps dir (URL built live from the current relay address)
+alter table public.vtt_maps add column if not exists pins jsonb not null default '[]'::jsonb;  -- für Spieler freigegebene DM-Marker [{id,level,x,y,icon,color,title,text}]
 
 create table if not exists public.vtt_tokens (
   id            text primary key,
@@ -209,6 +210,27 @@ create table if not exists public.vtt_fog (
 create index if not exists vtt_fog_map on public.vtt_fog(map_id);
 alter table public.vtt_fog add column if not exists mode text not null default 'reveal';
 alter table public.vtt_fog add column if not exists created_at timestamptz not null default now();
+
+-- ── DM-Marker (nur Spielleitung) ─────────────────────────────────────
+-- Sammlungen pro Ort: Notizen, Würfe, noch nicht gezeigte Briefe, Items, NPCs.
+-- Enthält Geheimnisse → Lesen UND Schreiben nur für den GM (Spieler bekommen
+-- weder Zeilen noch Realtime-Events). Was Spieler sehen dürfen, spiegelt der
+-- Client als Stecknadel in vtt_maps.pins.
+create table if not exists public.vtt_markers (
+  id           text primary key,
+  campaign_id  uuid not null references public.dnd_campaigns(id) on delete cascade,
+  map_id       text not null references public.vtt_maps(id) on delete cascade,
+  level        text,
+  x            double precision not null default 0,
+  y            double precision not null default 0,
+  data         jsonb not null default '{}'::jsonb,  -- {title, icon, color, done, remindFt, pin, entries[], …}
+  updated_at   timestamptz not null default now()
+);
+create index if not exists vtt_markers_campaign on public.vtt_markers(campaign_id);
+alter table public.vtt_markers enable row level security;
+drop policy if exists vtt_markers_gm on public.vtt_markers;
+create policy vtt_markers_gm on public.vtt_markers for all to authenticated
+  using (public.dnd_is_campaign_gm(campaign_id)) with check (public.dnd_is_campaign_gm(campaign_id));
 
 -- ── Global demo maps (cross-campaign, admin-published) ───────────────
 -- A demo map is a self-contained snapshot (map fields + all entities) anyone
@@ -351,7 +373,7 @@ declare v_table text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     foreach v_table in array array[
-      'vtt_campaign_state','vtt_maps','vtt_tokens','vtt_zones','vtt_walls','vtt_transitions','vtt_lights','vtt_fog'
+      'vtt_campaign_state','vtt_maps','vtt_tokens','vtt_zones','vtt_walls','vtt_transitions','vtt_lights','vtt_fog','vtt_markers'
     ] loop
       if not exists (
         select 1 from pg_publication_tables
@@ -389,7 +411,7 @@ create policy vtt_maps_storage_delete on storage.objects for delete to authentic
 do $$
 begin
   raise notice '=== vtt-schema applied ===';
-  raise notice 'tables: vtt_campaign_state, vtt_maps, vtt_tokens, vtt_zones, vtt_walls, vtt_transitions, vtt_fog';
+  raise notice 'tables: vtt_campaign_state, vtt_maps, vtt_tokens, vtt_zones, vtt_walls, vtt_transitions, vtt_fog, vtt_markers (GM only)';
   raise notice 'RLS: members read; GM writes; players update own token; members manage own zones; vtt_toggle_door RPC';
   raise notice 'realtime + vtt-maps storage bucket: ready';
 end $$;

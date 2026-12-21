@@ -275,6 +275,63 @@
           ],
           "radius": 1.5
         }
+      ],
+      "markers": [
+        {
+          "at": [
+            9.5,
+            4.5
+          ],
+          "title": "Hinterzimmer",
+          "icon": "npc",
+          "remindFt": 10,
+          "entries": [
+            "Tür ist abgeschlossen, Schlüssel hat der Wärter",
+            {
+              "type": "text",
+              "title": "Beim Betreten",
+              "text": "Ein enger Raum voller Kisten. Am Fenster sitzt ein bulliger Mann und zählt Münzen."
+            },
+            {
+              "type": "roll",
+              "skill": "Perception",
+              "dc": 13,
+              "label": "Geheimfach unter dem Tisch"
+            },
+            {
+              "type": "creature",
+              "ref": "Wärter Grimm",
+              "note": "Lässt sich mit 10 gp bestechen"
+            },
+            {
+              "type": "item",
+              "ref": "Rostiger Zellenschlüssel",
+              "note": "Am Gürtel"
+            },
+            {
+              "type": "handout",
+              "title": "Zettel im Geheimfach",
+              "body": "**Lieferung um Mitternacht.** Keller, dritte Zelle.",
+              "language": "elvish"
+            }
+          ]
+        },
+        {
+          "at": [
+            5.5,
+            9.5
+          ],
+          "title": "Eingang",
+          "icon": "note",
+          "remindFt": 0,
+          "pin": {
+            "title": "Ladenschild",
+            "text": "Mira – Kräuter & Tränke"
+          },
+          "entries": [
+            "Schild quietscht im Wind"
+          ]
+        }
       ]
     },
     {
@@ -369,5 +426,55 @@
       "name": "Spiegel",
       "oneWay": true
     }
-  ]
+  ],
+  "homebrew": {
+    "monster": [
+      {
+        "name": "Wärter Grimm",
+        "source": "VORLAGE",
+        "size": [
+          "M"
+        ],
+        "type": "humanoid",
+        "ac": [
+          13
+        ],
+        "hp": {
+          "average": 27,
+          "formula": "5d8 + 5"
+        },
+        "speed": {
+          "walk": 30
+        },
+        "str": 15,
+        "dex": 12,
+        "con": 13,
+        "int": 10,
+        "wis": 11,
+        "cha": 8,
+        "cr": "1",
+        "action": [
+          {
+            "name": "Keule",
+            "entries": [
+              "{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) bludgeoning damage."
+            ]
+          }
+        ],
+        "disposition": "neutral"
+      }
+    ],
+    "item": [
+      {
+        "name": "Rostiger Zellenschlüssel",
+        "source": "VORLAGE",
+        "type": "G",
+        "rarity": "none",
+        "weight": 0.1,
+        "entries": [
+          "Öffnet die Zellen im Keller."
+        ]
+      }
+    ]
+  }
 }

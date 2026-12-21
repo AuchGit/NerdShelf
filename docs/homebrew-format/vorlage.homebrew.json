@@ -1,0 +1,94 @@
+{
+  "format": "nerdshelf-homebrew",
+  "version": 1,
+  "name": "Vorlage: Der alte Laden",
+  "_meta": {
+    "sources": [
+      { "json": "ALTERLADEN", "abbreviation": "AL", "full": "Der alte Laden", "authors": ["DM"] }
+    ]
+  },
+  "monster": [
+    {
+      "name": "Wärter Grimm",
+      "size": ["M"],
+      "type": "humanoid",
+      "alignment": ["L", "E"],
+      "ac": [{ "ac": 13, "from": ["leather armor"] }],
+      "hp": { "average": 27, "formula": "5d8 + 5" },
+      "speed": { "walk": 30 },
+      "str": 15, "dex": 12, "con": 13, "int": 10, "wis": 11, "cha": 8,
+      "skill": { "intimidation": "+3", "perception": "+2" },
+      "passive": 12,
+      "languages": ["Common"],
+      "cr": "1",
+      "trait": [
+        { "name": "Schlüsselbund", "entries": ["Grimm trägt die Schlüssel zu allen Zellen. Wer ihn überwältigt, findet sie am Gürtel."] }
+      ],
+      "action": [
+        { "name": "Multiattack", "entries": ["Grimm macht zwei Angriffe mit der Keule."] },
+        { "name": "Keule", "entries": ["{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) bludgeoning damage."] },
+        { "name": "Peitsche", "entries": ["{@atk mw} {@hit 3} to hit, reach 10 ft., one target. {@h}3 ({@damage 1d4 + 1}) slashing damage."] }
+      ],
+      "disposition": "hostile"
+    },
+    {
+      "name": "Mira die Händlerin",
+      "size": ["M"],
+      "type": "humanoid",
+      "alignment": ["C", "G"],
+      "ac": [12],
+      "hp": { "average": 9, "formula": "2d8" },
+      "speed": { "walk": 30 },
+      "str": 9, "dex": 14, "con": 10, "int": 13, "wis": 12, "cha": 15,
+      "skill": { "insight": "+3", "persuasion": "+4" },
+      "passive": 11,
+      "languages": ["Common", "Elvish"],
+      "cr": "1/8",
+      "action": [
+        { "name": "Dolch", "entries": ["{@atk mw,rw} {@hit 4} to hit, reach 5 ft. or range 20/60 ft., one target. {@h}4 ({@damage 1d4 + 2}) piercing damage."] }
+      ],
+      "disposition": "friendly"
+    }
+  ],
+  "item": [
+    {
+      "name": "Rostiger Zellenschlüssel",
+      "type": "G",
+      "rarity": "none",
+      "weight": 0.1,
+      "entries": ["Öffnet die Zellen im Folterkeller. In den Bart ist ein kleines W geritzt."]
+    },
+    {
+      "name": "Grimms Peitsche",
+      "type": "M",
+      "rarity": "uncommon",
+      "weight": 3,
+      "weaponCategory": "martial",
+      "property": ["F", "R"],
+      "dmg1": "1d4",
+      "dmgType": "S",
+      "bonusWeapon": "+1",
+      "entries": ["Die Riemen sind mit Eisenstücken beschwert. Du erhältst +1 auf Angriffs- und Schadenswürfe mit dieser magischen Waffe."]
+    },
+    {
+      "name": "Heiltrank der Händlerin",
+      "type": "P",
+      "rarity": "common",
+      "weight": 0.5,
+      "entries": ["Du erhältst {@dice 2d4 + 2} Trefferpunkte zurück, wenn du diesen Trank trinkst."]
+    }
+  ],
+  "spell": [
+    {
+      "name": "Flüsternde Wände",
+      "level": 1,
+      "school": "D",
+      "time": [{ "number": 1, "unit": "action" }],
+      "range": { "type": "point", "distance": { "type": "touch" } },
+      "components": { "v": true, "s": true },
+      "duration": [{ "type": "timed", "duration": { "type": "minute", "amount": 10 }, "concentration": true }],
+      "classes": ["Wizard", "Bard"],
+      "entries": ["Du berührst eine Wand. Solange der Zauber wirkt, hörst du alles, was innerhalb von 30 ft. auf der anderen Seite gesprochen wird."]
+    }
+  ]
+}

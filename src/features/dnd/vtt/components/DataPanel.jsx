@@ -8,9 +8,24 @@ import { applyOwnCharacter } from '../sync/characterBinding';
 import { loadItemIndex, loadSpellList } from '../../character-builder/lib/dataLoader';
 import { applyImport, parseFiveEUrl, lookupEntry, lookupEntryLive } from '../../character-builder/lib/fiveeImporter';
 import MonsterPanel from './MonsterPanel';
+import { promptHomebrewImport } from '../../homebrew/lib/homebrewImport';
+import { toast } from '../lib/toast';
 
 export default function DataPanel({ edition = '5e' }) {
   const [tab, setTab] = useState('monster');
+  // Nach einem Homebrew-Import die Listen neu laden (Remount per key).
+  const [rev, setRev] = useState(0);
+  const [busy, setBusy] = useState(null);
+  const importFile = async () => {
+    try {
+      const res = await promptHomebrewImport({ onProgress: setBusy });
+      if (!res) return;
+      setRev((r) => r + 1);
+      toast(res.text, res.failed.length ? 'warning' : 'success');
+    } catch (e) {
+      toast('Homebrew-Import fehlgeschlagen: ' + (e?.message || e));
+    } finally { setBusy(null); }
+  };
   return (
     <>
       <div style={S.tabs}>
@@ -18,9 +33,13 @@ export default function DataPanel({ edition = '5e' }) {
           <button key={id} onClick={() => setTab(id)} style={{ ...S.tab, ...(tab === id ? S.tabOn : null) }}>{label}</button>
         ))}
       </div>
-      {tab === 'monster' && <MonsterPanel edition={edition} />}
-      {tab === 'items' && <GiveBrowser edition={edition} kind="items" />}
-      {tab === 'spells' && <GiveBrowser edition={edition} kind="spells" />}
+      <button type="button" style={S.hbBtn} onClick={importFile} disabled={!!busy}
+        title="NPCs/Monster, Items und Zauber aus einer Homebrew-Datei (.json) in dein Homebrew übernehmen — danach hier und in Markern auswählbar">
+        {busy ? `Importiere ${busy}` : 'Homebrew-Datei importieren'}
+      </button>
+      {tab === 'monster' && <MonsterPanel key={`m${rev}`} edition={edition} />}
+      {tab === 'items' && <GiveBrowser key={`i${rev}`} edition={edition} kind="items" />}
+      {tab === 'spells' && <GiveBrowser key={`s${rev}`} edition={edition} kind="spells" />}
     </>
   );
 }
@@ -135,6 +154,7 @@ function GiveBrowser({ edition, kind }) {
 
 const S = {
   tabs: { display: 'flex', gap: 4, marginBottom: 8 },
+  hbBtn: { width: '100%', marginBottom: 8, padding: '4px 6px', fontSize: 11, background: 'transparent', color: 'var(--color-text-muted)', border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer' },
   tab: { flex: 1, padding: '5px 6px', fontSize: 11, fontWeight: 600, background: 'var(--color-surface)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer' },
   tabOn: { background: 'var(--color-accent)', color: 'var(--color-accent-contrast)', border: '1px solid var(--color-accent)' },
   search: { width: '100%', boxSizing: 'border-box', padding: '6px 8px', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: 'var(--fs-sm)' },

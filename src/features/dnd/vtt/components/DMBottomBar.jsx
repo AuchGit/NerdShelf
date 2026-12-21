@@ -6,7 +6,8 @@ import { useMemo, useState } from 'react';
 import { useVtt, useActiveMap } from '../state/useVtt';
 import { computeCharacter } from '../../character-builder/lib/rulesEngine';
 import { openSheetPopout } from '../../character-builder/lib/sheetPopout';
-import { applyHpDelta, setRollRequest } from '../state/actions';
+import { applyHpDelta, setRollRequest, focusCharacter, baseLevelId } from '../state/actions';
+import { SKILLS } from '../lib/markers';
 import { patchCombat } from '../sync/characterBinding';
 import { ABILITY_KEYS, modStr } from '../../character-builder/lib/sheetUtils';
 import { getModifier } from '../../character-builder/lib/characterModel';
@@ -58,7 +59,7 @@ export default function DMBottomBar() {
           </div>
           {rollRequest && (
             <div style={S.reqBanner}>
-              <span>Angefordert: <b>{rollRequest.ability?.toUpperCase()} {rollRequest.kind === 'save' ? 'Save' : 'Check'}{rollRequest.dc ? ` (DC ${rollRequest.dc})` : ''}</b> — Ergebnisse im Roll-Log</span>
+              <span>Angefordert: <b>{rollRequest.skill && SKILLS[rollRequest.skill] ? SKILLS[rollRequest.skill].label : `${rollRequest.ability?.toUpperCase()} ${rollRequest.kind === 'save' ? 'Save' : 'Check'}`}{rollRequest.dc ? ` (DC ${rollRequest.dc})` : ''}</b> — Ergebnisse im Roll-Log</span>
               <button style={S.reqEnd} onClick={() => setRollRequest(null)}>Beenden</button>
             </div>
           )}
@@ -81,11 +82,14 @@ function RollRequestForm({ draft, onClose }) {
   const [ability, setAbility] = useState('dex');
   const [kind, setKind] = useState('save');
   const [dc, setDc] = useState('');
+  const [skill, setSkill] = useState(''); // Fertigkeit (nur bei Check)
   const send = () => {
     setRollRequest({
       id: 'req_' + Math.random().toString(36).slice(2, 8),
       characterIds: draft.characterIds,
-      ability, kind,
+      ability: skill ? SKILLS[skill].ability : ability,
+      kind: skill ? 'check' : kind,
+      skill: skill || null,
       dc: parseInt(dc, 10) || null,
       ts: Date.now(),
     });
@@ -101,6 +105,10 @@ function RollRequestForm({ draft, onClose }) {
       {[['save', 'Save'], ['check', 'Check']].map(([v, l]) => (
         <button key={v} style={{ ...S.reqBtn, ...(kind === v ? S.reqOn : null) }} onClick={() => setKind(v)}>{l}</button>
       ))}
+      <select value={skill} onChange={(e) => setSkill(e.target.value)} style={{ ...S.reqDc, width: 'auto' }} title="Oder eine Fertigkeit (Check mit Übung/Expertise des Charakters)">
+        <option value="">Fertigkeit…</option>
+        {Object.entries(SKILLS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+      </select>
       <input type="number" placeholder="DC" value={dc} onChange={(e) => setDc(e.target.value)} style={S.reqDc} />
       <button style={{ ...S.reqBtn, ...S.reqOn }} onClick={send}>Anfordern</button>
       <button style={S.reqBtn} onClick={onClose}>✕</button>
@@ -178,6 +186,20 @@ function TokenDetail({ token, characters, campaignId }) {
   );
 }
 
+// Steht der Charakter auf einer ANDEREN Ebene als der angezeigten? Dann ein
+// kleiner Hinweis auf der Karte (Klick auf die Karte springt hin).
+function OtherLevelHint({ characterId }) {
+  const map = useActiveMap();
+  const active = useVtt((s) => s.ui.activeLevel);
+  const tok = useVtt((s) => Object.values(s.tokens).find((t) => t.mapId === s.activeMapId && String(t.characterId) === String(characterId)) || null);
+  if (!map || !tok || (map.levels || []).length < 2) return null;
+  const base = baseLevelId(map);
+  const lvl = tok.level || base;
+  if (lvl === (active || base)) return null;
+  const name = (map.levels || []).find((l) => l.id === lvl)?.name || 'andere Ebene';
+  return <div style={{ fontSize: 10, color: '#e0af68', fontWeight: 700 }}>auf: {name}</div>;
+}
+
 function PartyCard({ entry, campaignId, onRequest }) {
   const ch = entry.data;
   const computed = useMemo(() => { try { return computeCharacter(ch); } catch { return null; } }, [ch]);
@@ -200,7 +222,7 @@ function PartyCard({ entry, campaignId, onRequest }) {
   const inspired = !!(status.inspiration || ch.info?.inspiration);
 
   return (
-    <div style={S.card} onDoubleClick={openSheet} title="Doppelklick: Sheet öffnen">
+    <div style={{ ...S.card, cursor: 'pointer' }} onClick={() => focusCharacter(entry.id)} onDoubleClick={openSheet} title="Klick: hinspringen (auch auf andere Ebenen) · Doppelklick: Sheet öffnen">
       <div style={S.cardTop}>
         {portrait
           ? <img src={portrait} alt="" style={{ ...S.portrait, borderColor: hpColor }} />
@@ -218,6 +240,7 @@ function PartyCard({ entry, campaignId, onRequest }) {
               style={{ ...S.insp, ...(inspired ? S.inspOn : null) }}>◆</button>
           </div>
           {subtitle && <div style={S.subtitle}>{subtitle}</div>}
+          <OtherLevelHint characterId={entry.id} />
           <div style={S.hpRow}>
             <b style={{ color: hpColor, fontSize: 14 }}>{cur}</b>
             <span style={{ color: 'var(--color-text-muted)', fontSize: 11 }}>/{max}</span>

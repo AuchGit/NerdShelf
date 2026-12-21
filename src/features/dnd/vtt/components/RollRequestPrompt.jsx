@@ -10,6 +10,7 @@ import { logRoll } from '../state/actions';
 import { computeCharacter } from '../../character-builder/lib/rulesEngine';
 import { getModifier } from '../../character-builder/lib/characterModel';
 import { rollForResult } from '../lib/rollDice';
+import { SKILLS } from '../lib/markers';
 
 export default function RollRequestPrompt() {
   const req = useVtt((s) => s.rollRequest);
@@ -31,10 +32,16 @@ export default function RollRequestPrompt() {
 
   const AB = String(req.ability || 'dex').toUpperCase();
   const isSave = req.kind === 'save';
-  const bonus = isSave
-    ? (computed?.savingThrows?.[req.ability]?.total ?? getModifier(computed?.abilityScores?.[req.ability] ?? 10))
-    : getModifier(computed?.abilityScores?.[req.ability] ?? 10);
-  const label = `Angefordert: ${AB} ${isSave ? 'Save' : 'Check'}${req.dc ? ` (DC ${req.dc})` : ''}`;
+  // Fertigkeits-Check (z. B. Perception): Bonus inkl. Übung/Expertise aus dem
+  // Charakter-Builder; sonst Save bzw. reiner Attributs-Check wie bisher.
+  const skill = !isSave && req.skill && SKILLS[req.skill] ? req.skill : null;
+  const bonus = skill
+    ? (computed?.skills?.[skill]?.total ?? getModifier(computed?.abilityScores?.[SKILLS[skill].ability] ?? 10))
+    : isSave
+      ? (computed?.savingThrows?.[req.ability]?.total ?? getModifier(computed?.abilityScores?.[req.ability] ?? 10))
+      : getModifier(computed?.abilityScores?.[req.ability] ?? 10);
+  const what = skill ? SKILLS[skill].label : `${AB} ${isSave ? 'Save' : 'Check'}`;
+  const label = `Angefordert: ${what}${req.dc ? ` (DC ${req.dc})` : ''}`;
   const src = { name: character.info?.name || ch?.name || 'Spieler', portrait: character.appearance?.portrait || null };
 
   const roll = async () => {
@@ -53,7 +60,7 @@ export default function RollRequestPrompt() {
 
   return (
     <div style={S.wrap}>
-      <div style={S.title}>Der DM fordert: <b>{AB} {isSave ? 'Save' : 'Check'}{req.dc ? ` (DC ${req.dc})` : ''}</b></div>
+      <div style={S.title}>Der DM fordert: <b>{what}{req.dc ? ` (DC ${req.dc})` : ''}</b></div>
       <div style={S.row}>
         <Button size="sm" onClick={roll} disabled={rolling}>{rolling ? 'Würfelt…' : `Würfeln (d20${bonus >= 0 ? '+' : ''}${bonus})`}</Button>
         <input type="number" placeholder="oder Wert" value={manual} onChange={(e) => setManual(e.target.value)}

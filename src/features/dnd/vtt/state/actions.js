@@ -1,12 +1,13 @@
 // Action creators — the verbs the UI and renderer call. Each wraps apply()
 // (sync) or applyLocal() (local-only UI). Keeping them here means components
 // never hand-write op objects and the op vocabulary stays in one place.
-import { apply, applyLocal, getState } from './store';
+import { apply, applyLocal, getState, transact } from './store';
 import { toast } from '../lib/toast';
 import { DEFAULT_GRID, PING_TTL_MS, DEFAULT_LIGHT, DISPOSITIONS } from '../lib/constants';
 import { getPingDurationS } from '../lib/vttPrefs';
 import { patchCombat } from '../sync/characterBinding';
 import { gridFromCalibration } from '../lib/geometry';
+import { normalizeMarker, normalizeEntry, pinsForMap } from '../lib/markers';
 
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 10);
 
@@ -78,6 +79,10 @@ export function removeLevel(mapId, levelId) {
   if (!map || (map.levels || []).length <= 1) return; // Ebene 1 bleibt
   const levels = (map.levels || []).filter((l) => l.id !== levelId);
   updateMap(mapId, { levels });
+  // DM-Marker der gelöschten Ebene mitnehmen (sonst lägen sie unsichtbar herum).
+  for (const m of Object.values(getState().markers || {})) {
+    if (m.mapId === mapId && m.level === levelId) removeMarker(m.id);
+  }
   setActiveLevel(levels[0]?.id || null);
 }
 // The level new entities are created on (the DM's active level, else map base).
@@ -199,7 +204,9 @@ export function createTokenFromStatblock(monster) {
     imageUrl: monsterTokenUrl(monster),
     statblock: monster, // raw 5etools statblock → DM double-click overlay
     sizeCells,
-    color: HOSTILE, // monsters default to hostile; DM can recolor in the menu
+    // Monster sind standardmäßig feindlich; Homebrew-NPCs können eine
+    // disposition mitbringen (hostile/neutral/friendly). DM kann umfärben.
+    color: DISPOSITIONS.find((d) => d.id === monster.disposition)?.color || HOSTILE,
   });
   return null;
 }
@@ -742,3 +749,199 @@ export function extendWall(wall, end = 'b') {
 }
 export const clearPendingWallChain = () => applyLocal({ type: 'ui/set', ui: { pendingWallChain: null } });
 export const setDoorDouble = (doorDouble) => applyLocal({ type: 'ui/set', ui: { doorDouble } });
+
+// ---- Kamera-Sprung & Ebenen (DM) -------------------------------------------
+// Springt zu einem Punkt: wechselt (beim DM) auf dessen Ebene und lässt den
+// Renderer die Kamera dorthin schwenken (ui.cameraFocus, einmalig).
+export function focusMapPoint({ mapId, level, x, y }) {
+  const s = getState();
+  const map = s.maps[mapId || s.activeMapId];
+  if (!map) return false;
+  if (map.id !== s.activeMapId) {
+    toast(`Liegt auf der Karte „${map.name}" — erst diese Karte aktivieren.`, 'info');
+    return false;
+  }
+  const lvl = level || baseLevelId(map);
+  if (s.session.role === 'dm' && lvl && lvl !== (s.ui.activeLevel || baseLevelId(map))) setActiveLevel(lvl);
+  applyLocal({ type: 'ui/set', ui: { cameraFocus: { mapId: map.id, level: lvl, x, y, at: Date.now() } } });
+  return true;
+}
+
+// Zu einem Token springen (auswählen + Ebene + Kamera).
+export function focusToken(tokenId, { select = true } = {}) {
+  const s = getState();
+  const t = s.tokens[tokenId];
+  if (!t) return false;
+  if (t.mapId !== s.activeMapId) {
+    toast(`„${t.name}" steht auf der Karte „${s.maps[t.mapId]?.name || '?'}".`, 'info');
+    return false;
+  }
+  const ok = focusMapPoint({ mapId: t.mapId, level: t.level, x: t.x, y: t.y });
+  if (ok && select) selectToken(tokenId);
+  return ok;
+}
+
+// Zum Token eines Charakters springen (Party-Leiste).
+export function focusCharacter(characterId) {
+  const s = getState();
+  const all = Object.values(s.tokens).filter((t) => t.characterId != null && String(t.characterId) === String(characterId));
+  const tok = all.find((t) => t.mapId === s.activeMapId) || all[0];
+  if (!tok) { toast('Dieser Charakter hat noch kein Token auf der Karte.', 'info'); return false; }
+  return focusToken(tok.id);
+}
+
+// Ebenen der Karte von unten nach oben (floor), stabil.
+export function levelsByFloor(map) {
+  return (map?.levels || []).map((l, i) => ({ ...l, _i: i })).sort((a, b) => ((a.floor ?? 0) - (b.floor ?? 0)) || (a._i - b._i));
+}
+// Eine Ebene höher (+1) / tiefer (-1) — Bild-Auf/Bild-Ab.
+export function stepLevel(dir) {
+  const s = getState();
+  const map = s.maps[s.activeMapId];
+  const list = levelsByFloor(map);
+  if (list.length < 2) return;
+  const cur = s.ui.activeLevel || baseLevelId(map);
+  const i = Math.max(0, list.findIndex((l) => l.id === cur));
+  const next = list[Math.min(list.length - 1, Math.max(0, i + dir))];
+  if (next && next.id !== cur) setActiveLevel(next.id);
+}
+
+// ---- DM-Marker ---------------------------------------------------------------
+// Sammlungen pro Ort, nur für den DM (store.sendOp leitet marker/* an die
+// DM-only-Synchronisation, nie an Broadcast/Relay). Für Spieler freigegebene
+// Marker werden als Stecknadel in map.pins gespiegelt.
+export const selectMarker = (selectedMarkerId) => applyLocal({ type: 'ui/set', ui: { selectedMarkerId: selectedMarkerId || null } });
+
+function syncPins(mapId) {
+  const s = getState();
+  const map = s.maps[mapId];
+  if (!map) return;
+  const pins = pinsForMap(s.markers, mapId);
+  if (JSON.stringify(map.pins || []) === JSON.stringify(pins)) return;
+  apply({ type: 'map/update', id: mapId, patch: { pins } });
+}
+
+export function addMarker(def = {}) {
+  const s = getState();
+  const mapId = def.mapId || s.activeMapId;
+  if (!mapId || !s.maps[mapId]) return null;
+  const m = normalizeMarker({ level: creationLevel(), ...def, mapId, createdAt: Date.now(), updatedAt: Date.now() });
+  transact(() => {
+    apply({ type: 'marker/add', marker: m });
+    if (m.pin) syncPins(mapId);
+  });
+  return m.id;
+}
+
+export function updateMarker(id, patch) {
+  const cur = getState().markers[id];
+  if (!cur) return;
+  transact(() => {
+    apply({ type: 'marker/update', id, patch: { ...patch, updatedAt: Date.now() } });
+    if (cur.pin || 'pin' in patch) syncPins(cur.mapId);
+  });
+}
+export const moveMarker = (id, x, y) => updateMarker(id, { x, y });
+
+export function removeMarker(id) {
+  const m = getState().markers[id];
+  if (!m) return;
+  transact(() => {
+    apply({ type: 'marker/remove', id });
+    if (m.pin) syncPins(m.mapId);
+  });
+  if (getState().ui.selectedMarkerId === id) selectMarker(null);
+}
+
+const entriesOf = (id) => getState().markers[id]?.entries || [];
+export function addMarkerEntry(id, entry) {
+  const e = normalizeEntry(entry);
+  updateMarker(id, { entries: [...entriesOf(id), e] });
+  return e.id;
+}
+export function updateMarkerEntry(id, entryId, patch) {
+  updateMarker(id, { entries: entriesOf(id).map((e) => (e.id === entryId ? normalizeEntry({ ...e, ...patch }) : e)) });
+}
+export function removeMarkerEntry(id, entryId) {
+  updateMarker(id, { entries: entriesOf(id).filter((e) => e.id !== entryId) });
+}
+export function moveMarkerEntry(id, entryId, dir) {
+  const list = [...entriesOf(id)];
+  const i = list.findIndex((e) => e.id === entryId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  updateMarker(id, { entries: list });
+}
+
+// Brief/Bild aus einem Marker allen zeigen. Bis dahin liegt er NUR im Marker
+// (geheim); beim ersten Zeigen landet eine Kopie im Journal, damit die Spieler
+// ihn später nachlesen können. Änderungen im Marker ziehen beim Zeigen nach.
+const HANDOUT_FIELDS = ['title', 'body', 'language', 'imageUrl', 'imagePath', 'imageUrlFull', 'imageFullName'];
+export function showMarkerHandout(markerId, entryId) {
+  const e = entriesOf(markerId).find((x) => x.id === entryId);
+  if (!e) return null;
+  const data = {};
+  for (const k of HANDOUT_FIELDS) if (e[k] != null && e[k] !== '') data[k] = e[k];
+  if (!data.title) data.title = 'Handout';
+  const journal = getState().journal || [];
+  const existing = e.journalId ? journal.find((j) => j.id === e.journalId) : null;
+  let jid = existing?.id;
+  if (!existing) {
+    jid = addJournalEntry(data);
+    updateMarkerEntry(markerId, entryId, { journalId: jid });
+  } else if (HANDOUT_FIELDS.some((k) => (existing[k] ?? null) !== (data[k] ?? null))) {
+    const patch = {};
+    for (const k of HANDOUT_FIELDS) patch[k] = data[k] ?? null;
+    updateJournalEntry(jid, patch);
+  }
+  presentHandout(jid);
+  return jid;
+}
+
+// Charaktere, die gerade am Tisch sind (Token auf der aktiven Karte).
+export function partyCharacterIds() {
+  const s = getState();
+  const ids = new Set();
+  for (const t of Object.values(s.tokens)) {
+    if (t.mapId === s.activeMapId && t.characterId != null) ids.add(t.characterId);
+  }
+  if (!ids.size) for (const m of s.ui.campaignMembers || []) if (m.characterId != null) ids.add(m.characterId);
+  return [...ids];
+}
+
+// Wurf-Eintrag eines Markers bei den Spielern anfordern (Check, Save oder
+// Fertigkeit). characterIds: alle am Tisch, wenn nicht angegeben.
+export function requestRollFromEntry(e, characterIds = null) {
+  if (!e || e.mode === 'dice') return;
+  const ids = characterIds || partyCharacterIds();
+  if (!ids.length) { toast('Keine Spieler-Charaktere am Tisch.', 'info'); return; }
+  setRollRequest({
+    id: uid('req_'), characterIds: ids,
+    ability: e.ability, kind: e.mode === 'save' ? 'save' : 'check',
+    skill: e.mode === 'check' ? (e.skill || null) : null,
+    // Bewusst ohne Label: „Geheimtür bemerken" würde den Spielern zu viel verraten.
+    dc: e.dc || null, ts: Date.now(),
+  });
+}
+
+// ---- Item zeigen („Nehmen"-Karte) ---------------------------------------------
+// Der DM zeigt ein Item; Spieler sehen eine Karte mit „Nehmen". Wer es bekommt,
+// entscheidet der DM-Client (ItemOfferOverlay), eingetragen wird es vom Spieler
+// selbst in den EIGENEN Charakter — keine fremden Schreibrechte nötig.
+// mode 'one' = Einzelstück (wer zuerst nimmt), 'each' = jeder einmal.
+export function offerItem(item, { mode = 'one', to = null } = {}) {
+  if (!item?.name) return;
+  apply({ type: 'itemOffer/set', offer: { id: uid('offer_'), item, mode, to: to && to.length ? to : null, takenBy: [], claims: [], ts: Date.now() } });
+}
+export const endItemOffer = () => apply({ type: 'itemOffer/set', offer: null });
+export const setItemOffer = (offer) => apply({ type: 'itemOffer/set', offer });
+export function claimOfferedItem(offerId, characterId, name) {
+  apply({ type: 'itemOffer/claim', offerId, claim: { id: uid('cl_'), characterId, name: name || '', userId: getState().session.userId, at: Date.now() } });
+}
+
+// Lokale Marker-Anzeige (nie synchronisiert).
+export const setNearMarkers = (nearMarkerIds) => applyLocal({ type: 'ui/set', ui: { nearMarkerIds } });
+export const setHideMarkers = (hideMarkers) => applyLocal({ type: 'ui/set', ui: { hideMarkers: !!hideMarkers } });
+// Spieler: freigegebene Stecknadel öffnen (Titel + Text als kleine Karte).
+export const openPin = (openPinId) => applyLocal({ type: 'ui/set', ui: { openPinId: openPinId || null } });

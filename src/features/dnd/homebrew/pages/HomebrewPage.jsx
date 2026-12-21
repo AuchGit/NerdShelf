@@ -36,6 +36,7 @@ import EntryRenderer from '../../character-builder/components/ui/EntryRenderer'
 import { listPublic, importPublic } from '../lib/homebrewSync'
 import { setHomebrewPublic, ensureShareToken, revokeShareToken, importByToken } from '../lib/homebrewStore'
 import { validationCounts } from '../lib/homebrewValidate'
+import { promptHomebrewImport, buildOwnHomebrewFile, saveJsonFile } from '../lib/homebrewImport'
 
 const KIND_LABELS = {
   items:       'Items',
@@ -253,6 +254,30 @@ export default function HomebrewPage({ session }) {
                   }
                 }}
               >Token importieren</button>
+              <button type="button" style={S.secondaryBtn}
+                title="Homebrew-Datei (.json) importieren: NPCs/Monster, Items, Zauber, Hintergründe, Völker — auch 5etools-Homebrew-Dateien"
+                onClick={async () => {
+                  try {
+                    const res = await promptHomebrewImport()
+                    if (!res) return
+                    await reload()
+                    alert(res.text)
+                  } catch (e) {
+                    alert('Import fehlgeschlagen:\n\n' + (e?.message || e))
+                  }
+                }}
+              >Datei importieren</button>
+              <button type="button" style={S.secondaryBtn}
+                title="Dein ganzes Homebrew (NPCs/Monster, Items, Zauber, Hintergründe, Völker) als eine Datei speichern"
+                onClick={async () => {
+                  try {
+                    const file = await buildOwnHomebrewFile()
+                    await saveJsonFile(file, 'homebrew.json', 'Homebrew speichern')
+                  } catch (e) {
+                    alert('Speichern fehlgeschlagen: ' + (e?.message || e))
+                  }
+                }}
+              >Datei speichern</button>
               <button type="button" style={S.secondaryBtn}
                 title="Öffentliche Einträge anderer Spieler durchstöbern"
                 onClick={() => setLibraryOpen(true)}

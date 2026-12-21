@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Panel, Button } from '../../../../shared/ui';
 import { useVtt, useIsDM } from '../state/useVtt';
 import { updateWall, removeWall, selectWall, extendWall } from '../state/actions';
-import { wallBaseBlocks, wallPeekFt, WALL_TYPES } from '../lib/constants';
+import { wallBaseBlocks, wallPeekFt, WALL_TYPES, FULL_WALL_FT } from '../lib/constants';
 import { useWallPresets, wallBlockSignature } from '../lib/presets';
 import { useWallComboColors, setWallComboColor } from '../lib/vttPrefs';
 
@@ -157,7 +157,7 @@ export default function WallEditor() {
       <button style={S.moreToggle} onClick={() => setMore((m) => !m)}>{more ? '▾' : '▸'} Erweitert</button>
       {more && (
         <>
-          <div style={S.lbl}>Höhe (ft) — 0 = volle Wand; erhöhte Token sehen über niedrigere Wände</div>
+          <div style={S.lbl}>Höhe (ft) — 0 = volle Wand ({FULL_WALL_FT} ft fürs Schattenwerfen); erhöhte Token sehen über niedrigere Wände; 5 ft ≈ eine Person</div>
           <input type="number" min="0" step="5" value={wall.heightFt ?? 0}
             onChange={(e) => apply({ heightFt: num(e.target.value) })} style={S.ftInput} />
           {(wall.kind === 'door' || wall.kind === 'window') && (

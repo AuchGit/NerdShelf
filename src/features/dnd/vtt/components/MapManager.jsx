@@ -83,7 +83,7 @@ export default function MapManager() {
     if (isNsMap(data)) {
       try {
         const { warnings, counts } = await importNsMap(data, campaignId, setProgress);
-        toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder.`, 'success');
+        toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
         if (warnings.length) {
           console.warn('[vtt] nsmap warnings', warnings);
           setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);

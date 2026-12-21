@@ -25,6 +25,7 @@ import { Container, Graphics, Sprite, Texture, RenderTexture, BlurFilter } from 
 import { feetToPx } from '../../lib/geometry';
 import { visibilityPolygon, nudgeOffWalls, circleClipPolygon } from '../../lib/visibility';
 import { distPointToSeg, sameSideOfSeg } from '../../lib/wallGeometry';
+import { FULL_WALL_FT } from '../../lib/constants';
 
 const BASELINE_ALPHA = { bright: 0, dim: 0.5, dark: 0.9 };
 const DARKNESS_ALPHA = 0.9;   // a placed darkness region
@@ -447,7 +448,8 @@ export class LightLayer {
     // sun-away direction (a wall parallel to the sun naturally casts a sliver).
     // Hängt NUR an Wänden + Sonnenrichtung — nicht bei jedem Licht-/Token-
     // Move neu rendern (eigene Signatur statt coverageChanged).
-    // Schattenlänge: lenPx > 0 = so weit (px), sonst bis zum Kartenrand.
+    // Schattenlänge: lenPx > 0 = so weit (px) für eine volle Wand (FULL_WALL_FT),
+    // Wände mit eigener Höhe anteilig; 0 = alle bis zum Kartenrand.
     const shadowLen = worldShadow && worldShadow.lenPx > 0 ? worldShadow.lenPx : 0;
     // Räume („Räume dunkel") stehen mit in der Signatur: unter ihrem Dach
     // fällt kein Sonnenschatten (siehe unten); der Schalter ändert keine Wand.
@@ -468,7 +470,8 @@ export class LightLayer {
           if (sameSideOfSeg(probe, shStc.get(wl.id), wl.a, wl.b)) continue;
         }
         const ax = wl.a.x - ox; const ay = wl.a.y - oy; const bx = wl.b.x - ox; const by = wl.b.y - oy;
-        sc.addChild(new Graphics().poly([ax, ay, bx, by, bx + dx * L, by + dy * L, ax + dx * L, ay + dy * L]).fill(0xffffff));
+        const Lw = shadowLen > 0 && wl.heightFt > 0 ? (L * wl.heightFt) / FULL_WALL_FT : L;
+        sc.addChild(new Graphics().poly([ax, ay, bx, by, bx + dx * Lw, by + dy * Lw, ax + dx * Lw, ay + dy * Lw]).fill(0xffffff));
       }
       // Überdachte Räume sind ohnehin dunkel — dort kein Sonnenschatten, sonst
       // zeichnen die Wände innen dunkle Streifen (bei begrenzter Länge sichtbar).

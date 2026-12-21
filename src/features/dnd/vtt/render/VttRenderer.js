@@ -20,6 +20,9 @@ import { TransitionsLayer } from './layers/transitionsLayer';
 import { TerrainLayer } from './layers/terrainLayer';
 import { LightLayer } from './layers/lightLayer';
 import { LevelOverviewLayer } from './layers/levelOverviewLayer';
+import { MarkerLayer } from './layers/markerLayer';
+import { markerLabel, markerProgress } from '../lib/markers';
+import { toast } from '../lib/toast';
 import { levelOverviewLayout, levelTileAt, overviewAlpha, OVERVIEW_FULL_AT } from '../lib/levelOverview';
 import { getState, subscribe, undo, redo, versions, transact } from '../state/store';
 import * as A from '../state/actions';
@@ -98,6 +101,7 @@ export class VttRenderer {
       this.markDirty();
       if (this.calibGfx?.visible) this.drawGridCalib();
       this.updateLevelOverviewZoom();
+      this.markerLayer?.setZoom(this.viewport.scale);
     };
 
     this.bg = new Sprite();
@@ -197,6 +201,10 @@ export class VttRenderer {
 
     this.lightSwitches = new Container(); // player-clickable light switches (everyone)
     this.lightSwitches.eventMode = 'static';
+    // DM-Marker (nur DM) bzw. freigegebene Stecknadeln (Spieler). Über dem
+    // Nebel, damit der DM sie überall sieht; Spieler-Nadeln erst nach Sicht.
+    this.markerLayer = new MarkerLayer();
+    this.markerLayer.onMarkerDown = (id, e) => this.onMarkerDown(id, e);
     // Token badges/HP/AC overlay sits ABOVE walls & fog so they're never hidden
     // behind a wall icon or another token; masked to vision for players (below).
     this.badgeMaskGfx = new Graphics();
@@ -205,6 +213,7 @@ export class VttRenderer {
       this.levelOverview.container,
       this.bgGray, this.ghostLayer, this.liveGroup,
       this.fog.container, this.walls.container, this.lightMarkers, this.lightSwitches,
+      this.markerLayer.container,
       this.tokens.overlay,
       this.pings.container, this.ruler.container,
       this.marqueeGfx, this.calibGfx, this.flashGfx, this.brushGfx, this.targetingGfx, this.dragLabel,
@@ -260,6 +269,7 @@ export class VttRenderer {
       let anim = this.pings.tick(Date.now());
       if (this.tickFlash(now)) anim = true;
       if (this.tickTween(now)) anim = true;
+      if (this.markerLayer.tick(Date.now())) anim = true;
       if (this.tokens.tickTokens(this.drag?.id || this._tween?.id)) anim = true;
       this.tickAuras();
       this.tickLuminousMotion();
@@ -709,6 +719,12 @@ export class VttRenderer {
           if (lt.mapId !== map.id || (lt.level || base) !== level || !lt.playerSwitch) continue;
           if (pointInAnyPolygon(lt.x, lt.y, polys)) this._seenLights.add(lt.id);
         }
+        // Freigegebene DM-Stecknadeln: wie Türen erst nach Sicht-Kontakt.
+        if (!this._seenPins) this._seenPins = new Set();
+        for (const pn of map.pins || []) {
+          if ((pn.level || base) !== level) continue;
+          if (pointInAnyPolygon(pn.x, pn.y, polys)) this._seenPins.add(pn.id);
+        }
         seenDoorIds = this._seenWalls; seenTransIds = this._seenTransitions;
       }
       this.grid.update(map);
@@ -807,6 +823,7 @@ export class VttRenderer {
       else if (this.lightMarkers.visible) { this.lightMarkers.visible = false; this.lightMarkers.removeChildren().forEach((c) => c.destroy({ children: true })); }
       // Player-switchable light switches are visible & clickable for everyone.
       this.drawLightSwitches(map, level, base);
+      this.syncMarkers(s, map, level, base, isDM);
       const mapPings = s.pings.filter((p) => p.mapId === map.id);
       this.pings.update(mapPings);
       // A DM focus ping pans this client's camera to it — once per ping.
@@ -852,6 +869,17 @@ export class VttRenderer {
       if (this._fittedMapId !== fitKey && map.width) {
         this.viewport.fit(map.width, map.height);
         this._fittedMapId = fitKey;
+      }
+      // Sprung aus Listen/Leisten (Token, Charakter, Marker): Ebene ist schon
+      // gewechselt (focusMapPoint) — hier nur noch die Kamera, einmalig.
+      const cf = s.ui.cameraFocus;
+      if (cf && cf !== this._cameraFocusSeen) {
+        if (Date.now() - cf.at > 4000) this._cameraFocusSeen = cf;
+        else if (cf.mapId === map.id && (cf.level || base) === level) {
+          this._cameraFocusSeen = cf;
+          this.viewport.centerOn(cf.x, cf.y);
+          this.flashAt(cf.x, cf.y);
+        }
       }
       // Nach Treppe/Leiter/Portal: Kamera zum Token, falls es außerhalb liegt.
       this.followTravel(s, map, level, base, isDM);
@@ -1004,6 +1032,7 @@ export class VttRenderer {
     this._seenWalls?.clear();
     this._seenTransitions?.clear();
     this._seenLights?.clear();
+    this._seenPins?.clear();
   }
 
   // DM token-sight preview: the WHOLE map in grayscale, the selected token's
@@ -1376,6 +1405,15 @@ export class VttRenderer {
         else if (st.ui.selectedWallId) { (st.ui.selectedWallIds?.length ? st.ui.selectedWallIds : [st.ui.selectedWallId]).forEach((wid) => A.removeWall(wid)); A.selectWall(null); }
         else if (st.ui.selectedTransitionId) { A.removeTransition(st.ui.selectedTransitionId); A.selectTransition(null); }
         else if (st.ui.selectedLightId) { A.removeLight(st.ui.selectedLightId); A.selectLight(null); }
+        else if (st.ui.selectedMarkerId && st.session.role === 'dm') {
+          const mk = st.markers[st.ui.selectedMarkerId];
+          if (mk && (!mk.entries?.length || window.confirm(`Marker „${markerLabel(mk)}" mit ${mk.entries.length} Einträgen löschen?`))) A.removeMarker(mk.id);
+        }
+      }
+      // Bild-Auf/Bild-Ab: eine Ebene höher/tiefer (DM).
+      if ((e.key === 'PageUp' || e.key === 'PageDown') && getState().session.role === 'dm') {
+        A.stepLevel(e.key === 'PageUp' ? 1 : -1);
+        e.preventDefault();
       }
     };
     window.addEventListener('keydown', onAction);
@@ -1461,6 +1499,14 @@ export class VttRenderer {
     // perimeter edges (open/close passages) — never paint a new selection.
     if (s.session.role === 'dm' && s.ui.terrainEdgeEdit && s.ui.selectedTerrainId) {
       this.tryToggleTerrainEdge(pos, map, level);
+      return;
+    }
+    if (tool === 'marker' && s.session.role === 'dm') {
+      // Neuer DM-Marker an der Klickstelle (Strg = frei, sonst Feldmitte).
+      const g = A.levelGridOf(map, level) || map.grid;
+      const c = this.keys.ctrl ? pos : cellCenter(pointToCell(pos.x, pos.y, g).col, pointToCell(pos.x, pos.y, g).row, g);
+      const id = A.addMarker({ mapId: map.id, level, x: c.x, y: c.y });
+      if (id) A.selectMarker(id);
       return;
     }
     if (tool === 'ruler') {
@@ -1598,6 +1644,7 @@ export class VttRenderer {
     this.drawFogBrush(pos); // brush cursor preview (no-op unless fog tool)
     this.drawDarkBrushHover(pos); // brush cursor preview (no-op unless dark tool)
     if (this.lightDrag) { A.updateLight(this.lightDrag.id, { x: pos.x + this.lightDrag.offX, y: pos.y + this.lightDrag.offY }); return; }
+    if (this.markerDrag) { this.onMarkerDragMove(pos); return; }
     if (this.drag) { this.onDragMove(pos); return; }
     if (this.handleDrag) { this.onHandleMove(pos); return; }
     if (this.wallHandleDrag) { this.onWallHandleMove(pos); return; }
@@ -1649,6 +1696,7 @@ export class VttRenderer {
     if (this.pan) { this.pan = null; return; }
     if (this.calibDrag) { this.endCalibDrag(); return; }
     if (this.lightDrag) { this.lightDrag = null; return; }
+    if (this.markerDrag) { this.endMarkerDrag(); return; }
     if (this.terrainMarquee) { this.endTerrainMarquee(); return; }
     if (this.marquee) { this.endMarquee(); return; }
     if (this.drag) { this.onDragEnd(); return; }
@@ -2135,6 +2183,101 @@ export class VttRenderer {
   // INKREMENTELL: bestehende Nodes werden aktualisiert statt neu gebaut —
   // ein Toggle wechselt nur Tint/Halo (synchron, kein Icon-Neuladen, kein
   // Flackern), Position folgt Licht-Drags live.
+  // ---- DM-Marker ----
+  // DM: Marker der angezeigten Ebene (+ Erinnerung, wenn Spieler nahe kommen).
+  // Spieler: nur die freigegebenen Stecknadeln (map.pins), nach Sicht-Kontakt.
+  syncMarkers(s, map, level, base, isDM) {
+    const g = map.grid || {};
+    const cell = Math.min(g.sizeX || g.size || 70, g.sizeY || g.size || 70);
+    const r = Math.max(8, cell * 0.3);
+    // Nur mit Auswahl- bzw. Marker-Werkzeug anklickbar — beim Wände-, Nebel-,
+    // Licht- oder Linealwerkzeug gehen Klicks auf einen Marker an die Karte.
+    const clickable = s.ui.tool === 'select' || (isDM && s.ui.tool === 'marker');
+    this.markerLayer.container.eventMode = clickable ? 'static' : 'none';
+    const items = [];
+    if (isDM) {
+      this.updateMarkerProximity(s, map.id, base, level);
+      if (!s.ui.hideMarkers) {
+        for (const m of Object.values(s.markers || {})) {
+          if (m.mapId !== map.id || (m.level || base) !== level) continue;
+          const p = markerProgress(m);
+          items.push({ id: m.id, x: m.x, y: m.y, icon: m.icon, color: m.color, label: markerLabel(m), sub: p.total ? `${p.done}/${p.total}` : '', done: m.done, shared: !!m.pin, kind: 'marker' });
+        }
+      }
+    } else {
+      this._nearMarkers = null;
+      const gate = fogModeOf(map) === 'dynamic';
+      for (const pn of map.pins || []) {
+        if ((pn.level || base) !== level) continue;
+        if (gate && !this._seenPins?.has(pn.id)) continue;
+        items.push({ id: pn.id, x: pn.x, y: pn.y, icon: pn.icon, color: pn.color, label: pn.title || '', done: false, kind: 'pin' });
+      }
+    }
+    this.markerLayer.update(items, r, isDM ? s.ui.selectedMarkerId : s.ui.openPinId, isDM ? this._nearMarkers : null);
+    this.markerLayer.setZoom(this.viewport.scale);
+  }
+
+  // Offene Marker mit Erinnerung: steht ein Spieler-Token in Reichweite
+  // (auf DERSELBEN Ebene, egal welche gerade angezeigt wird), pulsiert der
+  // Marker und es kommt EINMAL ein Hinweis — bis alle wieder weg sind.
+  updateMarkerProximity(s, mapId, base, shownLevel) {
+    const map = s.maps[mapId];
+    if (!map) return;
+    const toks = Object.values(s.tokens).filter((t) => t.mapId === mapId && (t.characterId != null || t.kind === 'player'));
+    const prev = this._nearMarkers || new Map();
+    // Nur Marker, die schon im letzten Durchlauf beobachtet wurden, dürfen sich
+    // melden — beim Laden der Marker oder Öffnen der Karte stehen Tokens schon
+    // da, das ist keine Neuigkeit.
+    const known = this._proxKnown || new Set();
+    const watched = new Set();
+    const next = new Map();
+    const now = Date.now();
+    for (const m of Object.values(s.markers || {})) {
+      if (m.mapId !== mapId || m.done || !(m.remindFt > 0)) continue;
+      watched.add(m.id);
+      const lvl = m.level || base;
+      const gs = (A.levelGridOf(map, lvl) || map.grid).size || 70;
+      const reach = feetToPx(m.remindFt, gs);
+      const hit = toks.find((t) => (t.level || base) === lvl && Math.hypot(t.x - m.x, t.y - m.y) <= reach + ((t.sizeCells || 1) * gs) / 2);
+      if (!hit) continue;
+      next.set(m.id, prev.get(m.id) || now);
+      if (!prev.has(m.id) && known.has(m.id)) {
+        const where = lvl !== shownLevel ? ` (${(map.levels || []).find((l) => l.id === lvl)?.name || 'andere Ebene'})` : '';
+        toast(`Marker „${markerLabel(m)}"${where}: ${hit.name || 'Spieler'} ist in der Nähe`, 'info');
+      }
+    }
+    this._proxKnown = watched;
+    this._nearMarkers = next;
+    const key = [...next.keys()].sort().join(',');
+    if (key !== this._nearKey) { this._nearKey = key; A.setNearMarkers([...next.keys()]); }
+  }
+
+  onMarkerDown(id, e) {
+    const s = getState();
+    if (e.button === 2 || e.button === 1) return; // Rechts/Mitte: nichts (Pan bleibt auf freier Fläche)
+    if (s.session.role !== 'dm') { A.openPin(s.ui.openPinId === id ? null : id); return; }
+    const m = s.markers[id];
+    if (!m) return;
+    const pos = this.mapPos(e);
+    this.markerDrag = { id, offX: m.x - pos.x, offY: m.y - pos.y, sx: pos.x, sy: pos.y, moved: false, x: m.x, y: m.y };
+  }
+
+  onMarkerDragMove(pos) {
+    const d = this.markerDrag;
+    const nx = pos.x + d.offX; const ny = pos.y + d.offY;
+    if (!d.moved && Math.hypot(pos.x - d.sx, pos.y - d.sy) * this.viewport.scale < 4) return;
+    d.moved = true; d.x = nx; d.y = ny;
+    this.markerLayer.setDragPos(d.id, nx, ny);
+  }
+
+  endMarkerDrag() {
+    const d = this.markerDrag;
+    this.markerDrag = null;
+    this.markerLayer.setDragPos(null);
+    if (d.moved) A.moveMarker(d.id, d.x, d.y);
+    else A.selectMarker(getState().ui.selectedMarkerId === d.id ? null : d.id);
+  }
+
   drawLightSwitches(map, level, base) {
     const c = this.lightSwitches;
     const s = getState();

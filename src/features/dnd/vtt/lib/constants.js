@@ -81,6 +81,11 @@ export const WALL_TYPES = {
 
 // Default "see out from inside" distance for a cover/bush wall (ft).
 export const DEFAULT_COVER_SEE_OUT_FT = 5;
+// Sonnenschatten: eine Wand ohne eigene Höhe (= volle Wand) gilt als 10 ft
+// hoch (zwei Felder). Die Schattenlänge der Karte bezieht sich auf diese
+// Höhe; niedrigere/höhere Wände werfen anteilig kürzere/längere Schatten.
+// Ein Feld ist 5 × 5 × 5 ft — etwa eine Person.
+export const FULL_WALL_FT = 10;
 
 // Basis-Blockverhalten einer Wand OHNE explizite Overrides, im GESCHLOSSENEN
 // Zustand (Tür/Fenster offen wird separat behandelt). Das ist die Wahrheit, die

@@ -3,7 +3,7 @@
 // turn is highlighted. Visible only while combat is active. The DM gets
 // prev/next controls; clicking a portrait selects that token on the map.
 import { useVtt, useIsDM, useSession } from '../state/useVtt';
-import { setInitiative, selectToken } from '../state/actions';
+import { setInitiative, selectToken, focusToken } from '../state/actions';
 
 function controlsToken(t, uid) {
   if (!t) return false;
@@ -44,7 +44,7 @@ export default function InitiativeBar() {
             ? { backgroundImage: `url(${t.imageUrl})` }
             : { background: t?.color || '#556' };
           return (
-            <div key={e.id} onClick={() => t && selectToken(e.tokenId)}
+            <div key={e.id} onClick={() => { if (!t) return; if (isDM) focusToken(e.tokenId); else selectToken(e.tokenId); }}
               style={{ ...S.item, ...bg, ...(active ? activeStyle : next ? S.next : null) }}
               title={active ? `${e.name} — am Zug${mine ? ' (du!)' : ''}` : next ? `${e.name} — als Nächstes${mine ? ' (du!)' : ''}` : e.name}>
               {!t?.imageUrl && <div style={S.initial}>{(e.name || '?').slice(0, 1).toUpperCase()}</div>}

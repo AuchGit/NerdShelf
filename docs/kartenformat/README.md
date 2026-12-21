@@ -10,10 +10,12 @@ Spieltisch (VTT) von NerdShelf in einer einzigen Datei:
 - schwieriges Gelände und Kletterflächen,
 - magische Dunkelheit,
 - Treppen, Leitern und Portale zwischen und auf den Ebenen,
-- die Licht- und Nebel-Einstellungen der Karte.
+- die Licht- und Nebel-Einstellungen der Karte,
+- optional **DM-Marker** (Notizen, Würfe, Briefe, Items, NPCs an Orten der
+  Karte, nur für den DM sichtbar) und die dazugehörigen **NPCs und Items**.
 
 Import im Spieltisch: Panel **🗺 Karten → + Kartendatei**. Danach fehlen nur
-noch Spielerfiguren und NSCs.
+noch die Spielerfiguren.
 
 In diesem Ordner:
 
@@ -59,7 +61,8 @@ In diesem Ordner:
     { "id": "eg", "name": "Erdgeschoss", "floor": 0, "image": "data:image/jpeg;base64,…",
       "walls": [], "lights": [], "terrain": [], "darkness": [] }
   ],
-  "transitions": []
+  "transitions": [],
+  "homebrew": { "monster": [], "item": [] }
 }
 ```
 
@@ -72,6 +75,7 @@ In diesem Ordner:
 | `settings`    | nein    | Licht und Nebel (Abschnitt 4)                   |
 | `levels`      | ja      | Ebenen, mindestens eine mit Bild (Abschnitt 5)  |
 | `transitions` | nein    | Treppen, Leitern, Portale (Abschnitt 10)        |
+| `homebrew`    | nein    | mitgelieferte NPCs und Items (Abschnitt 11)     |
 
 Unbekannte Felder werden ignoriert.
 
@@ -100,12 +104,17 @@ Unbekannte Felder werden ignoriert.
 | `lighting`    | `true`/`false`                                | Licht-System der Karte an/aus                                                                            |
 | `worldShadow` | `true`/`false`                                | Sonnenschatten: Wände werfen Schatten in eine Richtung                                                   |
 | `sunFrom`     | `N` `NE` `E` `SE` `S` `SW` `W` `NW` oder Grad | Woher die Sonne scheint (oben auf dem Bild = Norden). Grad: 0 = von rechts, 90 = von unten, im Uhrzeigersinn |
-| `shadowLength`| ft, `0` = bis zum Kartenrand                  | Länge der Sonnenschatten. Kurz (10–20) = Mittagssonne, lang (40–80) = Abendsonne                          |
+| `shadowLength`| ft, `0` = bis zum Kartenrand                  | Schattenlänge einer **10 ft hohen Wand**. Kurz (10–20) = Mittagssonne, lang (40–80) = Abendsonne. Wände mit eigener `heightFt` werfen anteilig kürzere oder längere Schatten |
 | `contrast`    | 0–1                                           | Licht-Kontrast                                                                                           |
 | `softness`    | 0–12                                          | Weichzeichnung der Lichtkanten                                                                           |
 
 Ohne `shadowLength` fallen Sonnenschatten bis zum Kartenrand. Für Karten mit
 viel Fläche um ein Gebäude ist eine kurze Länge (z. B. `15`) meist schöner.
+
+Ein Feld ist 5 × 5 × 5 ft, etwa so hoch wie eine Person. Eine Wand ohne
+`heightFt` gilt beim Schatten als 10 ft hoch (zwei Felder). Bei
+`"shadowLength": 20` wirft eine Gartenmauer mit `"heightFt": 5` also 10 ft
+Schatten, ein Turm mit `"heightFt": 30` 60 ft.
 
 Mit `roomsDark` fällt Tageslicht nur durch Öffnungen auf der **Sonnenseite**
 (`sunFrom`) in einen Raum: offene Türen, offene Fenster und milchige oder farbige
@@ -119,7 +128,7 @@ setze `milky: true`.
 
 ```json
 { "id": "og", "name": "Obergeschoss", "floor": 1, "image": "data:image/png;base64,…",
-  "walls": [ … ], "lights": [ … ], "terrain": [ … ], "darkness": [ … ] }
+  "walls": [ … ], "lights": [ … ], "terrain": [ … ], "darkness": [ … ], "markers": [ … ] }
 ```
 
 | Feld       | Bedeutung                                                                                                    |
@@ -128,7 +137,7 @@ setze `milky: true`.
 | `name`     | Anzeigename                                                                                                  |
 | `floor`    | Stockwerk als ganze Zahl: 0 = Erdgeschoss, 1, 2 … darüber, -1, -2 … darunter                                 |
 | `image`    | Kartenbild als Data-URL (`data:image/png;base64,…`, JPEG oder WebP)                                          |
-| `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9)                                                                         |
+| `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9, `markers` Abschnitt 11)                                                 |
 
 - Die Ebene mit `floor: 0` ist die **Basis-Ebene** und **braucht ein Bild**.
   Gibt es keine, wird die erste Ebene zur Basis.
@@ -208,7 +217,7 @@ und `movement` (= `fence`) werden ebenfalls angenommen.
 
 | Feld         | Bedeutung                                                                                                     |
 |--------------|---------------------------------------------------------------------------------------------------------------|
-| `heightFt`   | Wandhöhe in ft. Niedrige Wände (Mäuerchen) verdecken nur, wer tiefer steht; Lichter mit größerer Höhe scheinen darüber |
+| `heightFt`   | Wandhöhe in ft. Niedrige Wände (Mäuerchen) verdecken nur, wer tiefer steht; Lichter mit größerer Höhe scheinen darüber. Bestimmt auch die Länge des Sonnenschattens (ohne Angabe: 10 ft) |
 | `noRoof`     | `true`: die geschlossene Form hat kein Dach. Sie gilt nicht als dunkler Raum, erhöhte Figuren sehen hinein. Siehe unten |
 | `seeThrough` | `true`: das Innere einer geschlossenen Form ist von außen einsehbar, Schatten und Sichtschutz fallen nur dahinter. Pflicht für sichtbare Hindernisse, siehe unten |
 | `seeOutFt`   | Durchsehen ab Nähe: Wer näher als so viele ft an der Wand steht, sieht hindurch (Busch, Hecke). 0 = nie       |
@@ -387,7 +396,70 @@ verschiedenen Ebenen.
 
 ---
 
-## 11. Prüfliste
+## 11. DM-Marker (`markers`) und mitgeliefertes Homebrew (`homebrew`)
+
+Ein **DM-Marker** ist eine Sammlung an einem Ort der Karte: alles, was der DM
+dort nicht vergessen will. Nur der DM sieht Marker. Er hakt Stichpunkte ab,
+fordert Würfe an, zeigt Briefe und Items mit einem Klick und setzt NPCs als
+Token. Marker stehen pro Ebene in `markers`:
+
+```json
+{ "at": [12.5, 8.5], "title": "Kammer des Wärters", "icon": "npc", "remindFt": 10,
+  "entries": [
+    "Geruch nach kaltem Rauch erwähnen",
+    { "type": "text", "title": "Beim Betreten", "text": "Ein schmaler Raum, an der Wand hängen Ketten …" },
+    { "type": "roll", "skill": "Perception", "dc": 14, "label": "Falltür unter dem Teppich" },
+    { "type": "roll", "mode": "save", "ability": "dex", "dc": 12, "label": "Falle" },
+    { "type": "roll", "formula": "2d6", "label": "Fallschaden" },
+    { "type": "handout", "title": "Zerknüllter Brief", "body": "**Morgen um Mitternacht.** Bring das Gold.", "language": "elvish" },
+    { "type": "creature", "ref": "Wärter Grimm", "note": "Redet nur gegen Gold" },
+    { "type": "item", "ref": "Rostiger Zellenschlüssel", "note": "Am Gürtel des Wärters" }
+  ] }
+```
+
+| Feld       | Bedeutung                                                                                       |
+|------------|-------------------------------------------------------------------------------------------------|
+| `at`       | Ort `[x, y]` in Feldern, meist eine Feldmitte wie `[12.5, 8.5]`                                 |
+| `title`    | Name in der Marker-Liste des DM                                                                 |
+| `icon`     | `event`, `note`, `letter`, `treasure`, `trap`, `npc`, `combat`, `secret`, `puzzle`               |
+| `color`    | Farbe `#rrggbb` (optional)                                                                      |
+| `remindFt` | Hinweis an den DM, sobald eine Spielerfigur so nah kommt (ft, Standard 10, `0` = aus)           |
+| `pin`      | `{ "title": "…", "text": "…" }`: Spieler sehen an der Stelle eine Stecknadel mit genau diesem Text (z. B. ein Ladenschild). Ohne `pin` sehen Spieler nichts |
+| `entries`  | Inhalt, siehe unten. Ein reiner Text ist ein Stichpunkt zum Abhaken                             |
+
+Einträge (`type`):
+
+| `type`     | Felder                                                                                   | Im Spieltisch                                  |
+|------------|------------------------------------------------------------------------------------------|------------------------------------------------|
+| `note`     | `text`                                                                                   | Stichpunkt zum Abhaken                         |
+| `text`     | `title`, `text`                                                                          | Beschreibung, Vorlesetext                      |
+| `roll`     | `skill` (z. B. `"Perception"`) **oder** `mode: "save"` + `ability` **oder** `formula`; dazu `dc`, `label` | Wurf bei Spielern anfordern bzw. würfeln. `label` sehen nur DMs |
+| `handout`  | `title`, `body` (Markdown oder HTML), `language` (Ingame-Sprache), `image` (data:-Bild oder https) | Brief/Bild, geheim bis „Zeigen"         |
+| `item`     | `ref` (Name) **oder** `item` (5etools-Item), `note`                                      | Karte mit „Nehmen" für Spieler oder direkt geben |
+| `creature` | `ref` (Name) **oder** `statblock` (5etools-Monster), `count`, `note`                     | Token setzen                                   |
+
+`ability` ist `str`, `dex`, `con`, `int`, `wis` oder `cha`. Fertigkeiten mit
+englischem Namen: Acrobatics, Animal Handling, Arcana, Athletics, Deception,
+History, Insight, Intimidation, Investigation, Medicine, Nature, Perception,
+Performance, Persuasion, Religion, Sleight of Hand, Stealth, Survival.
+Ingame-Sprachen für `language`: `common`, `dwarvish`, `elvish`, `giant`,
+`gnomish`, `goblin`, `halfling`, `orc`, `abyssal`, `celestial`, `draconic`,
+`deepspeech`, `infernal`, `primordial`, `sylvan`, `undercommon`, `druidic`,
+`thievescant`.
+
+**Verweise per Name (`ref`)** werden beim Import in dieser Reihenfolge
+gesucht: im `homebrew` der Datei, im eigenen Homebrew, im Kompendium. Mit
+Quelle eindeutig machen: `"Goblin|XMM"`. Was nicht gefunden wird, wird als
+Stichpunkt angelegt und beim Import gemeldet.
+
+**`homebrew`** hat denselben Aufbau wie eine
+[Homebrew-Datei](../homebrew-format/README.md) (`monster`, `item`, …, `format`
+darf fehlen). Die Einträge landen beim Import im Homebrew des DM und stehen
+danach auch im Kompendium bereit.
+
+---
+
+## 12. Prüfliste
 
 - [ ] `format` ist `"nerdshelf-map"`, `grid.cols`/`grid.rows` sind gesetzt.
 - [ ] Jedes Bild hat das Seitenverhältnis `cols : rows`.
@@ -403,11 +475,13 @@ verschiedenen Ebenen.
 - [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen.
 - [ ] Übergänge verweisen auf vorhandene Ebenen-`id`s, das Feld ist im Bild
       als Treppe, Leiter oder Portal erkennbar.
+- [ ] Marker liegen auf der richtigen Ebene; jedes `ref` hat einen passenden
+      Eintrag in `homebrew` oder ist ein offizieller Name.
 - [ ] `python nsmap.py check karte.nsmap` meldet `OK`.
 
 ---
 
-## 12. `nsmap.py`
+## 13. `nsmap.py`
 
 Python 3, nur Standardbibliothek. Für Vorschaubilder und Bilder aus Pillow wird
 [Pillow](https://pypi.org/project/pillow/) gebraucht (`pip install pillow`).
@@ -481,6 +555,33 @@ schraeg = [(30, 4), (36.5, 9.2)]
 eg.wall(schraeg)
 eg.door(*on_segment(*schraeg, 0.45, 0.6))         # Tür mitten in der schrägen Wand
 ```
+
+**DM-Marker und mitgelieferte NPCs/Items** (Abschnitt 11):
+
+```python
+from nsmap import NsMap, roll, text, handout, item, creature, to_data_url
+
+m.homebrew(
+    monster=[{"name": "Wärter Grimm", "cr": "1", "hp": {"average": 27}, "size": ["M"],
+              "disposition": "hostile", "token": to_data_url("grimm.png")}],
+    item=[{"name": "Rostiger Zellenschlüssel", "type": "G", "entries": ["Öffnet die Zellen."]}],
+)
+eg.marker((12.5, 8.5), "Kammer des Wärters", icon="npc", remind_ft=10, entries=[
+    "Geruch nach kaltem Rauch erwähnen",                   # Stichpunkt zum Abhaken
+    text("Ein schmaler Raum, an der Wand hängen Ketten …", title="Beim Betreten"),
+    roll(skill="Perception", dc=14, label="Falltür"),
+    roll(ability="dex", save=True, dc=12, label="Falle"),
+    roll(formula="2d6", label="Fallschaden"),
+    handout("Zerknüllter Brief", "**Morgen um Mitternacht.**", language="elvish"),
+    creature("Wärter Grimm", note="Redet nur gegen Gold"),
+    item("Rostiger Zellenschlüssel", note="Am Gürtel"),
+])
+eg.marker((5.5, 9.5), "Eingang", icon="note", pin=("Ladenschild", "Mira – Kräuter & Tränke"))
+```
+
+`check` meldet Verweise, die nicht im `homebrew` der Datei stehen (die müssen
+dann beim DM im Homebrew oder Kompendium vorhanden sein). `preview` zeichnet
+Marker als Punkte mit Titel.
 
 ### Aus anderen Formaten umwandeln
 
