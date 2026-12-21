@@ -100,11 +100,18 @@ Unbekannte Felder werden ignoriert.
 | `lighting`    | `true`/`false`                                | Licht-System der Karte an/aus                                                                            |
 | `worldShadow` | `true`/`false`                                | Sonnenschatten: Wände werfen Schatten in eine Richtung                                                   |
 | `sunFrom`     | `N` `NE` `E` `SE` `S` `SW` `W` `NW` oder Grad | Woher die Sonne scheint (oben auf dem Bild = Norden). Grad: 0 = von rechts, 90 = von unten, im Uhrzeigersinn |
+| `shadowLength`| ft, `0` = bis zum Kartenrand                  | Länge der Sonnenschatten. Kurz (10–20) = Mittagssonne, lang (40–80) = Abendsonne                          |
 | `contrast`    | 0–1                                           | Licht-Kontrast                                                                                           |
 | `softness`    | 0–12                                          | Weichzeichnung der Lichtkanten                                                                           |
 
-Sonnenschatten fallen bis zum Kartenrand. Für Karten mit viel Fläche um ein
-Gebäude wirkt `worldShadow: false` meist ruhiger.
+Ohne `shadowLength` fallen Sonnenschatten bis zum Kartenrand. Für Karten mit
+viel Fläche um ein Gebäude ist eine kurze Länge (z. B. `15`) meist schöner.
+
+Mit `roomsDark` fällt Tageslicht nur durch Öffnungen auf der **Sonnenseite**
+(`sunFrom`) in einen Raum: offene Türen, offene Fenster und milchige oder farbige
+Fenster (eine Stufe schwächer). Ein geschlossenes klares Fenster gilt als
+Fensterladen und lässt nichts durch. Soll Licht durch geschlossene Fenster fallen,
+setze `milky: true`.
 
 ---
 
@@ -185,6 +192,8 @@ und `movement` (= `fence`) werden ebenfalls angenommen.
 - `open: true` heißt: anfangs offen. Eine offene Tür blockiert nichts.
 - `locked: true` heißt verriegelt: Spieler können die Tür oder das Fenster
   nicht selbst öffnen, die Spielleitung schon.
+- `widthCells` (optional, 0.2 bis 2): Breite des Tür- oder Fenstersymbols in
+  Feldern, Standard 0.7.
 - **Fenster und Licht:** Ein geschlossenes Fenster aus klarem Glas wirkt für
   Licht wie ein Fensterladen: Man sieht hindurch, aber Licht kommt nicht
   durch. Licht fällt durch
@@ -201,7 +210,7 @@ und `movement` (= `fence`) werden ebenfalls angenommen.
 |--------------|---------------------------------------------------------------------------------------------------------------|
 | `heightFt`   | Wandhöhe in ft. Niedrige Wände (Mäuerchen) verdecken nur, wer tiefer steht; Lichter mit größerer Höhe scheinen darüber |
 | `noRoof`     | `true`: die geschlossene Form hat kein Dach. Sie gilt nicht als dunkler Raum, erhöhte Figuren sehen hinein. Siehe unten |
-| `seeThrough` | `true`: das Innere einer geschlossenen Form ist von außen einsehbar, der Schatten fällt nur dahinter (niedrige Mauer, Geländer) |
+| `seeThrough` | `true`: das Innere einer geschlossenen Form ist von außen einsehbar, Schatten und Sichtschutz fallen nur dahinter. Pflicht für sichtbare Hindernisse, siehe unten |
 | `seeOutFt`   | Durchsehen ab Nähe: Wer näher als so viele ft an der Wand steht, sieht hindurch (Busch, Hecke). 0 = nie       |
 | `seeFarFt`   | nur mit `seeOutFt`: so weit (ft) sieht man beim Durchsehen hinter die Wand. Fehlt = unbegrenzt               |
 | `blocks`     | Verhalten einzeln überschreiben: `{ "move": true, "light": false, "sight": false }`                           |
@@ -214,11 +223,39 @@ einen Brunnen, einer Hecke um einen Garten oder einer Mauer um einen Hof ist
 es falsch. Solche Formen bekommen `"noRoof": true`:
 
 ```json
-{ "type": "cover", "points": [[9.5, 8], [10.5, 9], [9.5, 10], [8.5, 9]], "closed": true, "noRoof": true }
+{ "type": "fence", "points": [[7, 19], [9, 19], [9, 21], [7, 21]], "closed": true, "noRoof": true }
 ```
 
 `nsmap.py` setzt `noRoof` bei geschlossenen `fence`-, `cover`- und
 `shadow`-Zügen automatisch.
+
+### Sichtbare Hindernisse: Bäume, Felsen, Wagen, Säulen
+
+Ein Ding, das man **sehen** soll, das aber Bewegung blockt und **dahinter**
+Schatten wirft, ist eine kleine geschlossene Form mit **beidem**:
+`"seeThrough": true` und `"noRoof": true`.
+
+```json
+{ "type": "wall",  "points": [[20.1, 8.3], [22.3, 8.9], [22.0, 10.0], [19.8, 9.4]], "closed": true,
+  "seeThrough": true, "noRoof": true }
+{ "type": "cover", "points": [[9.5, 8], [10.5, 9], [9.5, 10], [8.5, 9]], "closed": true,
+  "seeThrough": true, "noRoof": true }
+```
+
+- **Ohne `seeThrough`** verdeckt die Form ihr eigenes Inneres. Spieler sehen
+  sie nie und haben im Nebel einen **schwarzen Fleck**, wo der Baum steht.
+- **Ohne `noRoof`** gilt die Form mit `roomsDark` als dunkler Raum.
+- `type: "wall"` für Dinge, die Bewegung blocken (Baumstamm, Felsen, Wagen,
+  Säule, Statue, Kistenstapel). `type: "cover"` für Büsche und Hecken, durch
+  die man hindurchgehen kann. `type: "shadow"` für Dinge, die nur Licht
+  abhalten.
+- Die Form möglichst **konvex** halten: Rechteck, Kreis, einfaches Vieleck.
+  Ein Wagen ist ein gedrehtes Rechteck, ein Baumstamm ein kleiner Kreis.
+- Bei Bäumen blockt meist nur der **Stamm** (Kreis von etwa 0,5–1 Feld), die
+  Krone nicht. Soll ein dichter Baum auch Sicht nehmen, die ganze Krone als
+  `cover` mit `seeThrough` anlegen.
+- `nsmap.py` legt das mit `Level.obstacle(punkte, kind="wall")` an, und
+  `check` warnt bei kleinen geschlossenen Formen ohne `seeThrough`.
 
 ### Runde und schräge Wände, frei platzierte Dinge
 
@@ -244,10 +281,9 @@ einen ganzen Kreis.
 - **Schräge Wände** sind einfach Punkte mit Kommazahlen. Eine Tür darin liegt
   auf derselben Linie, etwa vom 40- bis zum 60-Prozent-Punkt der Wand.
 - **Frei stehende Dinge** wie Säulen, Menhire, Felsen, umgestürzte Bäume oder
-  große Möbel, die Sicht blockieren sollen, sind kleine geschlossene
-  Linienzüge an beliebiger Stelle und in beliebiger Drehung. Sie stehen
-  meist im Freien oder in einem größeren Raum und bekommen deshalb
-  `"noRoof": true`, sonst gelten sie als winziger dunkler Raum.
+  große Möbel sind kleine geschlossene Linienzüge an beliebiger Stelle und in
+  beliebiger Drehung, immer mit `seeThrough` und `noRoof` (siehe
+  „Sichtbare Hindernisse“).
 - Lichter, Dunkelflächen und Wandpunkte dürfen überall liegen.
   **Feldgenau** sind nur Gelände (`terrain`) und Übergangsfelder
   (`transitions`): Sie bestehen aus ganzen Feldern.
@@ -290,7 +326,7 @@ einer Wand.
 ```json
 { "kind": "difficult", "cells": [[28, 21], [29, 21], [30, 21]] }
 { "kind": "difficult", "rects": [[27, 20, 6, 5]] }
-{ "kind": "climb", "heightFt": 10, "rects": [[5, 5, 3, 2]] }
+{ "kind": "climb", "heightFt": 10, "rects": [[5, 5, 3, 2]], "openEdges": [[5, 6, "W"], [5, 5, "W"]] }
 ```
 
 | Feld       | Bedeutung                                                                                          |
@@ -299,7 +335,12 @@ einer Wand.
 | `cells`    | einzelne Felder als `[Spalte, Zeile]`                                                              |
 | `rects`    | Rechtecke als `[Spalte, Zeile, Breite, Höhe]` in Feldern                                           |
 | `heightFt` | nur `climb`: Höhe in ft (Standard 5)                                                               |
+| `openEdges`| nur `climb`: Kanten ohne Kletterkosten (Rampe, Treppe, Leiter) als `[Spalte, Zeile, "N"/"E"/"S"/"W"]`; das Feld gehört zur Fläche, die Richtung zeigt nach außen |
 | `visible`  | `false` = für Spieler nicht markiert                                                               |
+
+Eine Plattform mit `climb` kostet beim Hinauf- und Hinuntergehen
+Kletterbewegung. Über eine offene Kante geht es ohne Aufpreis, im Beispiel
+oben über die Westseite der beiden linken Felder.
 
 ---
 
@@ -356,6 +397,8 @@ verschiedenen Ebenen.
       Wänden auf genau einem geraden Teilstück.
 - [ ] Rundungen bestehen aus genug Punkten (etwa einer pro Feld Bogenlänge).
 - [ ] Geschlossene Formen im Freien haben `noRoof: true`.
+- [ ] Bäume, Felsen, Wagen, Säulen und Büsche haben zusätzlich
+      `seeThrough: true`, sonst sind sie für Spieler schwarze Flecken.
 - [ ] Jeder Raum ist über mindestens eine Tür erreichbar.
 - [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen.
 - [ ] Übergänge verweisen auf vorhandene Ebenen-`id`s, das Feld ist im Bild
@@ -378,14 +421,14 @@ python nsmap.py preview karte.nsmap -o vorschau.png
 
 `check` wendet dieselben Regeln an wie der Import im Spieltisch und gibt eine
 Übersicht aus. `preview` zeichnet alle Ebenen nebeneinander. Darauf sind
-Wände rot, Türen gelb, Fenster türkis, Zäune blau, Büsche grün und
-Schattenwände lila. Lichter erscheinen als Kreis mit ihrer dämmrigen
+Wände rot, sichtbare Hindernisse orange, Türen gelb, Fenster türkis, Zäune
+blau, Büsche grün und Schattenwände lila. Lichter erscheinen als Kreis mit ihrer dämmrigen
 Reichweite, Übergänge als lila Feld mit Buchstabe, Gelände als Fläche.
 
 ### Als Bibliothek
 
 ```python
-from nsmap import NsMap
+from nsmap import NsMap, circle, box
 
 m = NsMap("Wachturm", cols=20, rows=16, opacity=0.25)
 m.settings(light="dark", roomsDark=True, fog="dynamic")
@@ -394,7 +437,8 @@ eg = m.level("eg", "Erdgeschoss", 0, image="eg.png")    # Pfad, Bytes oder PIL.I
 eg.room(5, 4, 10, 8)                                    # geschlossener Raum 10x8 Felder
 eg.door((9, 12), (11, 12))                              # Tür auf der Südwand
 eg.window((15, 7), (15, 8))
-eg.cover([(2, 2), (3, 2), (3, 3), (2, 3)], closed=True) # Busch, noRoof automatisch
+eg.obstacle(circle((2.5, 2.5), 0.8), kind="cover")    # Busch: sichtbar, dahinter blickdicht
+eg.obstacle(box((16, 3), 2, 1, 20))                    # schräg stehender Wagen
 eg.light((10, 8), preset="torch")
 eg.terrain("difficult", rects=[[1, 12, 3, 3]])
 
@@ -432,7 +476,7 @@ eg.window(*segment(turm, 18))
 haus = [(12, 6), (28, 6), (28, 18), (12, 18)] + arc((12, 14.5), 2.5, 90, 270)
 eg.wall(haus, closed=True)                        # Haus mit rundem Erker, EIN Linienzug
 
-eg.wall(box((6.3, 12.1), 0.4, 0.4, 30), closed=True, noRoof=True)   # gedrehte Säule
+eg.obstacle(box((6.3, 12.1), 0.4, 0.4, 30))     # gedrehte Säule, sichtbar
 schraeg = [(30, 4), (36.5, 9.2)]
 eg.wall(schraeg)
 eg.door(*on_segment(*schraeg, 0.45, 0.6))         # Tür mitten in der schrägen Wand

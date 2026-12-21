@@ -170,12 +170,16 @@ export class LightLayer {
     const oneSided = (wl) => !!(stc && wl.seeThrough && s.inside !== true && stc.has(wl.id)
       && !sameSideOfSeg(s, stc.get(wl.id), wl.a, wl.b));
     const blocks = (wl) => inReach(wl) && !(wl.heightFt > 0 && lh >= wl.heightFt) && !oneSided(wl);
-    const lightWallsForSrc = walls.filter(blocks);
+    // Tageslicht durch eine Öffnung (s.gate = Fenster/Tür-Strecke): die
+    // Öffnung selbst sperrt nach außen — das Licht fällt nur in den Raum,
+    // statt draußen wie eine Lampe zu leuchten.
+    const withGate = (arr) => (s.gate ? arr.concat(s.gate) : arr);
+    const lightWallsForSrc = withGate(walls.filter(blocks));
     const origin = nudgeOffWalls(s.x, s.y, lightWallsForSrc);
     const poly = visibilityPolygon(origin, lightWallsForSrc, b);
     const brightPoly = brightWalls === walls
       ? poly
-      : visibilityPolygon(origin, brightWalls.filter(blocks), b);
+      : visibilityPolygon(origin, withGate(brightWalls.filter(blocks)), b);
     return { poly, brightPoly, origin };
   }
 
@@ -332,7 +336,7 @@ export class LightLayer {
       brightWalls.map((wl) => [wl.a.x, wl.a.y, wl.b.x, wl.b.y, wl.kind, wl.open, wl.heightFt || 0]),
       darkness.map((d) => [d.x, d.y, d.r, d.w, d.h]),
       darkPolys.map((p) => p.length),
-      wantShadow ? [Math.round(worldShadow.dir ?? 135), Math.round(shadowA * 100)] : 0,
+      wantShadow ? [Math.round(worldShadow.dir ?? 135), Math.round(shadowA * 100), Math.round(worldShadow.lenPx || 0)] : 0,
     ]);
     // Dunkelsicht-Färbung (clientseitige Einstellung) — Teil der Signatur,
     // damit ein Farbwechsel in den VTT-Einstellungen sofort neu komponiert.
@@ -443,11 +447,15 @@ export class LightLayer {
     // sun-away direction (a wall parallel to the sun naturally casts a sliver).
     // Hängt NUR an Wänden + Sonnenrichtung — nicht bei jedem Licht-/Token-
     // Move neu rendern (eigene Signatur statt coverageChanged).
-    const shadowSig = wantShadow ? `${wallsRev ?? 'x'}|${Math.round(worldShadow.dir ?? 135)}|${winSig}` : 'off';
+    // Schattenlänge: lenPx > 0 = so weit (px), sonst bis zum Kartenrand.
+    const shadowLen = worldShadow && worldShadow.lenPx > 0 ? worldShadow.lenPx : 0;
+    // Räume („Räume dunkel") stehen mit in der Signatur: unter ihrem Dach
+    // fällt kein Sonnenschatten (siehe unten); der Schalter ändert keine Wand.
+    const shadowSig = wantShadow ? `${wallsRev ?? 'x'}|${Math.round(worldShadow.dir ?? 135)}|${Math.round(shadowLen)}|r${darkPolys.length}|${winSig}` : 'off';
     if (wantShadow && shadowSig !== rts.__shadowSig) {
       const ang = ((worldShadow.dir ?? 135) * Math.PI) / 180;
       const dx = Math.cos(ang); const dy = Math.sin(ang);
-      const L = Math.hypot(w, h) * 1.5;
+      const L = shadowLen > 0 ? shadowLen : Math.hypot(w, h) * 1.5;
       const sc = new Container();
       // Only SIGHT-blocking walls cast the sun shadow (a see-through fence or
       // movement-only barrier does not darken the world behind it).
@@ -461,6 +469,14 @@ export class LightLayer {
         }
         const ax = wl.a.x - ox; const ay = wl.a.y - oy; const bx = wl.b.x - ox; const by = wl.b.y - oy;
         sc.addChild(new Graphics().poly([ax, ay, bx, by, bx + dx * L, by + dy * L, ax + dx * L, ay + dy * L]).fill(0xffffff));
+      }
+      // Überdachte Räume sind ohnehin dunkel — dort kein Sonnenschatten, sonst
+      // zeichnen die Wände innen dunkle Streifen (bei begrenzter Länge sichtbar).
+      for (const poly of darkPolys) {
+        if (!poly || poly.length < 3) continue;
+        const er = new Graphics().poly(poly.flatMap((p) => [p.x - ox, p.y - oy])).fill(0xffffff);
+        er.blendMode = 'erase';
+        sc.addChild(er);
       }
       renderer.render({ container: sc, target: covShadow, clear: true });
       sc.destroy({ children: true });

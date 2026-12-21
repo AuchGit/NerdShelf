@@ -624,7 +624,7 @@ export class VttRenderer {
         baseline,
         darkness: lightingOn ? (map.darkness || []).filter((d) => (d.level || base) === level) : [],
         darkPolys,
-        worldShadow: lightingOn ? { dir: map.worldShadowDir ?? 135, strength: map.worldShadowStrength ?? 0 } : null,
+        worldShadow: lightingOn ? { dir: map.worldShadowDir ?? 135, strength: map.worldShadowStrength ?? 0, lenPx: map.worldShadowLen > 0 ? feetToPx(map.worldShadowLen, map.grid.size) : 0 } : null,
         darkvision: lightingOn ? darkvision : [],
         dvTint: getDarkvisionTint(), // clientseitige Dunkelsicht-Färbung
         contrast: map.lightContrast ?? 0.5,
@@ -2516,8 +2516,11 @@ export class VttRenderer {
     // DISPLAYED map+level by the caller, so both belong in the key.
     const sig = `${mapId}|${level || ''}|${versions.walls}`;
     if (this._roomCache && this._roomCache.sig === sig) return this._roomCache.polys;
-    const polys = planarFaces(walls)
-      .filter((f) => f.area2 > 1 && !f.face.some((he) => he.wall.noRoof))
+    // Wände ohne Dach (noRoof) nehmen gar nicht erst teil: ein Loop aus ihnen
+    // schließt keinen Raum, und ein Baum/Fels, der eine Hauswand überlappt,
+    // zerschneidet den Raum des Hauses nicht (planarFaces teilt an Kreuzungen).
+    const polys = planarFaces(walls.filter((w) => !w.noRoof))
+      .filter((f) => f.area2 > 1)
       .map((f) => f.pts);
     this._roomCache = { sig, polys };
     return polys;
@@ -2530,8 +2533,10 @@ export class VttRenderer {
   // side of the window (found via the dark room polys) so the wall itself can't
   // swallow it. With a directional sun (worldShadowStrength > 0), only windows
   // the sunlight actually travels INTO get the spill, scaled by incidence —
-  // sun-facing windows glow, shadow-side windows stay dark. Doors are NOT light
-  // sources — an open door is just a gap, a glow around it would read as a lamp.
+  // sun-facing windows glow, shadow-side windows stay dark. Offene Türen lassen
+  // das Tageslicht genauso herein wie ein offenes Fenster. Jede Quelle trägt
+  // ihre Öffnung als `gate`: das Licht fällt nur in den Raum und leuchtet
+  // draußen nicht wie eine Lampe (der Kompositor sperrt die Öffnung nach außen).
   ambientOpeningSources(walls, baseline, gridSz, rooms = [], sun = null) {
     const step = baseline === 'bright' ? 2 : baseline === 'dim' ? 1 : 0;
     if (step <= 0) return [];
@@ -2545,12 +2550,14 @@ export class VttRenderer {
       : null;
     const out = [];
     for (const w of walls) {
-      if (w.kind !== 'window') continue;
+      const isDoor = w.kind === 'door';
+      if (w.kind !== 'window' && !isDoor) continue;
+      if (isDoor && !w.open) continue;
       // Geschlossenes KLARES Fenster lässt kein Licht mehr durch (Fensterladen-
       // Semantik) — nur offen, milchig oder farbig (Buntglas) spillt.
-      if (!w.open && !w.milky && !w.color) continue;
+      if (!isDoor && !w.open && !w.milky && !w.color) continue;
       // Milchig/farbig geschlossen dimmt das einfallende Licht eine Stufe.
-      const s = !w.open && (w.milky || w.color) ? step - 1 : step;
+      const s = !isDoor && !w.open && (w.milky || w.color) ? step - 1 : step;
       if (s <= 0) continue;
       const mx = (w.a.x + w.b.x) / 2; const my = (w.a.y + w.b.y) / 2;
       // Which side of the window is the room interior?
@@ -2574,7 +2581,9 @@ export class VttRenderer {
       out.push({ id: 'amb_' + w.id,
         x: mx + (side ? side.x * OFF : 0), y: my + (side ? side.y * OFF : 0),
         // Buntglas: das durchfallende Licht trägt die Fensterfarbe.
-        brightFt, dimFt, color: (!w.open && w.color) ? w.color : '#e8edf5', enabled: true });
+        brightFt, dimFt, color: (!isDoor && !w.open && w.color) ? w.color : '#e8edf5', enabled: true,
+        // Nur mit bekannter Raumseite sperren — sonst bliebe die Quelle ohne Licht.
+        gate: side ? { id: 'gate_' + w.id, a: w.a, b: w.b, kind: 'both' } : null });
     }
     void gridSz;
     return out;

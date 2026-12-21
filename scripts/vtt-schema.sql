@@ -73,6 +73,7 @@ alter table public.vtt_maps add column if not exists bloody_tokens boolean not n
 alter table public.vtt_maps add column if not exists enclosed_dark boolean not null default false;  -- roofed wall-loops always dark; windows/open doors leak the outdoor baseline inside
 alter table public.vtt_maps add column if not exists world_shadow_dir real;        -- directional "sun" shadow angle in degrees (default 135)
 alter table public.vtt_maps add column if not exists world_shadow_strength real;    -- 0 = off; >0 = walls cast a map-wide directional shadow
+alter table public.vtt_maps add column if not exists world_shadow_len real;         -- world shadow length in ft; 0/null = up to the map edge
 -- On-token turn markers + badge sizing (DM-set, synced to the table):
 alter table public.vtt_maps add column if not exists turn_marker_scope text not null default 'all';   -- 'all' | 'players'
 alter table public.vtt_maps add column if not exists turn_marker_view  text not null default 'all';   -- 'all' | 'dm'

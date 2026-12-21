@@ -73,6 +73,13 @@ export default function GridControls({ map }) {
   const pickMode = (m) => { setGridMode(m); if (m === 'dpi' && g.snapMapToGrid) toggleSnap(false); };
   const mode = gridMode;
 
+  // Umgebungslicht + Sonne: Sonnenrichtung wird als „von wo das Licht kommt"
+  // angezeigt (gespeichert ist die Schattenrichtung = +180°).
+  const baseline = map.lightBaseline || 'bright';
+  const noSun = baseline === 'dark';
+  const sunFrom = Math.round(((map.worldShadowDir ?? 135) + 180) % 360);
+  const shadowLen = map.worldShadowLen > 0 ? Math.round(map.worldShadowLen) : 0;
+
   return (
     <>
       <Row label="Am Kartenbild ausrichten">
@@ -191,8 +198,20 @@ export default function GridControls({ map }) {
         Dynamisches Licht (Fackeln/Laternen + Schatten)
       </label>
       <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '2px 0 6px' }}>
-        Grundlicht, „Räume dunkel", Kontrast &amp; Weichheit stellst du in der Leiste des Licht-Tools ein.
+        Kontrast &amp; Weichheit stellst du in der Leiste des Licht-Werkzeugs ein.
       </p>
+      <Row label="Umgebungslicht (Grundlicht)">
+        <select value={baseline} onChange={(e) => updateMap(map.id, { lightBaseline: e.target.value })} style={S.select}
+          title="Wie hell die Karte ohne Lichtquellen ist — draußen bei Tag hell, in der Dämmerung dämmrig, nachts oder unter der Erde dunkel.">
+          <option value="bright">Hell (Tag)</option>
+          <option value="dim">Dämmrig</option>
+          <option value="dark">Dunkel (Nacht, Höhle)</option>
+        </select>
+      </Row>
+      <label style={S.check} title="Geschlossene Wand-Loops sind innen dunkel. Tageslicht fällt nur durch offene, milchige oder farbige Fenster und offene Türen auf der Sonnenseite herein.">
+        <input type="checkbox" checked={!!map.enclosedDark} onChange={(e) => updateMap(map.id, { enclosedDark: e.target.checked })} />
+        Räume dunkel (Licht nur durch Fenster und offene Türen)
+      </label>
       <Row label={`Dunkelflächen${darkCount ? ` (${darkCount})` : ''}`}>
         <div style={{ display: 'flex', gap: 6 }}>
           <button
@@ -206,26 +225,43 @@ export default function GridControls({ map }) {
         <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '4px 0 0' }}>Mit dem Pinsel malen (wie Fog); wird nur dort hell, wo ein Licht hinreicht. Pinsel/Radierer im Licht-Tool unten.</p>
       </Row>
 
-      {(map.lightBaseline || 'bright') !== 'dark' && (
-        <Row label={`Sonnenrichtung (${Math.round(((map.worldShadowDir ?? 135) + 180) % 360)}° — von wo das Licht kommt)`}>
-          <input type="range" min="0" max="360" step="5" value={((map.worldShadowDir ?? 135) + 180) % 360}
-            onChange={(e) => updateMap(map.id, { worldShadowDir: (+e.target.value + 180) % 360 })} style={{ width: '100%' }} />
-          <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '2px 0 0' }}>Bestimmt, durch welche Fenster das Gebietslicht hereinscheint („Räume dunkel") und wohin der Welt-Schatten fällt.</p>
+      <Row label={`Sonnenrichtung: Licht von ${compassFrom(sunFrom)} (${sunFrom}°)`}>
+        <input type="range" min="0" max="360" step="5" value={sunFrom} disabled={noSun}
+          onChange={(e) => updateMap(map.id, { worldShadowDir: (+e.target.value + 180) % 360 })} style={{ width: '100%' }} />
+        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '2px 0 0' }}>
+          {noSun
+            ? 'Bei Umgebungslicht „Dunkel" gibt es keine Sonne. Die Richtung wirkt bei „Hell" und „Dämmrig".'
+            : 'Bestimmt, durch welche Fenster und offenen Türen das Tageslicht hereinfällt („Räume dunkel") und wohin der Welt-Schatten fällt.'}
+        </p>
+      </Row>
+      <label style={{ ...S.check, opacity: noSun ? 0.5 : 1 }} title="Wände werfen einen Schatten in Sonnenrichtung — automatisch genau eine Lichtstufe dunkler als das Umgebungslicht (hell → dämmrig, dämmrig → dunkel). Platzierte Lichter erhellen den Schatten normal.">
+        <input
+          type="checkbox"
+          disabled={noSun}
+          checked={(map.worldShadowStrength ?? 0) > 0}
+          onChange={(e) => updateMap(map.id, { worldShadowStrength: e.target.checked ? 1 : 0 })}
+        />
+        Welt-Schatten (eine Stufe dunkler als Umgebungslicht)
+      </label>
+      {!noSun && (map.worldShadowStrength ?? 0) > 0 && (
+        <Row label={`Schattenlänge: ${shadowLen > 0 ? `${shadowLen} ft` : 'bis zum Kartenrand'}`}>
+          <input type="range" min={SHADOW_LEN_MIN} max={SHADOW_LEN_MAX + 5} step="5"
+            value={shadowLen > 0 ? Math.min(shadowLen, SHADOW_LEN_MAX) : SHADOW_LEN_MAX + 5}
+            onChange={(e) => { const v = +e.target.value; updateMap(map.id, { worldShadowLen: v > SHADOW_LEN_MAX ? 0 : v }); }}
+            style={{ width: '100%' }}
+            title="Kurz = Sonne hoch am Himmel (Mittag), lang = tief stehende Sonne. Ganz rechts reicht der Schatten bis zum Kartenrand." />
         </Row>
-      )}
-      {(map.lightBaseline || 'bright') !== 'dark' && (
-        <label style={S.check} title="Wände werfen einen map-weiten Schatten in Sonnenrichtung — automatisch genau eine Lichtstufe dunkler als das Umgebungslicht (hell → dämmrig, dämmrig → dunkel). Platzierte Lichter erhellen den Schatten normal.">
-          <input
-            type="checkbox"
-            checked={(map.worldShadowStrength ?? 0) > 0}
-            onChange={(e) => updateMap(map.id, { worldShadowStrength: e.target.checked ? 1 : 0 })}
-          />
-          Welt-Schatten (eine Stufe dunkler als Umgebungslicht)
-        </label>
       )}
     </>
   );
 }
+
+// Schattenlänge in ft; ganz rechts am Regler = bis zum Kartenrand (gespeichert als 0).
+const SHADOW_LEN_MIN = 5;
+const SHADOW_LEN_MAX = 120;
+const COMPASS = ['Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten', 'Norden', 'Nordosten'];
+// Bildschirmwinkel (0° = rechts/Osten, 90° = unten/Süden) → Himmelsrichtung.
+const compassFrom = (deg) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
 
 // Number input that keeps a local DRAFT while typing and only commits a
 // clamped value on Enter/blur — so multi-digit values ("72") can actually be

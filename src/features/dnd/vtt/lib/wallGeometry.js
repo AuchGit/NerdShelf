@@ -137,15 +137,95 @@ export function loopWallIds(walls) {
 // face kept to the RIGHT (next = the edge just clockwise of the reverse), so
 // bounded interior rooms come out clockwise on-screen (shoelace area2 > 0) and
 // the unbounded outer face(s) come out CCW (area2 < 0) — callers keep area2 > 0.
+//
+// Vorher wird der Wandgraph bereinigt, sonst verschwinden Räume:
+//  • Ein Wandstück wird an jedem Eckpunkt geteilt, der in ihm liegt (T-Stoß
+//    einer Innenwand, Tür/Fenster mitten auf der Wand) — so hängen Innenwände
+//    am Raum und teilen ihn.
+//  • Deckungsgleiche Kanten zählen nur einmal (Tür/Fenster genau über einem
+//    Wandstück). Zwei Kanten mit gleichem Winkel machen die Flächensuche
+//    mehrdeutig; Innen- und Außenfläche verschmolzen dann und der Raum fehlte.
 export function planarFaces(walls) {
   const key = (p) => `${Math.round(p.x)},${Math.round(p.y)}`;
   const verts = new Map();
   const adj = new Map();
   const addV = (p) => { const k = key(p); if (!verts.has(k)) verts.set(k, { x: p.x, y: p.y }); return k; };
   const halfEdges = [];
+  for (const w of walls) { addV(w.a); addV(w.b); }
+  const CELL = 128;
+  // Kreuzen sich zwei Wände ohne gemeinsamen Eckpunkt (z. B. zwei lange
+  // Innenwände), bekommt der Schnittpunkt einen Eckpunkt — der Teil-Schritt
+  // unten trennt dann beide Wände dort.
+  const segBuckets = new Map();
+  walls.forEach((w, i) => {
+    const x0 = Math.floor(Math.min(w.a.x, w.b.x) / CELL); const x1 = Math.floor(Math.max(w.a.x, w.b.x) / CELL);
+    const y0 = Math.floor(Math.min(w.a.y, w.b.y) / CELL); const y1 = Math.floor(Math.max(w.a.y, w.b.y) / CELL);
+    for (let bx = x0; bx <= x1; bx++) for (let by = y0; by <= y1; by++) {
+      const bk = `${bx},${by}`;
+      if (!segBuckets.has(bk)) segBuckets.set(bk, []);
+      segBuckets.get(bk).push(i);
+    }
+  });
+  const tested = new Set();
+  for (const ids of segBuckets.values()) {
+    for (let p = 0; p < ids.length; p++) for (let q = p + 1; q < ids.length; q++) {
+      const i = ids[p]; const j = ids[q];
+      const pk = i < j ? i * 1e6 + j : j * 1e6 + i;
+      if (tested.has(pk)) continue;
+      tested.add(pk);
+      const P = walls[i]; const Q = walls[j];
+      const rx = P.b.x - P.a.x; const ry = P.b.y - P.a.y;
+      const sx = Q.b.x - Q.a.x; const sy = Q.b.y - Q.a.y;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < 1e-9) continue; // parallel
+      const qpx = Q.a.x - P.a.x; const qpy = Q.a.y - P.a.y;
+      const t = (qpx * sy - qpy * sx) / den;
+      const u = (qpx * ry - qpy * rx) / den;
+      if (t <= 1e-6 || t >= 1 - 1e-6 || u <= 1e-6 || u >= 1 - 1e-6) continue;
+      addV({ x: P.a.x + rx * t, y: P.a.y + ry * t });
+    }
+  }
+  // Eckpunkte in einem groben Raster, damit das Teilen nicht alle Punkte gegen
+  // alle Wände prüft (UVTT-Importe haben Tausende Segmente).
+  const buckets = new Map();
+  for (const [k, v] of verts) {
+    const bk = `${Math.floor(v.x / CELL)},${Math.floor(v.y / CELL)}`;
+    if (!buckets.has(bk)) buckets.set(bk, []);
+    buckets.get(bk).push([k, v]);
+  }
+  const pieces = [];
   for (const w of walls) {
-    const ka = addV(w.a); const kb = addV(w.b);
+    const ka = key(w.a); const kb = key(w.b);
     if (ka === kb) continue;
+    const dx = w.b.x - w.a.x; const dy = w.b.y - w.a.y;
+    const len2 = dx * dx + dy * dy;
+    const cuts = [];
+    const x0 = Math.floor(Math.min(w.a.x, w.b.x) / CELL); const x1 = Math.floor(Math.max(w.a.x, w.b.x) / CELL);
+    const y0 = Math.floor(Math.min(w.a.y, w.b.y) / CELL); const y1 = Math.floor(Math.max(w.a.y, w.b.y) / CELL);
+    for (let bx = x0; bx <= x1; bx++) for (let by = y0; by <= y1; by++) {
+      for (const [k, v] of buckets.get(`${bx},${by}`) || []) {
+        if (k === ka || k === kb) continue;
+        const t = ((v.x - w.a.x) * dx + (v.y - w.a.y) * dy) / len2;
+        if (t <= 0 || t >= 1) continue;
+        const px = w.a.x + dx * t; const py = w.a.y + dy * t;
+        if (Math.hypot(v.x - px, v.y - py) < 0.75) cuts.push([t, k]);
+      }
+    }
+    cuts.sort((p, q) => p[0] - q[0]);
+    let prev = ka;
+    for (const [, k] of cuts) { if (k !== prev) pieces.push({ ka: prev, kb: k, wall: w }); prev = k; }
+    if (prev !== kb) pieces.push({ ka: prev, kb, wall: w });
+  }
+  // Deckungsgleiche Stücke nur einmal; als Vertreter lieber die eigentliche
+  // Wand als die Tür/das Fenster darüber (ihr noRoof zählt).
+  const byEdge = new Map();
+  for (const pc of pieces) {
+    const ek = pc.ka < pc.kb ? `${pc.ka}|${pc.kb}` : `${pc.kb}|${pc.ka}`;
+    const had = byEdge.get(ek);
+    const opening = (x) => x.wall.kind === 'door' || x.wall.kind === 'window';
+    if (!had || (opening(had) && !opening(pc))) byEdge.set(ek, pc);
+  }
+  for (const { ka, kb, wall: w } of byEdge.values()) {
     const va = verts.get(ka); const vb = verts.get(kb);
     const h1 = { from: ka, to: kb, ang: Math.atan2(vb.y - va.y, vb.x - va.x), wall: w, used: false };
     const h2 = { from: kb, to: ka, ang: Math.atan2(va.y - vb.y, va.x - vb.x), wall: w, used: false };

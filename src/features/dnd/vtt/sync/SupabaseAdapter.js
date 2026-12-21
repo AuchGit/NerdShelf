@@ -126,7 +126,9 @@ export class SupabaseAdapter {
     const sb = this.sb, cid = this.campaignId;
     switch (op.type) {
       case 'map/add':       return upsertMapResilient(sb, mapToRow(op.map, cid)).then((r) => (r.ok ? {} : { error: r.error }));
-      case 'map/update':    return sb.from('vtt_maps').update(mapPatchToRow(op.patch)).eq('id', op.id);
+      // Resilient: fehlt eine neue Spalte (Migration noch nicht ausgeführt), wird
+      // nur sie weggelassen — die übrigen Felder des Patches landen trotzdem.
+      case 'map/update':    return writeResilient(sb, 'vtt_maps', mapPatchToRow(op.patch), { id: op.id });
       case 'map/setGrid':   return sb.from('vtt_maps').update({ grid: op.grid }).eq('id', op.mapId);
       case 'map/remove':    return sb.from('vtt_maps').delete().eq('id', op.id); // FK cascade clears children
       case 'map/setActive': return sb.from('vtt_campaign_state').upsert({ campaign_id: cid, active_map_id: op.mapId });
@@ -283,6 +285,7 @@ export class SupabaseAdapter {
       enclosedDark: r.enclosed_dark === true,
       worldShadowDir: r.world_shadow_dir ?? 135,
       worldShadowStrength: r.world_shadow_strength ?? 0,
+      worldShadowLen: r.world_shadow_len ?? 0,
       darkness: r.darkness || [],
       terrain: r.terrain || [],
       memoryStyle: r.memory_style || 'darkened',
@@ -379,7 +382,7 @@ function mapToRow(m, cid) {
   return { id: m.id, campaign_id: cid, name: m.name, image_path: m.imagePath || null,
     width: m.width, height: m.height, grid: m.grid, fog_mode: m.fogMode || 'none',
     levels: m.levels || [], player_visible: !!m.playerVisible, lighting_enabled: m.lightingEnabled !== false, light_style: m.lightStyle || 'modern',
-    light_baseline: m.lightBaseline || 'bright', enclosed_dark: m.enclosedDark === true, world_shadow_dir: m.worldShadowDir ?? 135, world_shadow_strength: m.worldShadowStrength ?? 0, darkness: m.darkness || [], terrain: m.terrain || [],
+    light_baseline: m.lightBaseline || 'bright', enclosed_dark: m.enclosedDark === true, world_shadow_dir: m.worldShadowDir ?? 135, world_shadow_strength: m.worldShadowStrength ?? 0, world_shadow_len: m.worldShadowLen ?? 0, darkness: m.darkness || [], terrain: m.terrain || [],
     memory_style: m.memoryStyle || 'darkened', memory_strength: m.memoryStrength ?? 0.55,
     light_contrast: m.lightContrast ?? 0.5, light_blur: m.lightBlur ?? 0, bloody_tokens: m.bloodyTokens === true,
     turn_marker_scope: m.turnMarkerScope || 'all', turn_marker_view: m.turnMarkerView || 'all', turn_marker_style: m.turnMarkerStyle || 'ring', token_badge_scale: m.tokenBadgeScale ?? 1,
@@ -397,6 +400,7 @@ function mapPatchToRow(p) {
   if ('enclosedDark' in p) r.enclosed_dark = p.enclosedDark;
   if ('worldShadowDir' in p) r.world_shadow_dir = p.worldShadowDir;
   if ('worldShadowStrength' in p) r.world_shadow_strength = p.worldShadowStrength;
+  if ('worldShadowLen' in p) r.world_shadow_len = p.worldShadowLen;
   if ('darkness' in p) r.darkness = p.darkness;
   if ('terrain' in p) r.terrain = p.terrain;
   if ('memoryStyle' in p) r.memory_style = p.memoryStyle;

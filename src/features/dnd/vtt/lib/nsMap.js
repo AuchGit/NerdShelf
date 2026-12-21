@@ -119,6 +119,11 @@ function mapSettings(s, warnings) {
     if (isNum(deg)) out.worldShadowDir = (((deg + 180) % 360) + 360) % 360;
     else warnings.push(`settings.sunFrom „${s.sunFrom}" unbekannt (N, NE, E, SE, S, SW, W, NW oder Grad).`);
   }
+  // Länge des Welt-Schattens in ft (0 = bis zum Kartenrand).
+  if (s.shadowLength != null) {
+    if (isNum(s.shadowLength) && s.shadowLength >= 0) out.worldShadowLen = Math.min(500, s.shadowLength);
+    else warnings.push(`settings.shadowLength „${s.shadowLength}" ungültig (ft, 0 = bis zum Kartenrand).`);
+  }
   if (isNum(s.contrast)) out.lightContrast = Math.max(0, Math.min(1, s.contrast));
   if (isNum(s.softness)) out.lightBlur = Math.max(0, Math.min(12, Math.round(s.softness)));
   return out;
@@ -147,6 +152,8 @@ function parseWalls(list, where, cols, rows, problems, warnings) {
       if (w.milky) props.milky = true;
       if (typeof w.color === 'string') props.color = w.color;
     }
+    // Anzeigebreite des Tür-/Fenstersymbols in Feldern (wie im Wand-Editor).
+    if ((kind === 'door' || kind === 'window') && isNum(w.widthCells)) props.widthCells = Math.max(0.2, Math.min(2, w.widthCells));
     if (isNum(w.heightFt) && w.heightFt > 0) props.heightFt = w.heightFt;
     if (w.noRoof) props.noRoof = true;
     if (w.seeThrough) props.seeThrough = true;
@@ -213,9 +220,28 @@ function parseTerrain(list, where, cols, rows, problems, warnings) {
     const inside = [...cells].filter((k) => { const [c, r] = k.split(',').map(Number); return c >= 0 && r >= 0 && c < cols && r < rows; });
     if (inside.length < cells.size) warnings.push(`${tag}: Felder außerhalb der Karte ignoriert.`);
     if (!inside.length) { warnings.push(`${tag}: keine Felder — übersprungen.`); return; }
-    out.push({ kind, ft: kind === 'climb' ? (isNum(t.heightFt) ? t.heightFt : 5) : 0, visible: t.visible !== false, cells: inside });
+    const obj = { kind, ft: kind === 'climb' ? (isNum(t.heightFt) ? t.heightFt : 5) : 0, visible: t.visible !== false, cells: inside };
+    const open = parseOpenEdges(t.openEdges, new Set(inside), tag, warnings);
+    if (open.length) obj.disabledEdges = open;
+    out.push(obj);
   });
   return out;
+}
+
+// Offene Kanten einer Kletterfläche (Rampe, Treppe, Leiter): dort kostet das
+// Hinauf/Hinunter nichts extra. Datei: [Spalte, Zeile, "N"|"E"|"S"|"W"]
+// (auch "T"/"R"/"B"/"L") → Spieltisch: 'Spalte,Zeile:T|R|B|L'.
+const EDGE_SIDES = { N: 'T', E: 'R', S: 'B', W: 'L', T: 'T', R: 'R', B: 'B', L: 'L' };
+function parseOpenEdges(list, cells, tag, warnings) {
+  const out = new Set();
+  (Array.isArray(list) ? list : []).forEach((e) => {
+    const side = Array.isArray(e) ? EDGE_SIDES[String(e[2] || '').toUpperCase()] : null;
+    const p = Array.isArray(e) ? cellOf(e) : null;
+    if (!p || !side) { warnings.push(`${tag}: openEdges-Eintrag ${JSON.stringify(e)} ungültig ([Spalte, Zeile, "N"|"E"|"S"|"W"]).`); return; }
+    if (!cells.has(`${p.col},${p.row}`)) { warnings.push(`${tag}: offene Kante an Feld ${p.col},${p.row} liegt nicht auf diesem Gelände.`); return; }
+    out.add(`${p.col},${p.row}:${side}`);
+  });
+  return [...out];
 }
 
 function parseDarkness(list, where, problems) {
@@ -265,7 +291,7 @@ export function buildNsMapEntities(spec, levelInfo) {
     const P = (p) => ({ x: Math.round(p.x * info.sx * 100) / 100, y: Math.round(p.y * info.sy * 100) / 100 });
     for (const w of l.walls) walls.push({ ...w, a: P(w.a), b: P(w.b), level: info.id });
     for (const lt of l.lights) { const { at, ...rest } = lt; lights.push({ ...rest, ...P(at), level: info.id }); }
-    for (const t of l.terrain) terrain.push({ id: rid('terr_'), ...t, level: info.id, disabledEdges: [] });
+    for (const t of l.terrain) terrain.push({ id: rid('terr_'), ...t, level: info.id, disabledEdges: t.disabledEdges || [] });
     const r = (info.sx + info.sy) / 2;
     for (const d of l.darkness) darkness.push({ id: rid('dark_'), ...P(d.at), r: d.radius * r, level: info.id });
   }

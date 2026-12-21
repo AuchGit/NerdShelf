@@ -232,6 +232,16 @@ class Level:
             props.setdefault("noRoof", True)
         return self._wall("shadow", points, closed, **props)
 
+    def obstacle(self, points, kind="wall", **props):
+        """Sichtbares Hindernis: Baum, Felsen, Wagen, Saeule, Statue, Kistenstapel.
+        Geschlossene Form mit seeThrough + noRoof: Man sieht das Ding selbst,
+        Schatten und Sichtschutz fallen nur dahinter. kind="wall" blockiert auch
+        Bewegung, kind="cover" (Busch) nicht, kind="shadow" nur Licht.
+        Form moeglichst konvex: box(), circle() oder ein einfaches Vieleck."""
+        props.setdefault("seeThrough", True)
+        props.setdefault("noRoof", True)
+        return self._wall(kind, points, True, **props)
+
     def door(self, a, b, open=False, locked=False, **props):
         return self._wall("door", [a, b], open=open or None, locked=locked or None, **props)
 
@@ -248,7 +258,9 @@ class Level:
         self.d.setdefault("lights", []).append(l)
         return l
 
-    def terrain(self, kind, cells=None, rects=None, height_ft=None, visible=True):
+    def terrain(self, kind, cells=None, rects=None, height_ft=None, visible=True, open_edges=None):
+        """open_edges (nur climb): [(spalte, zeile, "N"|"E"|"S"|"W"), ...] - Kanten,
+        ueber die man ohne Klettern hinauf/hinunter kommt (Rampe, Treppe, Leiter)."""
         t = {"kind": kind}
         if cells:
             t["cells"] = [[int(c), int(r)] for c, r in cells]
@@ -256,6 +268,8 @@ class Level:
             t["rects"] = [[int(v) for v in r] for r in rects]
         if height_ft is not None:
             t["heightFt"] = height_ft
+        if open_edges:
+            t["openEdges"] = [[int(c), int(r), str(s).upper()] for c, r, s in open_edges]
         if not visible:
             t["visible"] = False
         self.d.setdefault("terrain", []).append(t)
@@ -279,7 +293,7 @@ class NsMap:
         return m
 
     def settings(self, **kw):
-        """light, roomsDark, fog, lighting, worldShadow, sunFrom, contrast, softness"""
+        """light, roomsDark, fog, lighting, worldShadow, sunFrom, shadowLength (ft, 0 = bis zum Rand), contrast, softness"""
         self.d["settings"].update(kw)
 
     def level(self, id, name, floor, image=None):
@@ -363,6 +377,31 @@ def _lies_on(p, q, a, b, tol=0.03):
     return True
 
 
+def _closed_pts(w):
+    """Punkte einer geschlossenen Form (closed oder erster == letzter Punkt), sonst None."""
+    pts = [_pt(p) for p in (w.get("points") or [])]
+    if len(pts) < 3 or any(p is None for p in pts):
+        return None
+    if w.get("closed"):
+        return pts
+    if abs(pts[0][0] - pts[-1][0]) < 1e-6 and abs(pts[0][1] - pts[-1][1]) < 1e-6:
+        return pts[:-1]
+    return None
+
+
+def _area(pts):
+    return abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))) / 2
+
+
+def _terrain_cells(t):
+    cells = {(int(c[0]), int(c[1])) for c in t.get("cells") or [] if _pt(c)}
+    for r in t.get("rects") or []:
+        if isinstance(r, (list, tuple)) and len(r) >= 4:
+            c0, r0, w, h = (int(round(float(v))) for v in r[:4])
+            cells |= {(c0 + i, r0 + j) for i in range(w) for j in range(h)}
+    return cells
+
+
 def validate(d):
     """Gleiche Regeln wie der Import im Spieltisch. -> (fehler, hinweise)"""
     E, W = [], []
@@ -380,6 +419,9 @@ def validate(d):
         W.append("settings.fog: dynamic oder none")
     if "sunFrom" in s and not isinstance(s["sunFrom"], (int, float)) and str(s["sunFrom"]).upper() not in COMPASS:
         W.append("settings.sunFrom: N, NE, E, SE, S, SW, W, NW oder Grad")
+    sl = s.get("shadowLength")
+    if sl is not None and (not isinstance(sl, (int, float)) or sl < 0):
+        W.append("settings.shadowLength: Zahl in ft (0 = bis zum Kartenrand)")
 
     def inb(p):
         return -0.5 <= p[0] <= cols + 0.5 and -0.5 <= p[1] <= rows + 0.5
@@ -430,6 +472,36 @@ def validate(d):
                 W.append("%s, Wand %d: %s liegt auf keinem geraden Wandstueck (beide Enden muessen "
                          "auf EINEM Teilstueck einer durchgehenden Wand liegen)" % (
                              tag, j + 1, "Tuer" if w.get("type") == "door" else "Fenster"))
+        # Kleine geschlossene Formen, die Sicht blocken: ohne seeThrough sieht man
+        # sie nie von innen -> fuer Spieler ein schwarzer Fleck im Nebel.
+        openings = [[_pt(p) for p in (w.get("points") or [w.get("from"), w.get("to")])]
+                    for w in lv.get("walls") or [] if w.get("type") in ("door", "window")]
+        # Raeume dunkel bei Tag: Licht faellt nur durch offene/milchige/farbige
+        # Fenster und offene Tueren. Nur klare geschlossene Fenster = Fensterlaeden.
+        wins = [w for w in lv.get("walls") or [] if w.get("type") == "window"]
+        if (s.get("roomsDark") and s.get("light", "bright") != "dark" and wins
+                and not any(w.get("milky") or w.get("open") or w.get("color") for w in wins)
+                and not any(w.get("type") == "door" and w.get("open") for w in lv.get("walls") or [])):
+            W.append("%s: roomsDark ist an, aber kein Fenster laesst Tageslicht herein (geschlossene klare "
+                     "Fenster wirken wie Fensterlaeden). Fuer Licht durch Fenster: milky: true" % tag)
+        for j, w in enumerate(lv.get("walls") or []):
+            if w.get("type", "wall") not in ("wall", "both", "cover"):
+                continue
+            cp = _closed_pts(w)
+            if not cp:
+                continue
+            if w.get("seeThrough"):
+                if not w.get("noRoof") and _area(cp) < 9:
+                    W.append("%s, Wand %d: seeThrough ohne noRoof - mit roomsDark wird das Hindernis "
+                             "trotzdem als dunkler Raum gezeichnet" % (tag, j + 1))
+                continue
+            if _area(cp) >= 9:
+                continue
+            edges = list(zip(cp, cp[1:] + cp[:1]))
+            if any(len(o) == 2 and all(o) and any(_lies_on(o[0], o[1], a, b) for a, b in edges) for o in openings):
+                continue
+            W.append("%s, Wand %d: kleine geschlossene Form ohne seeThrough - fuer Spieler ein schwarzer "
+                     "Fleck. Baum, Felsen, Wagen, Saeule: seeThrough + noRoof (Level.obstacle)" % (tag, j + 1))
         for j, l in enumerate(lv.get("lights") or []):
             p = _pt(l.get("at"))
             if not p:
@@ -445,6 +517,17 @@ def validate(d):
                 E.append("%s, Gelaende %d: kind difficult oder climb" % (tag, j + 1))
             if not t.get("cells") and not t.get("rects"):
                 W.append("%s, Gelaende %d: keine Felder" % (tag, j + 1))
+            if t.get("openEdges"):
+                tc = _terrain_cells(t)
+                for e in t["openEdges"]:
+                    ok = (isinstance(e, (list, tuple)) and len(e) >= 3 and _pt(e)
+                          and str(e[2]).upper() in ("N", "E", "S", "W", "T", "R", "B", "L"))
+                    if not ok:
+                        W.append("%s, Gelaende %d: openEdges-Eintrag %r ungueltig ([spalte, zeile, \"N|E|S|W\"])"
+                                 % (tag, j + 1, e))
+                    elif (int(e[0]), int(e[1])) not in tc:
+                        W.append("%s, Gelaende %d: offene Kante an Feld %s,%s liegt nicht auf diesem Gelaende"
+                                 % (tag, j + 1, int(e[0]), int(e[1])))
         for j, dk in enumerate(lv.get("darkness") or []):
             if not _pt(dk.get("at")) or not dk.get("radius"):
                 E.append("%s, Dunkelflaeche %d: at + radius noetig" % (tag, j + 1))
@@ -539,7 +622,10 @@ def preview(d, path, max_width=1600):
             if w.get("closed"):
                 pts.append(pts[0])
             width = 4 if w.get("type") in ("door", "window") else 2
-            dr.line([P(p) for p in pts], fill=colors.get(w.get("type", "wall"), (255, 0, 255, 255)), width=width)
+            col = colors.get(w.get("type", "wall"), (255, 0, 255, 255))
+            if w.get("seeThrough") and w.get("type", "wall") in ("wall", "both"):
+                col = (255, 140, 40, 255)          # sichtbares Hindernis: orange
+            dr.line([P(p) for p in pts], fill=col, width=width)
         for l in lv.get("lights") or []:
             x, y = P(_pt(l["at"]))
             dim = l.get("dim", LIGHT_PRESETS.get(l.get("preset"), (20, 40))[1]) / 5 * sx

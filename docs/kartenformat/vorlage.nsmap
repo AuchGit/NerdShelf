@@ -19,7 +19,7 @@
       "id": "eg",
       "name": "Erdgeschoss",
       "floor": 0,
-      "image": "data:image/png;base64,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",
+      "image": "data:image/png;base64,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",
       "walls": [
         {
           "type": "wall",
@@ -67,7 +67,8 @@
               6.0,
               8.0
             ]
-          ]
+          ],
+          "widthCells": 0.9
         },
         {
           "type": "door",
@@ -132,6 +133,7 @@
             ]
           ],
           "closed": true,
+          "seeThrough": true,
           "noRoof": true
         },
         {
@@ -210,7 +212,40 @@
             ]
           ],
           "closed": true,
+          "seeThrough": true,
           "noRoof": true
+        }
+      ],
+      "terrain": [
+        {
+          "kind": "climb",
+          "rects": [
+            [
+              12,
+              4,
+              3,
+              3
+            ]
+          ],
+          "heightFt": 5,
+          "openEdges": [
+            [
+              12,
+              5,
+              "W"
+            ]
+          ]
+        },
+        {
+          "kind": "difficult",
+          "rects": [
+            [
+              12,
+              9,
+              3,
+              2
+            ]
+          ]
         }
       ],
       "lights": [
@@ -230,19 +265,6 @@
           "on": false,
           "switchable": true,
           "icon": "switch"
-        }
-      ],
-      "terrain": [
-        {
-          "kind": "difficult",
-          "rects": [
-            [
-              12,
-              9,
-              3,
-              2
-            ]
-          ]
         }
       ],
       "darkness": [
@@ -294,7 +316,8 @@
               11.0,
               5.0
             ]
-          ]
+          ],
+          "milky": true
         }
       ],
       "lights": [

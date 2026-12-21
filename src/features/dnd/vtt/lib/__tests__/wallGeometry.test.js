@@ -78,6 +78,39 @@ describe('planarFaces (Raum-Erkennung für „Räume dunkel")', () => {
     const rooms = planarFaces(two).filter((f) => f.area2 > 1);
     expect(rooms).toHaveLength(2);
   });
+  it('Tür/Fenster genau über einem Wandstück (gleiche Eckpunkte) → Raum bleibt erkannt', () => {
+    // Wand als Linienzug mit Ecken an den Türkanten, Tür deckungsgleich darüber
+    // (so schreiben generierte Karten und runde Wände mit Fenstern ihre Wände).
+    const walls = [
+      { id: 'a', a: { x: 0, y: 0 }, b: { x: 80, y: 0 } },
+      { id: 'b', a: { x: 80, y: 0 }, b: { x: 120, y: 0 } },
+      { id: 'c', a: { x: 120, y: 0 }, b: { x: 200, y: 0 } },
+      { id: 'd', a: { x: 200, y: 0 }, b: { x: 200, y: 200 } },
+      { id: 'e', a: { x: 200, y: 200 }, b: { x: 0, y: 200 } },
+      { id: 'f', a: { x: 0, y: 200 }, b: { x: 0, y: 0 } },
+      { id: 'door', kind: 'door', a: { x: 80, y: 0 }, b: { x: 120, y: 0 } },
+      { id: 'win', kind: 'window', a: { x: 200, y: 200 }, b: { x: 200, y: 0 } },
+    ];
+    const rooms = planarFaces(walls).filter((f) => f.area2 > 1);
+    expect(rooms).toHaveLength(1);
+    expect(rooms[0].area2 / 2).toBe(200 * 200);
+  });
+  it('Innenwand mit T-Stoß auf der Außenwand teilt das Haus in 2 Räume', () => {
+    const walls = [...squareRoom(), { id: 'mid', a: { x: 100, y: 0 }, b: { x: 100, y: 200 } },
+      // Tür mitten auf der Außenwand (Enden nicht auf Ecken)
+      { id: 'door', kind: 'door', a: { x: 30, y: 200 }, b: { x: 60, y: 200 } }];
+    const rooms = planarFaces(walls).filter((f) => f.area2 > 1);
+    expect(rooms).toHaveLength(2);
+    expect(rooms.reduce((s, f) => s + f.area2 / 2, 0)).toBe(200 * 200);
+  });
+  it('zwei sich kreuzende Innenwände ohne gemeinsamen Eckpunkt → 4 Räume', () => {
+    const walls = [...squareRoom(),
+      { id: 'h', a: { x: 0, y: 80 }, b: { x: 200, y: 80 } },
+      { id: 'v', a: { x: 120, y: 0 }, b: { x: 120, y: 200 } }];
+    const rooms = planarFaces(walls).filter((f) => f.area2 > 1);
+    expect(rooms).toHaveLength(4);
+    expect(rooms.reduce((s, f) => s + f.area2 / 2, 0)).toBe(200 * 200);
+  });
   it('offener Zaun (keine Schleife) → 0 Räume', () => {
     const fence = [
       { id: 'f1', a: { x: 0, y: 0 }, b: { x: 100, y: 0 } },

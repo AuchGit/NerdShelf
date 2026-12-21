@@ -10,7 +10,7 @@ const FILE = {
   version: 1,
   name: 'Testtaverne',
   grid: { cols: 20, rows: 10, opacity: 0.3, style: 'dashed' },
-  settings: { light: 'dim', roomsDark: true, fog: 'dynamic', lighting: true, worldShadow: true, sunFrom: 'NE', contrast: 0.6 },
+  settings: { light: 'dim', roomsDark: true, fog: 'dynamic', lighting: true, worldShadow: true, sunFrom: 'NE', shadowLength: 30, contrast: 0.6 },
   levels: [
     {
       id: 'og', name: 'Obergeschoss', floor: 1, image: IMG,
@@ -52,6 +52,7 @@ describe('parseNsMap', () => {
     expect(s.settings).toMatchObject({ lightBaseline: 'dim', enclosedDark: true, fogMode: 'dynamic', lightingEnabled: true, worldShadowStrength: 1, lightContrast: 0.6 });
     // Licht kommt von NE (315°) → Schatten fällt nach SW (135°).
     expect(s.settings.worldShadowDir).toBe(135);
+    expect(s.settings.worldShadowLen).toBe(30);
     // Basis (floor 0) steht vorne.
     expect(s.levels.map((l) => l.key)).toEqual(['eg', 'og', 'k']);
     const eg = s.levels[0];
@@ -75,6 +76,29 @@ describe('parseNsMap', () => {
     expect(eg.terrain[0].cells).toHaveLength(6);
     expect(eg.terrain[0].cells).toContain('14,6');
     expect(eg.terrain[1]).toMatchObject({ kind: 'climb', ft: 10, cells: ['1,1'] });
+  });
+
+  it('Kletterfläche mit offenen Kanten (Rampe), sichtbare Hindernisse, Symbolbreite', () => {
+    const f = {
+      ...FILE,
+      levels: [{
+        id: 'eg', floor: 0, image: IMG,
+        walls: [
+          { type: 'wall', points: [[10, 3], [11, 3], [11, 4], [10, 4]], closed: true, seeThrough: true, noRoof: true },
+          { type: 'door', from: [2, 2], to: [3, 2], widthCells: 5 },
+        ],
+        terrain: [{ kind: 'climb', heightFt: 10, rects: [[4, 4, 3, 2]], openEdges: [[4, 5, 'S'], [6, 4, 'E'], [9, 9, 'N'], [4, 4, 'X']] }],
+      }],
+      transitions: [],
+    };
+    const s = parseNsMap(f);
+    const eg = s.levels[0];
+    expect(eg.terrain[0].disabledEdges.sort()).toEqual(['4,5:B', '6,4:R']);
+    expect(s.warnings.filter((w) => /openEdges|offene Kante/.test(w))).toHaveLength(2);
+    expect(eg.walls.filter((w) => w.seeThrough && w.noRoof)).toHaveLength(4);
+    expect(eg.walls.find((w) => w.kind === 'door').widthCells).toBe(2);
+    const ents = buildNsMapEntities(s, { eg: { id: 'L0', sx: 50, sy: 50 } });
+    expect(ents.terrain[0].disabledEdges.sort()).toEqual(['4,5:B', '6,4:R']);
   });
 
   it('sammelt alle Fehler auf einmal', () => {
@@ -139,7 +163,10 @@ describe('docs/kartenformat/vorlage.nsmap', () => {
     expect(spec.levels.map((l) => l.floor)).toEqual([0, 1]);
     const kinds = new Set(spec.levels.flatMap((l) => l.walls.map((w) => w.kind)));
     for (const k of ['both', 'door', 'window', 'cover', 'movement']) expect(kinds.has(k)).toBe(true);
-    expect(spec.levels[0].terrain.length).toBe(1);
+    expect(spec.levels[0].terrain.map((t) => t.kind).sort()).toEqual(['climb', 'difficult']);
+    expect(spec.levels[0].terrain.find((t) => t.kind === 'climb').disabledEdges).toEqual(['12,5:L']);
+    expect(spec.levels[0].walls.some((w) => w.seeThrough && w.noRoof && w.kind === 'both')).toBe(true);
+    expect(spec.levels[0].walls.some((w) => w.seeThrough && w.noRoof && w.kind === 'cover')).toBe(true);
     expect(spec.levels[0].darkness.length).toBe(1);
     const info = Object.fromEntries(spec.levels.map((l, i) => [l.key, { id: `L${i}`, sx: 40, sy: 40 }]));
     const ents = buildNsMapEntities(spec, info);
