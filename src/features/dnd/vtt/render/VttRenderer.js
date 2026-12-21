@@ -77,6 +77,9 @@ const DRAG_BROADCAST_MS = 50; // ~20 Hz peer updates while dragging (budget-awar
 // Ruhe-Sicherheitsnetz: auch ohne erkannte Änderung spätestens so oft neu
 // zeichnen (fängt seltene Fälle ab, die keine Änderung melden).
 const IDLE_RENDER_MS = 500;
+// Wie viele verlassene Ebenen ihre Erkundung (Spieler, dynamischer Fog)
+// behalten — je eine Textur in Kartengröße.
+const EXPLORED_KEEP = 3;
 
 export class VttRenderer {
   constructor(app, { onContextMenu, onTransitionPrompt, onTokenActivate } = {}) {
@@ -274,6 +277,7 @@ export class VttRenderer {
       this._dirty = false;
       this._lastRender = now;
       app.render();
+      if (this._disposeQueue?.length) this.flushDisposeQueue();
     };
     app.ticker.add(this._renderTick, this, UPDATE_PRIORITY.LOW);
     this._offTex = onTextureLoaded(() => this.markDirty());
@@ -306,6 +310,11 @@ export class VttRenderer {
     if (this._renderTick) this.app.ticker?.remove(this._renderTick, this);
     if (this._rafId) cancelAnimationFrame(this._rafId);
     if (this._onPrefs) window.removeEventListener(VTT_PREFS_EVENT, this._onPrefs);
+    // Aufgehobene Erkundungs-Texturen hängen nicht in der Szene → selbst
+    // freigeben (es wird nicht mehr gezeichnet, also sofort).
+    for (const v of (this._exploredStore?.values() || [])) this.disposeExploredLater(v.sprite, v.rt);
+    this._exploredStore?.clear();
+    this.flushDisposeQueue(true);
   }
 
   // Memory (explored-but-unseen) look. `style` 'darkened' keeps colour but dims
@@ -844,6 +853,8 @@ export class VttRenderer {
         this.viewport.fit(map.width, map.height);
         this._fittedMapId = fitKey;
       }
+      // Nach Treppe/Leiter/Portal: Kamera zum Token, falls es außerhalb liegt.
+      this.followTravel(s, map, level, base, isDM);
     }
   }
 
@@ -856,28 +867,15 @@ export class VttRenderer {
     const myReset = Math.max(0, ...Object.values(tokens).filter((t) => t.ownerId === myId).map((t) => t.sightResetAt || 0));
     if (myReset > (this._sightEpoch || 0)) {
       this._sightEpoch = myReset;
-      this._exploredFor = null; // invalidate → recreated empty below
-      this.tokenMemory = {};
+      this.dropExploredMemory(); // alle Ebenen vergessen → unten frisch angelegt
     }
     // Explored-Memory + gesehene Objekte/Ghosts sind PRO EBENE (Stockwerk) —
     // sonst blutet der erkundete Bereich / gesehene Tokens von Ebene 1 auf
-    // Ebene 2 durch. Key = map.id|level; ein Ebenenwechsel baut frisch auf.
+    // Ebene 2 durch. Key = map.id|level. Beim Ebenenwechsel wird die
+    // Erkundung der verlassenen Ebene AUFGEHOBEN (vorher verworfen: wer die
+    // Treppe hoch und wieder runter nahm, fand alles schwarz vor).
     const levelKey = `${map.id}|${level ?? ''}`;
-    // (re)create the explored-accumulation RenderTexture per map+level
-    if (this._exploredFor !== levelKey || !this._exploredRT) {
-      this._exploredRT?.destroy(true);
-      this._exploredSprite?.destroy();
-      this._exploredRT = RenderTexture.create({ width: map.width, height: map.height });
-      this._exploredSprite = new Sprite(this._exploredRT);
-      this.bgGray.addChild(this._exploredSprite); // mask lives under the masked sprite
-      this._exploredFor = levelKey;
-      this.tokenMemory = {};
-      this._memPolys = null;
-      // Forget explored doors/transitions/light switches too (sight-reset or new map).
-      this._seenWalls?.clear();
-      this._seenTransitions?.clear();
-      this._seenLights?.clear();
-    }
+    if (this._exploredFor !== levelKey || !this._exploredRT) this.switchExploredLevel(levelKey, map);
 
     // Sicht unverändert (die Polygone kommen aus dem Per-Token-Cache, also
     // dieselben Objekte) → Erkundungs-Textur, Sicht- und Badge-Maske stimmen
@@ -921,6 +919,91 @@ export class VttRenderer {
       }
     }
     this.drawGhosts(map, polys, tokens);
+  }
+
+  // Erkundungs-Textur der Ebene `levelKey` aktivieren: die bisherige wird samt
+  // Token-Erinnerung aufgehoben, eine früher besuchte Ebene bekommt ihre
+  // Erkundung zurück. Höchstens EXPLORED_KEEP verlassene Ebenen bleiben im
+  // Speicher (je eine Textur in Kartengröße); die am längsten nicht besuchte
+  // fällt zuerst heraus.
+  switchExploredLevel(levelKey, map) {
+    const store = (this._exploredStore ||= new Map()); // levelKey -> { rt, sprite, tokenMemory, w, h }
+    // Maske lösen und aushängen; zerstört wird nur verzögert (siehe
+    // disposeExploredLater) — sofortiges Zerstören ließ das Rendern abbrechen,
+    // nach Treppe/Portal blieb der Schirm schwarz.
+    this.releaseExploredMask();
+    if (this._exploredRT && this._exploredFor) {
+      store.set(this._exploredFor, { rt: this._exploredRT, sprite: this._exploredSprite, tokenMemory: this.tokenMemory, w: this._exploredW, h: this._exploredH });
+    } else {
+      this.disposeExploredLater(this._exploredSprite, this._exploredRT);
+    }
+    let hit = store.get(levelKey);
+    store.delete(levelKey);
+    // Ebenenbild inzwischen anders groß → alte Erkundung passt nicht mehr.
+    if (hit && (hit.w !== map.width || hit.h !== map.height)) { this.disposeExploredLater(hit.sprite, hit.rt); hit = null; }
+    if (hit) {
+      this._exploredRT = hit.rt;
+      this._exploredSprite = hit.sprite;
+      this.tokenMemory = hit.tokenMemory || {};
+    } else {
+      this._exploredRT = RenderTexture.create({ width: map.width, height: map.height });
+      this._exploredSprite = new Sprite(this._exploredRT);
+      this.tokenMemory = {};
+    }
+    this._exploredW = map.width; this._exploredH = map.height;
+    this.bgGray.addChild(this._exploredSprite); // mask lives under the masked sprite
+    this._exploredFor = levelKey;
+    this._memPolys = null;
+    this._ghostSig = null;
+    while (store.size > EXPLORED_KEEP) {
+      const [k, v] = store.entries().next().value;
+      store.delete(k);
+      this.disposeExploredLater(v.sprite, v.rt);
+    }
+  }
+
+  // Erkundungs-Sprite + -Textur NICHT sofort zerstören: Pixi hält sie bis zum
+  // nächsten gezeichneten Frame noch in den Render-Anweisungen — sofort
+  // zerstört, brach das Rendern ab ("Cannot read properties of null") und der
+  // Schirm blieb schwarz. Freigabe erst nach zwei tatsächlich gezeichneten Frames.
+  disposeExploredLater(sprite, rt) {
+    if (!sprite && !rt) return;
+    (this._disposeQueue ||= []).push({ sprite, rt, frames: 2 });
+    this._dirty = true;
+  }
+  flushDisposeQueue(all = false) {
+    const keep = [];
+    for (const it of this._disposeQueue || []) {
+      if (!all && --it.frames > 0) { keep.push(it); continue; }
+      if (it.sprite && !it.sprite.destroyed) it.sprite.destroy();
+      if (it.rt && !it.rt.destroyed) it.rt.destroy(true);
+    }
+    this._disposeQueue = keep;
+  }
+
+  // Aktuelle Erkundungs-Sprite als Maske lösen und aus der Szene nehmen.
+  releaseExploredMask() {
+    const sp = this._exploredSprite;
+    if (!sp || sp.destroyed) return;
+    if (this.bgGray.mask === sp) this.bgGray.mask = null;
+    sp.parent?.removeChild(sp);
+  }
+
+  // „Sicht zurücksetzen": die Erkundung ALLER Ebenen vergessen, dazu gesehene
+  // Türen/Übergänge/Lichtschalter und Token-Erinnerungen.
+  dropExploredMemory() {
+    for (const v of (this._exploredStore?.values() || [])) this.disposeExploredLater(v.sprite, v.rt);
+    this._exploredStore?.clear();
+    this.releaseExploredMask();
+    this.disposeExploredLater(this._exploredSprite, this._exploredRT);
+    this._exploredSprite = null;
+    this._exploredRT = null;
+    this._exploredFor = null;
+    this.tokenMemory = {};
+    this._memPolys = null;
+    this._seenWalls?.clear();
+    this._seenTransitions?.clear();
+    this._seenLights?.clear();
   }
 
   // DM token-sight preview: the WHOLE map in grayscale, the selected token's
@@ -1094,11 +1177,46 @@ export class VttRenderer {
   // the level their own token is on (so taking the stairs switches their view).
   displayedLevel(s, map, base) {
     if (s.session.role === 'dm') return s.ui.activeLevel || base;
-    const mine = Object.values(s.tokens).filter((t) => t.kind === 'player'
-      && t.mapId === map.id
-      && (t.ownerId === s.session.userId || true)); // demo: any player token
-    const owned = mine.find((t) => t.ownerId === s.session.userId) || mine[0];
+    const owned = this.ownViewToken(s, map);
     return (owned && owned.level) || s.ui.activeLevel || base;
+  }
+
+  // Das Token, dem die Spieler-Ansicht folgt: das eigene Spieler-Token, sonst
+  // (Demo) irgendein Spieler-Token dieser Karte.
+  ownViewToken(s, map) {
+    const mine = Object.values(s.tokens).filter((t) => t.kind === 'player' && t.mapId === map.id);
+    return mine.find((t) => t.ownerId === s.session.userId) || mine[0] || null;
+  }
+
+  // Treppe/Leiter/Portal: die Ansicht wechselt auf die Ziel-Ebene, die Kamera
+  // blieb aber stehen — landete das Token woanders, sah man nur Unerkundetes
+  // (alles schwarz). Zentriert nur, wenn das Token NICHT ohnehin im Bild ist.
+  followTravel(s, map, level, base, isDM) {
+    let target = null;
+    // a) Reise auf DIESEM Client ausgelöst (travelToken setzt ui.travelFocus).
+    const tf = s.ui.travelFocus;
+    if (tf && tf !== this._travelFocusSeen) {
+      const t = s.tokens[tf.id];
+      if (!t || t.mapId !== map.id || Date.now() - tf.at > 3000) this._travelFocusSeen = tf; // verfallen
+      else if ((t.level || base) === level) { this._travelFocusSeen = tf; target = t; }
+    }
+    // b) Spieler: das eigene Token wurde auf einem anderen Client (z. B. vom
+    //    DM) durch eine Treppe / ein Portal geschickt → andere Ebene oder
+    //    großer Sprung. Eigene Drags/Schritte zählen nicht.
+    if (isDM) this._ownTrack = null;
+    else {
+      const own = this.ownViewToken(s, map);
+      const prev = this._ownTrack;
+      this._ownTrack = own ? { id: own.id, level: own.level || base, x: own.x, y: own.y } : null;
+      if (!target && own && prev && prev.id === own.id && this.drag?.id !== own.id && this._tween?.id !== own.id) {
+        const far = Math.hypot(own.x - prev.x, own.y - prev.y) > (map.grid.size || 70) * 8;
+        if ((own.level || base) !== prev.level || far) target = own;
+      }
+    }
+    if (!target || (target.level || base) !== level) return;
+    const vb = this.visibleMapBounds(map, -(map.grid.size || 70)); // eine Feldbreite Rand
+    if (vb && target.x >= vb.minX && target.x <= vb.maxX && target.y >= vb.minY && target.y <= vb.maxY) return;
+    this.viewport.centerOn(target.x, target.y);
   }
 
   // Observer points for dynamic fog. A player sees through every token they
@@ -1165,7 +1283,9 @@ export class VttRenderer {
     if (!map || !token) return;
     const base = map.levels?.[0]?.id || null;
     const tLevel = token.level || base;
-    const cell = pointToCell(token.x, token.y, map.grid);
+    // Feld im Raster der Ebene, auf der das Token steht (Bild-Ebenen können
+    // ein eigenes Raster haben — die Übergänge liegen in dessen Feldern).
+    const cell = pointToCell(token.x, token.y, A.levelGridOf(map, tLevel));
     const field = Object.values(s.transitions).find(
       (tr) => tr.mapId === map.id && (tr.level || base) === tLevel && tr.col === cell.col && tr.row === cell.row);
     if (!field) return;
@@ -1173,7 +1293,13 @@ export class VttRenderer {
       ? field.exits
       : (field.toLevel ? [{ toLevel: field.toLevel, col: cell.col, row: cell.row }] : []);
     if (exits.length === 0) return;
-    if (exits.length === 1) { A.travelToken(tokenId, exits[0], map.grid); return; }
+    if (exits.length === 1) {
+      // Phantom-Sichtpunkte des letzten Schritts gehören zur ALTEN Ebene/Stelle
+      // — sonst würden sie auf der Ziel-Ebene als erkundet eingetragen.
+      this._visTrail = null;
+      A.travelToken(tokenId, exits[0], map.grid);
+      return;
+    }
     this.onTransitionPrompt?.(tokenId, field.id); // several exits → player chooses
   }
 
@@ -1425,8 +1551,8 @@ export class VttRenderer {
       // Vorhandenes Feld anklicken → auswählen (Editor zum Benennen/Verbinden).
       // Leeres Feld → neues Feld platzieren + auswählen. Das VERBINDEN passiert
       // im Editor (oben) — auch mehrere Ziele, auch gleicher Layer (Portale).
-      const cell = pointToCell(pos.x, pos.y, map.grid);
       const lvl = s.ui.activeLevel || map.levels?.[0]?.id;
+      const cell = pointToCell(pos.x, pos.y, A.levelGridOf(map, lvl)); // Raster der Ebene (wie gezeichnet)
       const existing = Object.values(s.transitions).find(
         (t) => t.mapId === map.id && (t.level || lvl) === lvl && t.col === cell.col && t.row === cell.row);
       if (existing) {
@@ -1443,8 +1569,9 @@ export class VttRenderer {
         const key = `${cell.col},${cell.row}`;
         // Transition zuerst (Treppe/Leiter/Portal): auf ihrem Feld auswählbar,
         // damit man den Editor auch mit dem Auswahl-Werkzeug öffnen kann.
+        const trCell = pointToCell(pos.x, pos.y, A.levelGridOf(map, level)); // Übergänge: Raster der Ebene
         const trHit = Object.values(s.transitions).find(
-          (t) => t.mapId === map.id && (t.level || (map.levels?.[0]?.id || null)) === level && t.col === cell.col && t.row === cell.row);
+          (t) => t.mapId === map.id && (t.level || (map.levels?.[0]?.id || null)) === level && t.col === trCell.col && t.row === trCell.row);
         if (trHit) { A.selectTransition(trHit.id); return; }
         const hit = (map.terrain || []).find((t) => Array.isArray(t.cells) && (t.level || (map.levels?.[0]?.id || null)) === level && t.cells.includes(key));
         if (hit) { A.selectTerrain(hit.id); return; }

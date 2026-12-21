@@ -350,16 +350,34 @@ export const selectTransition = (selectedTransitionId) => applyLocal({ type: 'ui
 export const setTransitionTool = (transitionKind, transitionTarget) =>
   applyLocal({ type: 'ui/set', ui: { tool: 'transition', transitionKind, transitionTarget } });
 
+// Raster einer Ebene: eine Bild-Ebene kann ein EIGENES Raster tragen (anderes
+// Bildmaß) — genau wie der Renderer es für die angezeigte Ebene verwendet.
+export function levelGridOf(map, levelId) {
+  if (!map) return null;
+  const l = (map.levels || []).find((x) => x.id === levelId);
+  return (l && l.imageUrl && l.grid) || map.grid;
+}
+
 // Move a token through a transition exit (change level + position to the cell).
 export function travelToken(tokenId, exit, grid) {
-  const cx = grid.offsetX + (exit.col + 0.5) * (grid.sizeX || grid.size);
-  const cy = grid.offsetY + (exit.row + 0.5) * (grid.sizeY || grid.size);
+  // Zielfeld im Raster der ZIEL-Ebene umrechnen — mit dem Basis-Raster landete
+  // das Token auf einer Bild-Ebene mit anderem Bildmaß neben dem Ausgang.
+  const s = getState();
+  const tok = s.tokens[tokenId];
+  const map = tok ? s.maps[tok.mapId] : null;
+  const g = (map && levelGridOf(map, exit.toLevel || baseLevelId(map))) || grid;
+  const cx = g.offsetX + (exit.col + 0.5) * (g.sizeX || g.size);
+  const cy = g.offsetY + (exit.row + 0.5) * (g.sizeY || g.size);
   updateToken(tokenId, { level: exit.toLevel, x: cx, y: cy });
   // Anzeige der bewegenden Person auf die Ziel-Ebene mitnehmen: der DM folgt
   // dem Token, das er durch die Treppe/Portal geschickt hat; beim Spieler
   // folgt die Ansicht ohnehin seinem eigenen Token (displayedLevel) — das
   // setActiveLevel hält beide konsistent auf der neuen Etage.
   if (exit.toLevel) setActiveLevel(exit.toLevel);
+  // Kamera mitnehmen: der Renderer zentriert auf das Token, falls es außerhalb
+  // des Bildausschnitts gelandet ist (sonst sah man nach Treppe/Portal nur
+  // unerkundetes Schwarz).
+  applyLocal({ type: 'ui/set', ui: { travelFocus: { id: tokenId, at: Date.now() } } });
 }
 
 // ---- dynamic light ----
