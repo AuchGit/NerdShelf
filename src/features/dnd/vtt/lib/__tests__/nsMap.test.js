@@ -1,0 +1,149 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseNsMap, buildNsMapEntities, isNsMap, levelGridFor, NsMapError } from '../nsMap';
+
+const IMG = 'data:image/png;base64,' + 'A'.repeat(64);
+
+const FILE = {
+  format: 'nerdshelf-map',
+  version: 1,
+  name: 'Testtaverne',
+  grid: { cols: 20, rows: 10, opacity: 0.3, style: 'dashed' },
+  settings: { light: 'dim', roomsDark: true, fog: 'dynamic', lighting: true, worldShadow: true, sunFrom: 'NE', contrast: 0.6 },
+  levels: [
+    {
+      id: 'og', name: 'Obergeschoss', floor: 1, image: IMG,
+      walls: [{ type: 'wall', points: [[2, 2], [8, 2], [8, 6], [2, 6]], closed: true }],
+      lights: [{ at: [5, 4], preset: 'candle' }],
+    },
+    {
+      id: 'eg', name: 'Erdgeschoss', floor: 0, image: IMG,
+      walls: [
+        { type: 'wall', points: [[2, 2], [8, 2], [8, 6], [2, 6], [2, 2]] },
+        { type: 'door', from: [4, 2], to: [5, 2], locked: true },
+        { type: 'window', from: [8, 3], to: [8, 4], milky: true },
+        { type: 'fence', points: [[10, 1], [14, 1]] },
+        { type: 'wall', from: [0, 0], to: [1, 0], blocks: { sight: false } },
+      ],
+      lights: [{ at: [3.5, 3.5], preset: 'torch', switchable: false }, { at: [12, 8], bright: 10, dim: 5, color: '#88ccff', on: false }],
+      terrain: [{ kind: 'difficult', rects: [[12, 5, 3, 2]] }, { kind: 'climb', heightFt: 10, cells: [[1, 1]] }],
+      darkness: [{ at: [15, 2], radius: 2 }],
+    },
+    { id: 'k', name: 'Keller', floor: -1 },
+  ],
+  transitions: [
+    { kind: 'stairs', name: 'Treppe', from: { level: 'eg', cell: [7, 5] }, to: { level: 'og', cell: [7, 5] } },
+    { kind: 'ladder', from: { level: 'eg', cell: [3, 5] }, to: { level: 'k', cell: [3, 5] } },
+    { kind: 'portal', from: { level: 'eg', cell: [18, 8] }, to: { level: 'eg', cell: [1, 8] }, oneWay: true },
+  ],
+};
+
+describe('parseNsMap', () => {
+  it('erkennt das Format', () => {
+    expect(isNsMap(FILE)).toBe(true);
+    expect(isNsMap({ resolution: {} })).toBe(false);
+  });
+
+  it('normalisiert Einstellungen, Ebenen und Wände', () => {
+    const s = parseNsMap(FILE);
+    expect(s.cols).toBe(20);
+    expect(s.gridStyle).toEqual({ opacity: 0.3, style: 'dashed' });
+    expect(s.settings).toMatchObject({ lightBaseline: 'dim', enclosedDark: true, fogMode: 'dynamic', lightingEnabled: true, worldShadowStrength: 1, lightContrast: 0.6 });
+    // Licht kommt von NE (315°) → Schatten fällt nach SW (135°).
+    expect(s.settings.worldShadowDir).toBe(135);
+    // Basis (floor 0) steht vorne.
+    expect(s.levels.map((l) => l.key)).toEqual(['eg', 'og', 'k']);
+    const eg = s.levels[0];
+    expect(eg.walls.filter((w) => w.kind === 'both')).toHaveLength(5); // 4 Raumseiten + 1
+    expect(eg.walls.find((w) => w.kind === 'door')).toMatchObject({ playerOpen: false });
+    expect(eg.walls.find((w) => w.kind === 'window')).toMatchObject({ milky: true });
+    expect(eg.walls.find((w) => w.kind === 'movement')).toBeTruthy();
+    expect(eg.walls.find((w) => w.blockSight === false)).toBeTruthy();
+    // closed: true schließt den Zug.
+    expect(s.levels[1].walls).toHaveLength(4);
+  });
+
+  it('Lichter: Preset + Überschreibungen, dim nie kleiner als bright', () => {
+    const eg = parseNsMap(FILE).levels[0];
+    expect(eg.lights[0]).toMatchObject({ brightFt: 20, dimFt: 40, playerSwitch: false, preset: 'torch' });
+    expect(eg.lights[1]).toMatchObject({ brightFt: 10, dimFt: 10, color: '#88ccff', enabled: false });
+  });
+
+  it('Gelände aus Rechtecken und Einzelfeldern', () => {
+    const eg = parseNsMap(FILE).levels[0];
+    expect(eg.terrain[0].cells).toHaveLength(6);
+    expect(eg.terrain[0].cells).toContain('14,6');
+    expect(eg.terrain[1]).toMatchObject({ kind: 'climb', ft: 10, cells: ['1,1'] });
+  });
+
+  it('sammelt alle Fehler auf einmal', () => {
+    const bad = { ...FILE, grid: {}, levels: [{ id: 'eg', floor: 0, walls: [{ type: 'mauer', points: [[0, 0], [1, 0]] }] }], transitions: [{ kind: 'stairs', from: { level: 'eg', cell: [0, 0] }, to: { level: 'x', cell: [0, 0] } }] };
+    let err = null;
+    try { parseNsMap(bad); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(NsMapError);
+    expect(err.problems.length).toBeGreaterThanOrEqual(4); // grid, type, image, transition-level
+  });
+});
+
+describe('buildNsMapEntities', () => {
+  const spec = parseNsMap(FILE);
+  const info = { eg: { id: 'L0', sx: 70, sy: 70 }, og: { id: 'L1', sx: 50, sy: 50 }, k: { id: 'L2', sx: 70, sy: 70 } };
+  const e = buildNsMapEntities(spec, info);
+
+  it('rechnet Felder in Pixel je Ebene um', () => {
+    const door = e.walls.find((w) => w.kind === 'door');
+    expect(door).toMatchObject({ a: { x: 280, y: 140 }, b: { x: 350, y: 140 }, level: 'L0' });
+    const ogWall = e.walls.find((w) => w.level === 'L1');
+    expect(ogWall.a).toEqual({ x: 100, y: 100 });
+    expect(e.lights.find((l) => l.level === 'L1')).toMatchObject({ x: 250, y: 200 });
+    expect(e.darkness[0]).toMatchObject({ x: 1050, y: 140, r: 140, level: 'L0' });
+    expect(e.terrain[0]).toMatchObject({ level: 'L0', disabledEdges: [] });
+  });
+
+  it('Übergänge: beidseitig verbunden, oneWay nur in eine Richtung', () => {
+    expect(e.transitions).toHaveLength(6);
+    const stairsEg = e.transitions.find((t) => t.kind === 'stairs' && t.level === 'L0');
+    expect(stairsEg.exits).toEqual([{ toLevel: 'L1', col: 7, row: 5 }]);
+    const stairsOg = e.transitions.find((t) => t.kind === 'stairs' && t.level === 'L1');
+    expect(stairsOg.exits).toEqual([{ toLevel: 'L0', col: 7, row: 5 }]);
+    const pIn = e.transitions.find((t) => t.kind === 'portal' && t.col === 18);
+    const pOut = e.transitions.find((t) => t.kind === 'portal' && t.col === 1);
+    expect(pIn.exits).toHaveLength(1);
+    expect(pOut.exits).toHaveLength(0);
+    expect(e.conflicts).toEqual([]);
+  });
+
+  it('meldet Typ-Konflikte am selben Feld', () => {
+    const s2 = parseNsMap({ ...FILE, transitions: [...FILE.transitions, { kind: 'portal', from: { level: 'eg', cell: [7, 5] }, to: { level: 'eg', cell: [0, 0] } }] });
+    expect(buildNsMapEntities(s2, info).conflicts.length).toBe(1);
+  });
+});
+
+describe('levelGridFor', () => {
+  it('quadratisch, wenn Bild und Feldzahl passen', () => {
+    expect(levelGridFor(1400, 700, 20, 10)).toMatchObject({ size: 70, sizeX: null, offsetX: 0 });
+  });
+  it('rechteckige Zellen, wenn das Bild verzerrt ist', () => {
+    const g = levelGridFor(1400, 800, 20, 10);
+    expect(g.sizeX).toBe(70);
+    expect(g.sizeY).toBe(80);
+  });
+});
+
+describe('docs/kartenformat/vorlage.nsmap', () => {
+  it('ist eine gültige Kartendatei mit allen Bausteinen', () => {
+    const raw = readFileSync(fileURLToPath(new URL('../../../../../../docs/kartenformat/vorlage.nsmap', import.meta.url)), 'utf8');
+    const spec = parseNsMap(JSON.parse(raw));
+    expect(spec.warnings).toEqual([]);
+    expect(spec.levels.map((l) => l.floor)).toEqual([0, 1]);
+    const kinds = new Set(spec.levels.flatMap((l) => l.walls.map((w) => w.kind)));
+    for (const k of ['both', 'door', 'window', 'cover']) expect(kinds.has(k)).toBe(true);
+    expect(spec.levels[0].terrain.length).toBe(1);
+    expect(spec.levels[0].darkness.length).toBe(1);
+    const info = Object.fromEntries(spec.levels.map((l, i) => [l.key, { id: `L${i}`, sx: 40, sy: 40 }]));
+    const ents = buildNsMapEntities(spec, info);
+    expect(ents.conflicts).toEqual([]);
+    expect(new Set(ents.transitions.map((t) => t.kind))).toEqual(new Set(['stairs', 'portal']));
+  });
+});

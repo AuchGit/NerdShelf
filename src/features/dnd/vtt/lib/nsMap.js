@@ -1,0 +1,314 @@
+// NerdShelf-Kartendatei (.nsmap): ein komplettes Karten-Setup in EINER
+// JSON-Datei — Ebenen mit eigenen Bildern, Raster, Wände/Türen/Fenster,
+// Lichter, Gelände, Dunkelflächen, Treppen/Leitern/Portale und die
+// Licht-/Fog-Einstellungen. Spezifikation: docs/kartenformat/README.md.
+//
+// Koordinaten stehen in FELDERN, (0,0) = linke obere Bildecke, x nach rechts,
+// y nach unten, Bruchteile erlaubt (Wände/Lichter) — so muss niemand, der eine
+// Datei erzeugt (von Hand, per Skript, per Konverter), mit Pixeln rechnen.
+//
+// Dieses Modul ist rein: prüfen + in Spieltisch-Objekte umrechnen. Bild-Upload
+// und Anlegen im Store macht nsMapImport.js.
+import { WALL_TYPES, LIGHT_PRESETS, LIGHT_ICONS, TRANSITION_KINDS, GRID_STYLES, DEFAULT_LIGHT } from './constants';
+
+export const NSMAP_FORMAT = 'nerdshelf-map';
+export const NSMAP_VERSION = 1;
+export const isNsMap = (data) => !!data && typeof data === 'object' && data.format === NSMAP_FORMAT;
+
+// Lesbare Wandtypen der Datei → Wand-Arten des Spieltischs. Die internen
+// Namen (both, movement, …) werden zusätzlich direkt akzeptiert.
+const WALL_ALIASES = { wall: 'both', fence: 'movement', railing: 'movement' };
+const wallKindOf = (type) => {
+  const t = String(type || 'wall').toLowerCase();
+  const k = WALL_ALIASES[t] || t;
+  return WALL_TYPES[k] ? k : null;
+};
+
+// Himmelsrichtung, aus der das Licht kommt → Bildschirm-Winkel (0 = von
+// rechts, 90 = von unten). Der Spieltisch speichert die Richtung, in die der
+// Schatten fällt (= Gegenrichtung).
+const COMPASS = { E: 0, SE: 45, S: 90, SW: 135, W: 180, NW: 225, N: 270, NE: 315 };
+
+export class NsMapError extends Error {
+  constructor(problems) {
+    super(problems.slice(0, 6).join('\n') + (problems.length > 6 ? `\n… und ${problems.length - 6} weitere` : ''));
+    this.problems = problems;
+  }
+}
+
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+// Punkt als [x, y] oder {x, y}.
+function pt(p) {
+  if (Array.isArray(p) && p.length >= 2 && isNum(+p[0]) && isNum(+p[1])) return { x: +p[0], y: +p[1] };
+  if (p && typeof p === 'object' && isNum(+p.x) && isNum(+p.y)) return { x: +p.x, y: +p.y };
+  return null;
+}
+function cellOf(c) {
+  const p = pt(c);
+  return p ? { col: Math.floor(p.x), row: Math.floor(p.y) } : null;
+}
+
+/**
+ * Datei prüfen und normalisieren. Wirft NsMapError mit allen gefundenen
+ * Problemen; kleinere Ungereimtheiten landen in `warnings`.
+ */
+export function parseNsMap(data) {
+  const problems = [];
+  const warnings = [];
+  if (!isNsMap(data)) throw new NsMapError(['Keine NerdShelf-Kartendatei (format muss "nerdshelf-map" sein).']);
+  if ((data.version ?? 1) > NSMAP_VERSION) warnings.push(`Dateiversion ${data.version} ist neuer als dieser Spieltisch (${NSMAP_VERSION}) — unbekannte Felder werden ignoriert.`);
+
+  const cols = Math.round(+data.grid?.cols);
+  const rows = Math.round(+data.grid?.rows);
+  if (!(cols >= 1) || !(rows >= 1)) problems.push('grid.cols und grid.rows (Feldzahl der Karte) fehlen oder sind ungültig.');
+
+  const gridStyle = {};
+  const g = data.grid || {};
+  if (typeof g.color === 'string') gridStyle.color = g.color;
+  if (isNum(g.opacity)) gridStyle.opacity = Math.max(0, Math.min(1, g.opacity));
+  if (isNum(g.thickness)) gridStyle.thickness = Math.max(0.5, Math.min(6, g.thickness));
+  if (typeof g.style === 'string' && GRID_STYLES[g.style]) gridStyle.style = g.style;
+
+  const settings = mapSettings(data.settings || {}, warnings);
+
+  const rawLevels = Array.isArray(data.levels) ? data.levels : [];
+  if (!rawLevels.length) problems.push('levels fehlt: mindestens eine Ebene mit Bild ist nötig.');
+  const keys = new Set();
+  const levels = rawLevels.map((l, i) => {
+    const key = String(l?.id ?? `level${i}`);
+    const where = `Ebene „${l?.name || key}"`;
+    if (keys.has(key)) problems.push(`${where}: id „${key}" kommt doppelt vor.`);
+    keys.add(key);
+    const floor = Number.isInteger(l?.floor) ? l.floor : (i === 0 ? 0 : i);
+    const image = typeof l?.image === 'string' && l.image.length > 32 ? l.image : null;
+    return {
+      key, name: String(l?.name || `Ebene ${floor}`), floor, image,
+      walls: parseWalls(l?.walls, where, cols, rows, problems, warnings),
+      lights: parseLights(l?.lights, where, cols, rows, problems, warnings),
+      terrain: parseTerrain(l?.terrain, where, cols, rows, problems, warnings),
+      darkness: parseDarkness(l?.darkness, where, problems),
+    };
+  });
+  // Basis-Ebene = Stockwerk 0 (sonst die erste); sie trägt das Kartenbild.
+  let base = levels.find((l) => l.floor === 0) || levels[0];
+  if (base && base.floor !== 0) { warnings.push(`Keine Ebene mit floor 0 — „${base.name}" wird zur Basis-Ebene.`); base.floor = 0; }
+  if (base && !base.image) problems.push(`Ebene „${base.name}": image fehlt (Basis-Ebene braucht ein Bild).`);
+  if (base) { levels.splice(levels.indexOf(base), 1); levels.unshift(base); }
+
+  const transitions = parseTransitions(data.transitions, keys, cols, rows, problems, warnings);
+
+  if (problems.length) throw new NsMapError(problems);
+  return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, warnings };
+}
+
+function mapSettings(s, warnings) {
+  const out = {};
+  if (s.light != null) {
+    if (['bright', 'dim', 'dark'].includes(s.light)) out.lightBaseline = s.light;
+    else warnings.push(`settings.light „${s.light}" unbekannt (bright, dim, dark).`);
+  }
+  if (typeof s.roomsDark === 'boolean') out.enclosedDark = s.roomsDark;
+  if (s.fog != null) {
+    if (s.fog === 'dynamic' || s.fog === 'none') out.fogMode = s.fog;
+    else warnings.push(`settings.fog „${s.fog}" unbekannt (dynamic, none).`);
+  }
+  if (typeof s.lighting === 'boolean') out.lightingEnabled = s.lighting;
+  if (typeof s.worldShadow === 'boolean') out.worldShadowStrength = s.worldShadow ? 1 : 0;
+  if (s.sunFrom != null) {
+    const deg = isNum(s.sunFrom) ? s.sunFrom : COMPASS[String(s.sunFrom).toUpperCase()];
+    if (isNum(deg)) out.worldShadowDir = (((deg + 180) % 360) + 360) % 360;
+    else warnings.push(`settings.sunFrom „${s.sunFrom}" unbekannt (N, NE, E, SE, S, SW, W, NW oder Grad).`);
+  }
+  if (isNum(s.contrast)) out.lightContrast = Math.max(0, Math.min(1, s.contrast));
+  if (isNum(s.softness)) out.lightBlur = Math.max(0, Math.min(12, Math.round(s.softness)));
+  return out;
+}
+
+function inBounds(p, cols, rows) {
+  return p.x >= -0.5 && p.y >= -0.5 && p.x <= cols + 0.5 && p.y <= rows + 0.5;
+}
+
+function parseWalls(list, where, cols, rows, problems, warnings) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((w, i) => {
+    const kind = wallKindOf(w?.type);
+    const tag = `${where}, Wand ${i + 1}`;
+    if (!kind) { problems.push(`${tag}: unbekannter type „${w?.type}" (wall, door, window, fence, cover, shadow).`); return; }
+    let pts = Array.isArray(w.points) ? w.points.map(pt) : [pt(w.from), pt(w.to)];
+    if (pts.some((p) => !p) || pts.length < 2) { problems.push(`${tag}: points bzw. from/to fehlen oder sind ungültig.`); return; }
+    if (w.closed && pts.length > 2) pts = [...pts, pts[0]];
+    if (pts.some((p) => !inBounds(p, cols, rows))) warnings.push(`${tag}: liegt teilweise außerhalb der Karte.`);
+    const props = { kind };
+    if (kind === 'door' || kind === 'window') {
+      if (w.open) props.open = true;
+      if (w.locked) props.playerOpen = false;
+    }
+    if (kind === 'window') {
+      if (w.milky) props.milky = true;
+      if (typeof w.color === 'string') props.color = w.color;
+    }
+    if (isNum(w.heightFt) && w.heightFt > 0) props.heightFt = w.heightFt;
+    if (w.noRoof) props.noRoof = true;
+    if (w.seeThrough) props.seeThrough = true;
+    if (isNum(w.seeOutFt)) props.seeOutFt = Math.max(0, w.seeOutFt);
+    if (isNum(w.seeFarFt) && w.seeFarFt > 0) props.seeFarFt = w.seeFarFt;
+    if (w.blocks && typeof w.blocks === 'object') {
+      if (typeof w.blocks.move === 'boolean') props.blockMove = w.blocks.move;
+      if (typeof w.blocks.light === 'boolean') props.blockLight = w.blocks.light;
+      if (typeof w.blocks.sight === 'boolean') props.blockSight = w.blocks.sight;
+    }
+    for (let k = 0; k < pts.length - 1; k++) {
+      const a = pts[k], b = pts[k + 1];
+      if (a.x === b.x && a.y === b.y) continue;
+      out.push({ a, b, ...props });
+    }
+  });
+  return out;
+}
+
+function parseLights(list, where, cols, rows, problems, warnings) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((l, i) => {
+    const tag = `${where}, Licht ${i + 1}`;
+    const at = pt(l?.at);
+    if (!at) { problems.push(`${tag}: at [x, y] fehlt.`); return; }
+    if (!inBounds(at, cols, rows)) warnings.push(`${tag}: liegt außerhalb der Karte.`);
+    const pre = l.preset ? LIGHT_PRESETS[l.preset] : null;
+    if (l.preset && !pre) warnings.push(`${tag}: preset „${l.preset}" unbekannt (${Object.keys(LIGHT_PRESETS).join(', ')}).`);
+    const light = { at, brightFt: DEFAULT_LIGHT.brightFt, dimFt: DEFAULT_LIGHT.dimFt, color: DEFAULT_LIGHT.color, enabled: true };
+    if (pre) Object.assign(light, { brightFt: pre.brightFt, dimFt: pre.dimFt, color: pre.color, icon: pre.icon || null, playerSwitch: pre.playerSwitch !== false, preset: l.preset });
+    if (isNum(l.bright)) light.brightFt = Math.max(0, l.bright);
+    if (isNum(l.dim)) light.dimFt = Math.max(0, l.dim);
+    if (light.dimFt < light.brightFt) light.dimFt = light.brightFt;
+    if (typeof l.color === 'string') light.color = l.color;
+    if (typeof l.on === 'boolean') light.enabled = l.on;
+    if (typeof l.switchable === 'boolean') light.playerSwitch = l.switchable;
+    if (isNum(l.heightFt)) light.heightFt = Math.max(0, l.heightFt);
+    if (l.icon != null) {
+      const key = l.icon === 'switch' ? '' : String(l.icon);
+      if (LIGHT_ICONS[key]) light.icon = key === '' ? null : LIGHT_ICONS[key].src;
+      else warnings.push(`${tag}: icon „${l.icon}" unbekannt.`);
+    }
+    out.push(light);
+  });
+  return out;
+}
+
+function parseTerrain(list, where, cols, rows, problems, warnings) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((t, i) => {
+    const tag = `${where}, Gelände ${i + 1}`;
+    const kind = t?.kind === 'climb' ? 'climb' : t?.kind === 'difficult' ? 'difficult' : null;
+    if (!kind) { problems.push(`${tag}: kind muss "difficult" oder "climb" sein.`); return; }
+    const cells = new Set();
+    for (const c of Array.isArray(t.cells) ? t.cells : []) {
+      const p = cellOf(c);
+      if (p) cells.add(`${p.col},${p.row}`);
+    }
+    for (const r of Array.isArray(t.rects) ? t.rects : []) {
+      if (!Array.isArray(r) || r.length < 4 || !r.every((v) => isNum(+v))) continue;
+      const [c0, r0, w, h] = r.map((v) => Math.round(+v));
+      for (let dx = 0; dx < w; dx++) for (let dy = 0; dy < h; dy++) cells.add(`${c0 + dx},${r0 + dy}`);
+    }
+    const inside = [...cells].filter((k) => { const [c, r] = k.split(',').map(Number); return c >= 0 && r >= 0 && c < cols && r < rows; });
+    if (inside.length < cells.size) warnings.push(`${tag}: Felder außerhalb der Karte ignoriert.`);
+    if (!inside.length) { warnings.push(`${tag}: keine Felder — übersprungen.`); return; }
+    out.push({ kind, ft: kind === 'climb' ? (isNum(t.heightFt) ? t.heightFt : 5) : 0, visible: t.visible !== false, cells: inside });
+  });
+  return out;
+}
+
+function parseDarkness(list, where, problems) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((d, i) => {
+    const at = pt(d?.at);
+    if (!at || !isNum(d.radius) || d.radius <= 0) { problems.push(`${where}, Dunkelfläche ${i + 1}: at und radius (in Feldern) nötig.`); return; }
+    out.push({ at, radius: d.radius });
+  });
+  return out;
+}
+
+function parseTransitions(list, levelKeys, cols, rows, problems, warnings) {
+  const out = [];
+  (Array.isArray(list) ? list : []).forEach((t, i) => {
+    const tag = `Übergang ${i + 1}${t?.name ? ` („${t.name}")` : ''}`;
+    const kind = String(t?.kind || '');
+    if (!TRANSITION_KINDS[kind]) { problems.push(`${tag}: kind muss ${Object.keys(TRANSITION_KINDS).join(', ')} sein.`); return; }
+    const end = (e, which) => {
+      const cell = cellOf(e?.cell);
+      const lvl = e?.level != null ? String(e.level) : null;
+      if (!lvl || !levelKeys.has(lvl)) { problems.push(`${tag}: ${which}.level „${e?.level}" ist keine Ebene der Datei.`); return null; }
+      if (!cell) { problems.push(`${tag}: ${which}.cell [Spalte, Zeile] fehlt.`); return null; }
+      if (cell.col < 0 || cell.row < 0 || cell.col >= cols || cell.row >= rows) warnings.push(`${tag}: ${which} liegt außerhalb der Karte.`);
+      return { level: lvl, ...cell };
+    };
+    const a = end(t.from, 'from');
+    const b = end(t.to, 'to');
+    if (!a || !b) return;
+    if (a.level === b.level && a.col === b.col && a.row === b.row) { problems.push(`${tag}: from und to sind dasselbe Feld.`); return; }
+    if (kind !== 'portal' && a.level === b.level) warnings.push(`${tag}: ${TRANSITION_KINDS[kind]} auf derselben Ebene — gemeint war vermutlich ein Portal.`);
+    out.push({ kind, name: t.name ? String(t.name) : '', a, b, oneWay: !!t.oneWay });
+  });
+  return out;
+}
+
+/**
+ * Geprüfte Datei → Spieltisch-Objekte in Pixeln.
+ * @param spec      Ergebnis von parseNsMap
+ * @param levelInfo key → { id, sx, sy } (neue Ebenen-Id + Pixel pro Feld)
+ */
+export function buildNsMapEntities(spec, levelInfo) {
+  const walls = []; const lights = []; const terrain = []; const darkness = [];
+  const rid = (p) => p + Math.random().toString(36).slice(2, 10);
+  for (const l of spec.levels) {
+    const info = levelInfo[l.key];
+    const P = (p) => ({ x: Math.round(p.x * info.sx * 100) / 100, y: Math.round(p.y * info.sy * 100) / 100 });
+    for (const w of l.walls) walls.push({ ...w, a: P(w.a), b: P(w.b), level: info.id });
+    for (const lt of l.lights) { const { at, ...rest } = lt; lights.push({ ...rest, ...P(at), level: info.id }); }
+    for (const t of l.terrain) terrain.push({ id: rid('terr_'), ...t, level: info.id, disabledEdges: [] });
+    const r = (info.sx + info.sy) / 2;
+    for (const d of l.darkness) darkness.push({ id: rid('dark_'), ...P(d.at), r: d.radius * r, level: info.id });
+  }
+  // Übergänge: ein Feld je (Ebene, Spalte, Zeile); mehrere Verbindungen am
+  // selben Feld sammeln ihre Ausgänge (der Spieler wählt dann beim Betreten).
+  const fields = new Map();
+  const field = (end, kind, name) => {
+    const k = `${end.level}|${end.col}|${end.row}`;
+    let f = fields.get(k);
+    if (!f) { f = { level: levelInfo[end.level].id, col: end.col, row: end.row, kind, name: name || '', exits: [] }; fields.set(k, f); }
+    else if (!f.name && name) f.name = name;
+    return f;
+  };
+  const conflicts = [];
+  for (const t of spec.transitions) {
+    const fa = field(t.a, t.kind, t.name);
+    const fb = field(t.b, t.kind, t.name);
+    if (fa.kind !== t.kind || fb.kind !== t.kind) conflicts.push(`${t.name || t.kind}: Feld wird schon von einem anderen Übergangs-Typ benutzt.`);
+    const exit = (f) => ({ toLevel: f.level, col: f.col, row: f.row });
+    const add = (from, to) => { if (!from.exits.some((e) => e.toLevel === to.level && e.col === to.col && e.row === to.row)) from.exits.push(exit(to)); };
+    add(fa, fb);
+    if (!t.oneWay) add(fb, fa);
+  }
+  return { walls, lights, terrain, darkness, transitions: [...fields.values()], conflicts };
+}
+
+/** data:…;base64,… oder reines Base64 → Blob (Typ aus dem Data-URL-Kopf). */
+export function dataUrlToBlob(s) {
+  const m = /^data:([^;,]+)?(;base64)?,/.exec(s);
+  const type = m?.[1] || 'image/png';
+  const b64 = m ? s.slice(m[0].length) : s;
+  const bin = atob(b64.replace(/\s+/g, ''));
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type });
+}
+
+/** Pixel pro Feld einer Ebene aus ihren Bildmaßen (exakt passend, ggf. leicht rechteckig). */
+export function levelGridFor(width, height, cols, rows) {
+  const sx = width / cols;
+  const sy = height / rows;
+  const square = Math.abs(sx - sy) / Math.max(sx, sy) < 0.005;
+  return square
+    ? { size: (sx + sy) / 2, sizeX: null, sizeY: null, offsetX: 0, offsetY: 0, sx: (sx + sy) / 2, sy: (sx + sy) / 2 }
+    : { size: (sx + sy) / 2, sizeX: sx, sizeY: sy, offsetX: 0, offsetY: 0, sx, sy };
+}

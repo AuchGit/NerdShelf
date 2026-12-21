@@ -9,6 +9,9 @@ import { useVtt, useIsDM } from '../state/useVtt';
 import { addMap, setActiveMap, setViewedMap, setMapPlayerVisible, addWalls, addLights, removeMap, updateMap } from '../state/actions';
 import { importMapImage } from '../lib/mapImage';
 import { parseUvtt } from '../lib/uvtt';
+import { isNsMap } from '../lib/nsMap';
+import { importNsMap } from '../lib/nsMapImport';
+import { toast } from '../lib/toast';
 import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/mapStorage';
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { persistMapDurable } from '../lib/persistMap';
@@ -23,6 +26,7 @@ export default function MapManager() {
   const uvttRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [progress, setProgress] = useState(null);
 
   const onPick = async (e) => {
     const file = e.target.files?.[0];
@@ -72,8 +76,27 @@ export default function MapManager() {
     e.target.value = '';
     if (!file) return;
     setBusy(true); setErr(null);
+    let data;
+    try { data = JSON.parse(await file.text()); }
+    catch { setErr('Kartendatei konnte nicht gelesen werden (kein gültiges JSON).'); setBusy(false); return; }
+    // NerdShelf-Kartendatei: komplettes Setup inkl. Ebenen, Fenster, Übergänge.
+    if (isNsMap(data)) {
+      try {
+        const { warnings, counts } = await importNsMap(data, campaignId, setProgress);
+        toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder.`, 'success');
+        if (warnings.length) {
+          console.warn('[vtt] nsmap warnings', warnings);
+          setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);
+        }
+      } catch (e2) {
+        setErr('Import fehlgeschlagen:\n' + e2.message);
+      } finally {
+        setBusy(false); setProgress(null);
+      }
+      return;
+    }
     try {
-      const { name, blob, hash, width, height, gridSize, walls, lights } = await parseUvtt(file);
+      const { name, blob, hash, width, height, gridSize, walls, lights } = await parseUvtt(file, data);
       const { imagePath, imageUrl } = await uploadMapImage(campaignId, blob, hash);
       const id = addMap({ name, imageUrl, imagePath, width, height, grid: { size: gridSize } });
       setActiveMap(id);
@@ -114,16 +137,17 @@ export default function MapManager() {
   return (
     <>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={onPick} />
-      <input ref={uvttRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt,application/json" hidden onChange={onPickUvtt} />
+      <input ref={uvttRef} type="file" accept=".nsmap,.uvtt,.dd2vtt,.df2vtt,.json,application/json" hidden onChange={onPickUvtt} />
       <div style={{ display: 'flex', gap: 6 }}>
         <Button size="sm" fullWidth disabled={busy} onClick={() => fileRef.current?.click()}>
-          {busy ? 'Importiere… (große Bilder brauchen einen Moment)' : '+ Bild-Map'}
+          {busy ? (progress || 'Importiere… (große Bilder brauchen einen Moment)') : '+ Bild-Map'}
         </Button>
-        <Button size="sm" variant="secondary" fullWidth disabled={busy} onClick={() => uvttRef.current?.click()} title="Universal VTT (.uvtt/.dd2vtt) inkl. Wände & Türen">
-          + UVTT
+        <Button size="sm" variant="secondary" fullWidth disabled={busy} onClick={() => uvttRef.current?.click()}
+          title="NerdShelf-Kartendatei (.nsmap) mit komplettem Setup — Ebenen, Wände, Türen, Fenster, Lichter, Treppen/Leitern/Portale — oder Universal VTT (.uvtt/.dd2vtt)">
+          + Kartendatei
         </Button>
       </div>
-      {err && <p style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)' }}>{err}</p>}
+      {err && <p style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)', whiteSpace: 'pre-line' }}>{err}</p>}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
         {maps.length === 0 && <p style={S.muted}>Noch keine Maps.</p>}

@@ -13,8 +13,10 @@
 // addWalls directly — the wall/door/grid model matches UVTT 1:1.
 import { importMapImage } from './mapImage';
 
-export async function parseUvtt(file) {
-  const data = JSON.parse(await file.text());
+// `parsed` (optional): schon gelesenes JSON — der Datei-Import prüft vorher,
+// ob es eine NerdShelf-Kartendatei ist, und liest große Dateien nur einmal.
+export async function parseUvtt(file, parsed) {
+  const data = parsed || JSON.parse(await file.text());
   const res = data.resolution || {};
   const ppg = res.pixels_per_grid || 70;
   const cells = res.map_size || { x: 0, y: 0 };

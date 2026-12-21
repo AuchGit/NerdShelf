@@ -1,0 +1,403 @@
+# NerdShelf-Kartendatei (`.nsmap`)
+
+Eine `.nsmap`-Datei enthält eine **komplett eingerichtete Karte** für den
+Spieltisch (VTT) von NerdShelf in einer einzigen Datei:
+
+- alle Ebenen (Stockwerke, Keller, …) mit ihren Kartenbildern,
+- Raster,
+- Wände, Türen, Fenster, Zäune, Büsche, Schattenwände,
+- Lichtquellen,
+- schwieriges Gelände und Kletterflächen,
+- magische Dunkelheit,
+- Treppen, Leitern und Portale zwischen und auf den Ebenen,
+- die Licht- und Nebel-Einstellungen der Karte.
+
+Import im Spieltisch: Panel **🗺 Karten → + Kartendatei**. Danach fehlen nur
+noch Spielerfiguren und NSCs.
+
+In diesem Ordner:
+
+| Datei           | Inhalt                                                                  |
+|-----------------|-------------------------------------------------------------------------|
+| `README.md`     | diese Beschreibung                                                      |
+| `vorlage.nsmap` | kleine, gültige Beispieldatei mit allen Bausteinen, direkt importierbar |
+| `nsmap.py`      | Python-Hilfsskript: Dateien bauen, prüfen, Vorschau, Konverter          |
+
+---
+
+## 1. Grundregeln
+
+1. **Die Datei ist JSON** (UTF-8). Endung `.nsmap`; `.json` wird beim Import
+   ebenfalls angenommen.
+2. **Alle Positionen stehen in Feldern, nicht in Pixeln.** `(0, 0)` ist die
+   linke obere Ecke des Bildes, x wächst nach rechts, y nach unten.
+   `[3, 2]` ist die Ecke zwischen Spalte 2/3 und Zeile 1/2; die Mitte des
+   Feldes in Spalte 3, Zeile 2 ist `[3.5, 2.5]`.
+3. **Ein Feld = 5 ft.** Lichtreichweiten stehen in ft, Dunkelflächen-Radien in
+   Feldern.
+4. **Das Raster ergibt sich aus der Feldzahl.** `grid.cols × grid.rows` Felder
+   decken das ganze Bild ab. Pixel pro Feld = Bildbreite / `cols`. Das
+   Seitenverhältnis des Bildes muss deshalb `cols : rows` sein. Bei mehr als
+   3 % Abweichung warnt der Import, weil das Raster sonst gestaucht wird.
+5. **Ganzzahlige Pixel pro Feld** sind ideal, etwa 40 × 30 Felder bei 50 px,
+   also 2000 × 1500 px. Das Bild wird auf höchstens 4096 px Kantenlänge
+   verkleinert. Darüber lohnt sich nichts.
+
+---
+
+## 2. Aufbau
+
+```json
+{
+  "format": "nerdshelf-map",
+  "version": 1,
+  "name": "Waldtaverne",
+  "grid": { "cols": 40, "rows": 30, "color": "#000000", "opacity": 0.2 },
+  "settings": { "light": "dim", "roomsDark": true, "fog": "dynamic" },
+  "levels": [
+    { "id": "eg", "name": "Erdgeschoss", "floor": 0, "image": "data:image/jpeg;base64,…",
+      "walls": [], "lights": [], "terrain": [], "darkness": [] }
+  ],
+  "transitions": []
+}
+```
+
+| Feld          | Pflicht | Bedeutung                                       |
+|---------------|---------|-------------------------------------------------|
+| `format`      | ja      | immer `"nerdshelf-map"`                         |
+| `version`     | nein    | `1`                                             |
+| `name`        | nein    | Name der Karte im Spieltisch                    |
+| `grid`        | ja      | Feldzahl und Aussehen des Rasters (Abschnitt 3) |
+| `settings`    | nein    | Licht und Nebel (Abschnitt 4)                   |
+| `levels`      | ja      | Ebenen, mindestens eine mit Bild (Abschnitt 5)  |
+| `transitions` | nein    | Treppen, Leitern, Portale (Abschnitt 10)        |
+
+Unbekannte Felder werden ignoriert.
+
+---
+
+## 3. `grid`
+
+| Feld        | Typ   | Standard  | Bedeutung                              |
+|-------------|-------|-----------|----------------------------------------|
+| `cols`      | Zahl  | Pflicht   | Felder in der Breite                   |
+| `rows`      | Zahl  | Pflicht   | Felder in der Höhe                     |
+| `color`     | Farbe | `#000000` | Linienfarbe                            |
+| `opacity`   | 0–1   | `0.35`    | Deckkraft der Linien                   |
+| `thickness` | 0.5–6 | `1`       | Linienstärke                           |
+| `style`     | Text  | `solid`   | `solid`, `dashed` oder `dotted`        |
+
+---
+
+## 4. `settings`
+
+| Feld          | Werte                                         | Bedeutung                                                                                                |
+|---------------|-----------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| `light`       | `bright`, `dim`, `dark`                       | Grundhelligkeit draußen: Tag, Dämmerung, Nacht                                                           |
+| `roomsDark`   | `true`/`false`                                | Geschlossene Räume sind innen dunkel, bis Licht hineinfällt (Lampen, offene Türen, Fenster)               |
+| `fog`         | `dynamic`, `none`                             | Nebel des Krieges per Sichtlinie oder aus                                                                |
+| `lighting`    | `true`/`false`                                | Licht-System der Karte an/aus                                                                            |
+| `worldShadow` | `true`/`false`                                | Sonnenschatten: Wände werfen Schatten in eine Richtung                                                   |
+| `sunFrom`     | `N` `NE` `E` `SE` `S` `SW` `W` `NW` oder Grad | Woher die Sonne scheint (oben auf dem Bild = Norden). Grad: 0 = von rechts, 90 = von unten, im Uhrzeigersinn |
+| `contrast`    | 0–1                                           | Licht-Kontrast                                                                                           |
+| `softness`    | 0–12                                          | Weichzeichnung der Lichtkanten                                                                           |
+
+Sonnenschatten fallen bis zum Kartenrand. Für Karten mit viel Fläche um ein
+Gebäude wirkt `worldShadow: false` meist ruhiger.
+
+---
+
+## 5. `levels`
+
+```json
+{ "id": "og", "name": "Obergeschoss", "floor": 1, "image": "data:image/png;base64,…",
+  "walls": [ … ], "lights": [ … ], "terrain": [ … ], "darkness": [ … ] }
+```
+
+| Feld       | Bedeutung                                                                                                    |
+|------------|--------------------------------------------------------------------------------------------------------------|
+| `id`       | frei wählbar, eindeutig; damit verweisen Übergänge auf die Ebene                                             |
+| `name`     | Anzeigename                                                                                                  |
+| `floor`    | Stockwerk als ganze Zahl: 0 = Erdgeschoss, 1, 2 … darüber, -1, -2 … darunter                                 |
+| `image`    | Kartenbild als Data-URL (`data:image/png;base64,…`, JPEG oder WebP)                                          |
+| `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9)                                                                         |
+
+- Die Ebene mit `floor: 0` ist die **Basis-Ebene** und **braucht ein Bild**.
+  Gibt es keine, wird die erste Ebene zur Basis.
+- Weitere Ebenen können ein eigenes Bild haben, das ist der Normalfall bei
+  Stockwerken. Ohne Bild teilen sie das Bild der Basis-Ebene, etwa für eine
+  Dachebene über demselben Grundriss.
+- Alle Bilder sollten dasselbe Seitenverhältnis `cols : rows` haben. Am
+  einfachsten sind gleich große Bilder für alle Ebenen.
+- Auf dem Bild eines Obergeschosses ist der Bereich außerhalb des Gebäudes
+  am besten der abgedunkelte Boden darunter oder einfach dunkel.
+
+---
+
+## 6. Wände (`walls`)
+
+Eine Wand ist ein **Linienzug** über Feld-Koordinaten:
+
+```json
+{ "type": "wall", "points": [[12, 6], [28, 6], [28, 18], [12, 18]], "closed": true }
+```
+
+- `points`: zwei oder mehr Punkte; alternativ `"from": [x, y], "to": [x, y]`.
+- `closed: true` verbindet den letzten Punkt wieder mit dem ersten.
+- Wände liegen normalerweise **auf Feldkanten** (ganze Zahlen). Bruchteile sind
+  erlaubt, etwa für schräge oder runde Wände.
+
+### Typen
+
+| `type`    | blockiert Bewegung | blockiert Licht | blockiert Sicht | typische Verwendung                                                       |
+|-----------|:------------------:|:---------------:|:---------------:|---------------------------------------------------------------------------|
+| `wall`    |         ja         |       ja        |       ja        | Mauern, Felswände                                                         |
+| `door`    | ja, wenn zu        | ja, wenn zu     | ja, wenn zu     | Türen, Tore, Falltüren in Wänden                                          |
+| `window`  |         ja         | ja, wenn zu und klar |  nein      | Fenster: Sicht geht immer durch, Licht nur offen oder durch Milch-/Buntglas |
+| `fence`   |         ja         |      nein       |      nein       | Zäune, Geländer, Brunnenrand, Abgründe, Wasserkanten mit Durchsicht       |
+| `cover`   |        nein        |       ja        | ja, von außen   | Büsche, Hecken, Vorhänge: man kann hinein, wer drinsteht, sieht hinaus     |
+| `shadow`  |        nein        |       ja        |      nein       | Dinge, die nur Schatten werfen (Säulen, Baumkronen)                        |
+
+`railing` ist ein Synonym für `fence`. Die internen Namen `both` (= `wall`)
+und `movement` (= `fence`) werden ebenfalls angenommen.
+
+### Türen und Fenster
+
+```json
+{ "type": "door",   "from": [18, 18], "to": [20, 18] }
+{ "type": "door",   "from": [25, 13], "to": [26, 13], "locked": true }
+{ "type": "window", "from": [14, 18], "to": [15, 18] }
+```
+
+- **Türen und Fenster liegen AUF einer durchgehenden Wand.** Die Wand wird
+  ohne Lücke gezeichnet, die Tür liegt mit Anfang und Ende genau auf ihr. Der
+  Spieltisch schneidet die Öffnung selbst heraus. Eine Lücke in der Wand ist
+  nicht nötig und auch kein Fehler.
+- Eine Tür ist meist 1 Feld breit, ein Haupteingang 2 Felder. Mehr als
+  3 Felder ergibt eine Warnung.
+- `open: true` heißt: anfangs offen. Eine offene Tür blockiert nichts.
+- `locked: true` heißt verriegelt: Spieler können die Tür oder das Fenster
+  nicht selbst öffnen, die Spielleitung schon.
+- **Fenster und Licht:** Ein geschlossenes Fenster aus klarem Glas wirkt für
+  Licht wie ein Fensterladen: Man sieht hindurch, aber Licht kommt nicht
+  durch. Licht fällt durch
+  - ein offenes Fenster (`open: true`) ungehindert,
+  - Milchglas (`milky: true`) eine Stufe gedämpft,
+  - Buntglas (`color: "#88ccff"`) gedämpft und eingefärbt.
+
+  Soll ein beleuchtetes Haus nach außen leuchten oder Tageslicht in einen
+  Raum fallen, braucht es also offene Fenster, Milchglas oder Buntglas.
+
+### Weitere Eigenschaften (alle Typen, optional)
+
+| Feld         | Bedeutung                                                                                                     |
+|--------------|---------------------------------------------------------------------------------------------------------------|
+| `heightFt`   | Wandhöhe in ft. Niedrige Wände (Mäuerchen) verdecken nur, wer tiefer steht; Lichter mit größerer Höhe scheinen darüber |
+| `noRoof`     | `true`: die geschlossene Form hat kein Dach. Sie gilt nicht als dunkler Raum, erhöhte Figuren sehen hinein. Siehe unten |
+| `seeThrough` | `true`: das Innere einer geschlossenen Form ist von außen einsehbar, der Schatten fällt nur dahinter (niedrige Mauer, Geländer) |
+| `seeOutFt`   | Durchsehen ab Nähe: Wer näher als so viele ft an der Wand steht, sieht hindurch (Busch, Hecke). 0 = nie       |
+| `seeFarFt`   | nur mit `seeOutFt`: so weit (ft) sieht man beim Durchsehen hinter die Wand. Fehlt = unbegrenzt               |
+| `blocks`     | Verhalten einzeln überschreiben: `{ "move": true, "light": false, "sight": false }`                           |
+
+### Wichtig: `noRoof` bei geschlossenen Formen im Freien
+
+Mit `roomsDark: true` gilt **jede geschlossene Fläche aus Wänden als Raum** und
+ist innen dunkel. Bei Häusern ist das gewollt. Bei Büschen, einem Zaun um
+einen Brunnen, einer Hecke um einen Garten oder einer Mauer um einen Hof ist
+es falsch. Solche Formen bekommen `"noRoof": true`:
+
+```json
+{ "type": "cover", "points": [[9.5, 8], [10.5, 9], [9.5, 10], [8.5, 9]], "closed": true, "noRoof": true }
+```
+
+`nsmap.py` setzt `noRoof` bei geschlossenen `fence`-, `cover`- und
+`shadow`-Zügen automatisch.
+
+---
+
+## 7. Lichter (`lights`)
+
+```json
+{ "at": [16.5, 14], "preset": "lantern" }
+{ "at": [12.7, 15], "bright": 10, "dim": 25, "color": "#ff9a4d", "switchable": false }
+{ "at": [19, 8], "preset": "candle", "on": false }
+```
+
+| Feld         | Bedeutung                                                                                     |
+|--------------|-----------------------------------------------------------------------------------------------|
+| `at`         | Position in Feldern; Feldmitte = `.5`                                                         |
+| `preset`     | `torch` (20/40 ft), `lantern` (30/60 ft), `candle` (5/10 ft): Reichweiten, Farbe und Symbol    |
+| `bright`     | Reichweite helles Licht in ft (überschreibt das Preset)                                       |
+| `dim`        | Reichweite dämmriges Licht in ft, mindestens so groß wie `bright`                             |
+| `color`      | Lichtfarbe, z. B. `#ffb866`                                                                   |
+| `on`         | `false` = anfangs aus                                                                         |
+| `switchable` | `true` = Spieler dürfen es an- und ausschalten                                                |
+| `icon`       | Symbol auf der Karte: `torch`, `lantern`, `candle` oder `switch` (Lichtschalter)              |
+| `heightFt`   | Höhe der Lichtquelle in ft (scheint über niedrigere Wände)                                    |
+
+Ohne Preset und ohne Werte: 20/40 ft, warmweiß.
+
+Ein Licht gehört zu der Ebene, in deren `lights` es steht. Damit Licht einen
+Raum erhellt, sollte es **innerhalb** der Raumwände stehen, nicht genau auf
+einer Wand.
+
+---
+
+## 8. Gelände (`terrain`)
+
+```json
+{ "kind": "difficult", "cells": [[28, 21], [29, 21], [30, 21]] }
+{ "kind": "difficult", "rects": [[27, 20, 6, 5]] }
+{ "kind": "climb", "heightFt": 10, "rects": [[5, 5, 3, 2]] }
+```
+
+| Feld       | Bedeutung                                                                                          |
+|------------|----------------------------------------------------------------------------------------------------|
+| `kind`     | `difficult` (schwieriges Gelände: Wasser, Gestrüpp, Geröll) oder `climb` (erhöhte Fläche zum Klettern) |
+| `cells`    | einzelne Felder als `[Spalte, Zeile]`                                                              |
+| `rects`    | Rechtecke als `[Spalte, Zeile, Breite, Höhe]` in Feldern                                           |
+| `heightFt` | nur `climb`: Höhe in ft (Standard 5)                                                               |
+| `visible`  | `false` = für Spieler nicht markiert                                                               |
+
+---
+
+## 9. Magische Dunkelheit (`darkness`)
+
+```json
+{ "at": [30.5, 8.5], "radius": 3 }
+```
+
+Kreisfläche, in der kein Licht wirkt. Der Radius steht in Feldern.
+
+---
+
+## 10. Übergänge (`transitions`)
+
+Treppen, Leitern und Portale verbinden **Felder**, auf derselben oder auf
+verschiedenen Ebenen.
+
+```json
+{ "kind": "stairs", "name": "Treppe",
+  "from": { "level": "eg", "cell": [14, 8] }, "to": { "level": "og", "cell": [14, 8] } }
+{ "kind": "ladder", "name": "Leiter zum Keller",
+  "from": { "level": "eg", "cell": [26, 7] }, "to": { "level": "keller", "cell": [26, 7] } }
+{ "kind": "portal", "name": "Feenring", "oneWay": true,
+  "from": { "level": "eg", "cell": [24, 23] }, "to": { "level": "keller", "cell": [21, 12] } }
+```
+
+| Feld      | Bedeutung                                                                    |
+|-----------|------------------------------------------------------------------------------|
+| `kind`    | `stairs`, `ladder` oder `portal`                                             |
+| `from/to` | `level` = `id` einer Ebene, `cell` = `[Spalte, Zeile]` (ganze Felder)        |
+| `name`    | Anzeigename                                                                  |
+| `oneWay`  | `true` = nur von `from` nach `to`; sonst in beide Richtungen                 |
+
+- Die Verbindung gilt in beide Richtungen, es sei denn `oneWay: true`. Für
+  den Rückweg also **keinen** zweiten Eintrag anlegen.
+- Treppen und Leitern verbinden verschiedene Ebenen. Für Sprünge auf
+  derselben Ebene ist `portal` gedacht.
+- Ein Feld kann mehrere Verbindungen haben, zum Beispiel ein Treppenhaus mit
+  Keller, Erdgeschoss und Obergeschoss. Wer das Feld betritt, wählt dann das
+  Ziel. Alle Verbindungen eines Feldes müssen dieselbe `kind` haben.
+- Bei Treppen über zwei Ebenen liegt das Feld meist an derselben Stelle,
+  damit der Grundriss übereinanderpasst.
+
+---
+
+## 11. Prüfliste
+
+- [ ] `format` ist `"nerdshelf-map"`, `grid.cols`/`grid.rows` sind gesetzt.
+- [ ] Jedes Bild hat das Seitenverhältnis `cols : rows`.
+- [ ] Die Basis-Ebene (`floor: 0`) hat ein Bild.
+- [ ] Wände liegen dort, wo im Bild Wände sind (gleiche Feld-Koordinaten).
+- [ ] Türen und Fenster liegen **auf** einer durchgehenden Wand.
+- [ ] Geschlossene Formen im Freien haben `noRoof: true`.
+- [ ] Jeder Raum ist über mindestens eine Tür erreichbar.
+- [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen.
+- [ ] Übergänge verweisen auf vorhandene Ebenen-`id`s, das Feld ist im Bild
+      als Treppe, Leiter oder Portal erkennbar.
+- [ ] `python nsmap.py check karte.nsmap` meldet `OK`.
+
+---
+
+## 12. `nsmap.py`
+
+Python 3, nur Standardbibliothek. Für Vorschaubilder und Bilder aus Pillow wird
+[Pillow](https://pypi.org/project/pillow/) gebraucht (`pip install pillow`).
+
+### Prüfen und ansehen
+
+```
+python nsmap.py check   karte.nsmap
+python nsmap.py preview karte.nsmap -o vorschau.png
+```
+
+`check` wendet dieselben Regeln an wie der Import im Spieltisch und gibt eine
+Übersicht aus. `preview` zeichnet alle Ebenen nebeneinander. Darauf sind
+Wände rot, Türen gelb, Fenster türkis, Zäune blau, Büsche grün und
+Schattenwände lila. Lichter erscheinen als Kreis mit ihrer dämmrigen
+Reichweite, Übergänge als lila Feld mit Buchstabe, Gelände als Fläche.
+
+### Als Bibliothek
+
+```python
+from nsmap import NsMap
+
+m = NsMap("Wachturm", cols=20, rows=16, opacity=0.25)
+m.settings(light="dark", roomsDark=True, fog="dynamic")
+
+eg = m.level("eg", "Erdgeschoss", 0, image="eg.png")    # Pfad, Bytes oder PIL.Image
+eg.room(5, 4, 10, 8)                                    # geschlossener Raum 10x8 Felder
+eg.door((9, 12), (11, 12))                              # Tür auf der Südwand
+eg.window((15, 7), (15, 8))
+eg.cover([(2, 2), (3, 2), (3, 3), (2, 3)], closed=True) # Busch, noRoof automatisch
+eg.light((10, 8), preset="torch")
+eg.terrain("difficult", rects=[[1, 12, 3, 3]])
+
+og = m.level("og", "Turmzimmer", 1, image="og.png")
+og.room(5, 4, 10, 8)
+m.transition("stairs", ("eg", (6, 5)), ("og", (6, 5)), name="Wendeltreppe")
+
+m.save("wachturm.nsmap")                                # prüft vorher, bricht bei Fehlern ab
+```
+
+PIL-Bilder ohne Transparenz werden als JPEG eingebettet, mit Transparenz als
+PNG.
+
+### Aus anderen Formaten umwandeln
+
+**Universal VTT** (`.uvtt`, `.dd2vtt`, `.df2vtt`, wie sie viele
+Karten-Editoren exportieren). Jede Datei wird eine Ebene:
+
+```
+python nsmap.py from-uvtt erdgeschoss.dd2vtt obergeschoss.dd2vtt \
+    --names "Erdgeschoss,Obergeschoss" --floors "0,1" --name "Gasthaus" -o gasthaus.nsmap
+```
+
+Übernommen werden Bild, Raster, Wände, Türen (offen oder zu), Lichter und die
+Umgebungshelligkeit. Alle Dateien brauchen dieselbe Feldzahl.
+
+**Foundry VTT** (exportierte Szene als JSON plus Hintergrundbild):
+
+```
+python nsmap.py from-foundry szene.json --image hintergrund.webp -o szene.nsmap
+```
+
+Übernommen werden Raster, der Rand um die Szene (padding) und die Verschiebung
+des Hintergrunds. Wände werden nach ihren Bewegungs-, Sicht- und
+Lichteinstellungen zu Wand, Tür (offen, zu, abgeschlossen), Fenster, Zaun,
+Busch oder Schattenwand. Lichter werden mit Reichweite und Farbe übernommen.
+
+Nach dem Umwandeln lohnt sich `preview`, danach können Ebenen, Fenster,
+Übergänge oder Gelände mit der Bibliothek ergänzt werden:
+
+```python
+from nsmap import NsMap
+m = NsMap.load("gasthaus.nsmap")
+m.transition("stairs", ("l0", (4, 6)), ("l1", (4, 6)), name="Treppe")
+m.save("gasthaus.nsmap")
+```
+
+Weitere Formate lassen sich nach demselben Muster anbinden: Bild einlesen,
+Pixel durch Pixel-pro-Feld teilen und Feld-Koordinaten in `NsMap`/`Level`
+schreiben.

@@ -1,0 +1,615 @@
+#!/usr/bin/env python3
+"""nsmap.py - NerdShelf-Kartendateien (.nsmap) bauen, pruefen, ansehen und konvertieren.
+
+Format-Beschreibung: README.md in diesem Ordner.
+Nur Standardbibliothek; Pillow (pip install pillow) wird fuer `preview`
+und fuer Bilder als PIL.Image gebraucht.
+
+Kommandozeile:
+  python nsmap.py check   karte.nsmap
+  python nsmap.py preview karte.nsmap [-o vorschau.png]
+  python nsmap.py from-uvtt eg.dd2vtt [og.dd2vtt ...] [--names "Erdgeschoss,Obergeschoss"]
+                           [--floors "0,1"] [--name "Karte"] -o karte.nsmap
+  python nsmap.py from-foundry szene.json --image hintergrund.webp [--name "Karte"] -o karte.nsmap
+
+Als Bibliothek:
+  from nsmap import NsMap
+  m = NsMap("Taverne", cols=30, rows=20)
+  eg = m.level("eg", "Erdgeschoss", 0, image="eg.png")
+  eg.room(5, 4, 12, 8)                      # geschlossener Raum
+  eg.door((10, 4), (11, 4))                 # Tuer AUF der Wand
+  eg.window((17, 6), (17, 7))
+  eg.light((8.5, 7.5), preset="torch")
+  og = m.level("og", "Obergeschoss", 1, image="og.png")
+  m.transition("stairs", ("eg", (15, 10)), ("og", (15, 10)), name="Treppe")
+  m.save("taverne.nsmap")                   # prueft vorher
+"""
+import argparse
+import base64
+import json
+import math
+import os
+import struct
+import sys
+
+FORMAT = "nerdshelf-map"
+VERSION = 1
+
+WALL_TYPES = ("wall", "door", "window", "fence", "cover", "shadow")
+LIGHT_PRESETS = {  # wie im Spieltisch: hell / daemmrig in ft
+    "torch": (20, 40, "#ffb866"),
+    "lantern": (30, 60, "#ffd9a0"),
+    "candle": (5, 10, "#ffe0b0"),
+}
+LIGHT_ICONS = ("switch", "torch", "lantern", "candle")
+TRANSITION_KINDS = ("stairs", "ladder", "portal")
+COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+
+
+# --------------------------------------------------------------- Bilder ----
+def _mime(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def image_size(data):
+    """(breite, hoehe) fuer PNG/JPEG/WebP ohne Pillow; None wenn unbekannt."""
+    mime = _mime(data)
+    try:
+        if mime == "image/png":
+            return struct.unpack(">II", data[16:24])
+        if mime == "image/webp":
+            chunk = data[12:16]
+            if chunk == b"VP8X":
+                w = 1 + int.from_bytes(data[24:27], "little")
+                h = 1 + int.from_bytes(data[27:30], "little")
+                return w, h
+            if chunk == b"VP8L":
+                b = int.from_bytes(data[21:25], "little")
+                return (b & 0x3FFF) + 1, ((b >> 14) & 0x3FFF) + 1
+            if chunk == b"VP8 ":
+                w, h = struct.unpack("<HH", data[26:30])
+                return w & 0x3FFF, h & 0x3FFF
+        if mime == "image/jpeg":
+            i = 2
+            while i < len(data):
+                if data[i] != 0xFF:
+                    i += 1
+                    continue
+                marker = data[i + 1]
+                seglen = struct.unpack(">H", data[i + 2:i + 4])[0]
+                if marker in (0xC0, 0xC1, 0xC2):
+                    h, w = struct.unpack(">HH", data[i + 5:i + 9])
+                    return w, h
+                i += 2 + seglen
+    except Exception:
+        return None
+    return None
+
+
+def to_data_url(image, quality=90):
+    """Pfad, Bytes oder PIL.Image -> data:-URL.
+    PIL-Bilder ohne Transparenz werden als JPEG gespeichert (kleinere Datei),
+    mit Transparenz als PNG."""
+    if image is None:
+        return None
+    if isinstance(image, str) and image.startswith("data:"):
+        return image
+    if hasattr(image, "save"):  # PIL.Image
+        import io
+        buf = io.BytesIO()
+        if image.mode in ("RGBA", "LA", "P"):
+            image.save(buf, format="PNG", optimize=True)
+        else:
+            image.convert("RGB").save(buf, format="JPEG", quality=quality, optimize=True)
+        data = buf.getvalue()
+    elif isinstance(image, (bytes, bytearray)):
+        data = bytes(image)
+    else:
+        with open(image, "rb") as f:
+            data = f.read()
+    mime = _mime(data)
+    if not mime:
+        raise ValueError("Bild muss PNG, JPEG oder WebP sein")
+    return "data:%s;base64,%s" % (mime, base64.b64encode(data).decode("ascii"))
+
+
+def data_url_bytes(url):
+    if not url:
+        return None
+    b64 = url.split(",", 1)[1] if url.startswith("data:") else url
+    return base64.b64decode(b64)
+
+
+# --------------------------------------------------------------- Bauen -----
+def _p(p):
+    return [round(float(p[0]), 4), round(float(p[1]), 4)]
+
+
+class Level:
+    def __init__(self, data):
+        self.d = data
+
+    def _wall(self, kind, points, closed=False, **props):
+        w = {"type": kind, "points": [_p(p) for p in points]}
+        if closed:
+            w["closed"] = True
+        w.update({k: v for k, v in props.items() if v is not None})
+        self.d.setdefault("walls", []).append(w)
+        return w
+
+    def wall(self, points, closed=False, **props):
+        return self._wall("wall", points, closed, **props)
+
+    def room(self, x, y, w, h, **props):
+        """Geschlossener rechteckiger Raum (Wand entlang der Feldkanten)."""
+        return self.wall([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], closed=True, **props)
+
+    # Geschlossene Zaun-/Busch-/Schatten-Zuege stehen meist im Freien: ohne
+    # noRoof wuerde "Raeume dunkel" ihr Inneres wie einen Raum abdunkeln.
+    def fence(self, points, closed=False, **props):
+        if closed:
+            props.setdefault("noRoof", True)
+        return self._wall("fence", points, closed, **props)
+
+    def cover(self, points, closed=False, **props):
+        if closed:
+            props.setdefault("noRoof", True)
+        return self._wall("cover", points, closed, **props)
+
+    def shadow(self, points, closed=False, **props):
+        if closed:
+            props.setdefault("noRoof", True)
+        return self._wall("shadow", points, closed, **props)
+
+    def door(self, a, b, open=False, locked=False, **props):
+        return self._wall("door", [a, b], open=open or None, locked=locked or None, **props)
+
+    def window(self, a, b, open=False, milky=False, color=None, **props):
+        return self._wall("window", [a, b], open=open or None, milky=milky or None, color=color, **props)
+
+    def light(self, at, preset=None, bright=None, dim=None, color=None, on=None,
+              switchable=None, icon=None, height_ft=None):
+        l = {"at": _p(at)}
+        for k, v in (("preset", preset), ("bright", bright), ("dim", dim), ("color", color), ("on", on),
+                     ("switchable", switchable), ("icon", icon), ("heightFt", height_ft)):
+            if v is not None:
+                l[k] = v
+        self.d.setdefault("lights", []).append(l)
+        return l
+
+    def terrain(self, kind, cells=None, rects=None, height_ft=None, visible=True):
+        t = {"kind": kind}
+        if cells:
+            t["cells"] = [[int(c), int(r)] for c, r in cells]
+        if rects:
+            t["rects"] = [[int(v) for v in r] for r in rects]
+        if height_ft is not None:
+            t["heightFt"] = height_ft
+        if not visible:
+            t["visible"] = False
+        self.d.setdefault("terrain", []).append(t)
+        return t
+
+    def darkness(self, at, radius):
+        self.d.setdefault("darkness", []).append({"at": _p(at), "radius": radius})
+
+
+class NsMap:
+    def __init__(self, name, cols, rows, **grid_style):
+        self.d = {"format": FORMAT, "version": VERSION, "name": name,
+                  "grid": dict({"cols": int(cols), "rows": int(rows)}, **grid_style),
+                  "settings": {}, "levels": [], "transitions": []}
+
+    @classmethod
+    def load(cls, path):
+        m = cls.__new__(cls)
+        with open(path, encoding="utf-8") as f:
+            m.d = json.load(f)
+        return m
+
+    def settings(self, **kw):
+        """light, roomsDark, fog, lighting, worldShadow, sunFrom, contrast, softness"""
+        self.d["settings"].update(kw)
+
+    def level(self, id, name, floor, image=None):
+        lv = {"id": id, "name": name, "floor": int(floor)}
+        if image is not None:
+            lv["image"] = to_data_url(image)
+        self.d["levels"].append(lv)
+        return Level(lv)
+
+    def get_level(self, id):
+        for lv in self.d["levels"]:
+            if lv.get("id") == id:
+                return Level(lv)
+        raise KeyError(id)
+
+    def transition(self, kind, a, b, name="", one_way=False):
+        """a/b = (ebenen_id, (spalte, zeile))"""
+        t = {"kind": kind, "from": {"level": a[0], "cell": [int(a[1][0]), int(a[1][1])]},
+             "to": {"level": b[0], "cell": [int(b[1][0]), int(b[1][1])]}}
+        if name:
+            t["name"] = name
+        if one_way:
+            t["oneWay"] = True
+        self.d["transitions"].append(t)
+        return t
+
+    def validate(self):
+        return validate(self.d)
+
+    def save(self, path, strict=True):
+        errors, warnings = self.validate()
+        for w in warnings:
+            print("Hinweis:", w)
+        if errors and strict:
+            raise ValueError("Kartendatei ungueltig:\n  " + "\n  ".join(errors))
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(self.d, f, ensure_ascii=False, separators=(",", ":"))
+        return path
+
+
+# --------------------------------------------------------------- Pruefen ---
+def _pt(p):
+    if isinstance(p, (list, tuple)) and len(p) >= 2:
+        try:
+            return float(p[0]), float(p[1])
+        except (TypeError, ValueError):
+            return None
+    if isinstance(p, dict) and "x" in p and "y" in p:
+        return float(p["x"]), float(p["y"])
+    return None
+
+
+def validate(d):
+    """Gleiche Regeln wie der Import im Spieltisch. -> (fehler, hinweise)"""
+    E, W = [], []
+    if d.get("format") != FORMAT:
+        return ['format muss "%s" sein' % FORMAT], W
+    g = d.get("grid") or {}
+    cols, rows = g.get("cols"), g.get("rows")
+    if not (isinstance(cols, int) and cols >= 1 and isinstance(rows, int) and rows >= 1):
+        E.append("grid.cols/grid.rows fehlen (ganze Zahlen >= 1)")
+        cols = rows = 10 ** 9
+    s = d.get("settings") or {}
+    if "light" in s and s["light"] not in ("bright", "dim", "dark"):
+        W.append("settings.light: bright, dim oder dark")
+    if "fog" in s and s["fog"] not in ("dynamic", "none"):
+        W.append("settings.fog: dynamic oder none")
+    if "sunFrom" in s and not isinstance(s["sunFrom"], (int, float)) and str(s["sunFrom"]).upper() not in COMPASS:
+        W.append("settings.sunFrom: N, NE, E, SE, S, SW, W, NW oder Grad")
+
+    def inb(p):
+        return -0.5 <= p[0] <= cols + 0.5 and -0.5 <= p[1] <= rows + 0.5
+
+    levels = d.get("levels") or []
+    if not levels:
+        E.append("levels fehlt")
+    ids = set()
+    base = None
+    for i, lv in enumerate(levels):
+        lid = str(lv.get("id", "level%d" % i))
+        tag = 'Ebene "%s"' % (lv.get("name") or lid)
+        if lid in ids:
+            E.append("%s: id doppelt" % tag)
+        ids.add(lid)
+        if lv.get("floor", 0 if i == 0 else i) == 0 and base is None:
+            base = lv
+        img = lv.get("image")
+        if img:
+            data = data_url_bytes(img)
+            size = image_size(data) if data else None
+            if not size:
+                E.append("%s: image ist kein lesbares PNG/JPEG/WebP" % tag)
+            elif isinstance(cols, int) and cols < 10 ** 9:
+                want, have = cols / rows, size[0] / size[1]
+                if abs(have - want) / want > 0.03:
+                    W.append("%s: Bild %dx%d passt nicht zu %dx%d Feldern" % (tag, size[0], size[1], cols, rows))
+        for j, w in enumerate(lv.get("walls") or []):
+            wt = "%s, Wand %d" % (tag, j + 1)
+            if w.get("type", "wall") not in WALL_TYPES + ("both", "movement", "railing"):
+                E.append("%s: type %r unbekannt" % (wt, w.get("type")))
+            pts = w.get("points") or [w.get("from"), w.get("to")]
+            pts = [_pt(p) for p in pts]
+            if len(pts) < 2 or any(p is None for p in pts):
+                E.append("%s: points/from+to fehlen" % wt)
+            elif any(not inb(p) for p in pts):
+                W.append("%s: ausserhalb der Karte" % wt)
+            if w.get("type") in ("door", "window") and len(pts) == 2 and all(pts):
+                ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
+                if ln > 3:
+                    W.append("%s: Tuer/Fenster ist %.1f Felder lang" % (wt, ln))
+        for j, l in enumerate(lv.get("lights") or []):
+            p = _pt(l.get("at"))
+            if not p:
+                E.append("%s, Licht %d: at fehlt" % (tag, j + 1))
+            elif not inb(p):
+                W.append("%s, Licht %d: ausserhalb der Karte" % (tag, j + 1))
+            if l.get("preset") and l["preset"] not in LIGHT_PRESETS:
+                W.append("%s, Licht %d: preset unbekannt" % (tag, j + 1))
+            if l.get("icon") and l["icon"] not in LIGHT_ICONS:
+                W.append("%s, Licht %d: icon unbekannt" % (tag, j + 1))
+        for j, t in enumerate(lv.get("terrain") or []):
+            if t.get("kind") not in ("difficult", "climb"):
+                E.append("%s, Gelaende %d: kind difficult oder climb" % (tag, j + 1))
+            if not t.get("cells") and not t.get("rects"):
+                W.append("%s, Gelaende %d: keine Felder" % (tag, j + 1))
+        for j, dk in enumerate(lv.get("darkness") or []):
+            if not _pt(dk.get("at")) or not dk.get("radius"):
+                E.append("%s, Dunkelflaeche %d: at + radius noetig" % (tag, j + 1))
+    if base is None and levels:
+        base = levels[0]
+        W.append("keine Ebene mit floor 0 - die erste wird Basis")
+    if base is not None and not base.get("image"):
+        E.append('Basis-Ebene "%s": image fehlt' % base.get("name", base.get("id")))
+
+    used = {}
+    for j, t in enumerate(d.get("transitions") or []):
+        tt = "Uebergang %d" % (j + 1)
+        k = t.get("kind")
+        if k not in TRANSITION_KINDS:
+            E.append("%s: kind stairs, ladder oder portal" % tt)
+            continue
+        ends = []
+        for which in ("from", "to"):
+            e = t.get(which) or {}
+            if str(e.get("level")) not in ids:
+                E.append("%s: %s.level %r ist keine Ebene" % (tt, which, e.get("level")))
+            c = _pt(e.get("cell"))
+            if not c:
+                E.append("%s: %s.cell fehlt" % (tt, which))
+                continue
+            key = (str(e.get("level")), int(c[0]), int(c[1]))
+            if used.get(key, k) != k:
+                E.append("%s: Feld %s ist schon ein anderer Uebergangstyp" % (tt, key))
+            used[key] = k
+            if not (0 <= c[0] < cols and 0 <= c[1] < rows):
+                W.append("%s: %s ausserhalb der Karte" % (tt, which))
+            ends.append(key)
+        if len(ends) == 2 and ends[0] == ends[1]:
+            E.append("%s: from und to sind dasselbe Feld" % tt)
+        if k != "portal" and len(ends) == 2 and ends[0][0] == ends[1][0]:
+            W.append("%s: %s auf derselben Ebene - Portal gemeint?" % (tt, k))
+    return E, W
+
+
+def summary(d):
+    out = ['"%s": %dx%d Felder, %d Ebene(n)' % (d.get("name"), d["grid"]["cols"], d["grid"]["rows"], len(d.get("levels", [])))]
+    for lv in d.get("levels", []):
+        walls = lv.get("walls") or []
+        kinds = {}
+        for w in walls:
+            kinds[w.get("type", "wall")] = kinds.get(w.get("type", "wall"), 0) + 1
+        size = image_size(data_url_bytes(lv["image"])) if lv.get("image") else None
+        out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende' % (
+            lv.get("name"), lv.get("floor"), "%dx%d" % size if size else "-",
+            ", ".join("%d %s" % (n, k) for k, n in sorted(kinds.items())) or "keine Waende",
+            len(lv.get("lights") or []), len(lv.get("terrain") or [])))
+    out.append("  %d Uebergaenge" % len(d.get("transitions") or []))
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------- Vorschau --
+def preview(d, path, max_width=1600):
+    """Alle Ebenen nebeneinander mit Waenden, Tueren, Fenstern, Lichtern und Uebergaengen."""
+    import io
+    from PIL import Image, ImageDraw
+    cols, rows = d["grid"]["cols"], d["grid"]["rows"]
+    levels = d.get("levels") or []
+    base_img = next((lv.get("image") for lv in levels if lv.get("image")), None)
+    tiles = []
+    for lv in levels:
+        im = Image.open(io.BytesIO(data_url_bytes(lv.get("image") or base_img))).convert("RGB")
+        scale = min(1.0, (max_width / max(1, len(levels))) / im.width)
+        im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))))
+        sx, sy = im.width / cols, im.height / rows
+        dr = ImageDraw.Draw(im, "RGBA")
+        for c in range(cols + 1):
+            dr.line([(c * sx, 0), (c * sx, im.height)], fill=(0, 0, 0, 40))
+        for r in range(rows + 1):
+            dr.line([(0, r * sy), (im.width, r * sy)], fill=(0, 0, 0, 40))
+        P = lambda p: (p[0] * sx, p[1] * sy)  # noqa: E731
+        for t in lv.get("terrain") or []:
+            fill = (90, 170, 255, 70) if t.get("kind") == "difficult" else (255, 150, 60, 70)
+            cells = [tuple(c) for c in t.get("cells") or []]
+            for c0, r0, w, h in t.get("rects") or []:
+                cells += [(c0 + i, r0 + j) for i in range(w) for j in range(h)]
+            for c, r in cells:
+                dr.rectangle([c * sx, r * sy, (c + 1) * sx, (r + 1) * sy], fill=fill)
+        for dk in lv.get("darkness") or []:
+            x, y = P(_pt(dk["at"]))
+            rr = dk["radius"] * sx
+            dr.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(0, 0, 0, 120))
+        colors = {"wall": (255, 60, 60, 255), "both": (255, 60, 60, 255), "door": (255, 210, 60, 255),
+                  "window": (90, 210, 230, 255), "fence": (90, 170, 255, 255), "movement": (90, 170, 255, 255),
+                  "cover": (60, 180, 100, 255), "shadow": (140, 90, 240, 255)}
+        for w in lv.get("walls") or []:
+            pts = [_pt(p) for p in (w.get("points") or [w.get("from"), w.get("to")])]
+            if w.get("closed"):
+                pts.append(pts[0])
+            width = 4 if w.get("type") in ("door", "window") else 2
+            dr.line([P(p) for p in pts], fill=colors.get(w.get("type", "wall"), (255, 0, 255, 255)), width=width)
+        for l in lv.get("lights") or []:
+            x, y = P(_pt(l["at"]))
+            dim = l.get("dim", LIGHT_PRESETS.get(l.get("preset"), (20, 40))[1]) / 5 * sx
+            dr.ellipse([x - dim, y - dim, x + dim, y + dim], outline=(255, 200, 80, 160))
+            dr.ellipse([x - 4, y - 4, x + 4, y + 4], fill=(255, 200, 80, 255))
+        for t in d.get("transitions") or []:
+            for e in (t["from"], t["to"]):
+                if str(e["level"]) == str(lv.get("id")):
+                    c = _pt(e["cell"])
+                    dr.rectangle([c[0] * sx + 2, c[1] * sy + 2, (c[0] + 1) * sx - 2, (c[1] + 1) * sy - 2],
+                                 outline=(200, 80, 255, 255), width=3)
+                    dr.text((c[0] * sx + 4, c[1] * sy + 2), t["kind"][0].upper(), fill=(255, 255, 255, 255))
+        dr.text((6, 4), "%s (floor %s)" % (lv.get("name"), lv.get("floor")), fill=(255, 255, 255, 255))
+        tiles.append(im)
+    W = sum(t.width for t in tiles) + 10 * (len(tiles) - 1)
+    H = max(t.height for t in tiles)
+    out = Image.new("RGB", (W, H), (40, 40, 40))
+    x = 0
+    for t in tiles:
+        out.paste(t, (x, 0))
+        x += t.width + 10
+    out.save(path)
+    return path
+
+
+# --------------------------------------------------------------- Konverter -
+def _argb(c):
+    h = str(c or "").lstrip("#")
+    return "#" + h[2:] if len(h) == 8 else ("#" + h if len(h) == 6 else "#ffd9a0")
+
+
+def from_uvtt(files, names=None, floors=None, name=None):
+    """Universal VTT (.uvtt/.dd2vtt/.df2vtt) -> NsMap. Mehrere Dateien = mehrere Ebenen."""
+    m = None
+    for i, path in enumerate(files):
+        with open(path, encoding="utf-8") as f:
+            u = json.load(f)
+        res = u.get("resolution") or {}
+        size = res.get("map_size") or {}
+        ox, oy = (res.get("map_origin") or {}).get("x", 0), (res.get("map_origin") or {}).get("y", 0)
+        cols, rows = int(round(size.get("x", 0))), int(round(size.get("y", 0)))
+        if m is None:
+            m = NsMap(name or os.path.splitext(os.path.basename(path))[0], cols, rows)
+            env = u.get("environment") or {}
+            amb = str(env.get("ambient_light") or "ffffffff").lstrip("#")
+            if len(amb) >= 6:
+                rgb = amb[-6:]
+                lum = (0.299 * int(rgb[0:2], 16) + 0.587 * int(rgb[2:4], 16) + 0.114 * int(rgb[4:6], 16)) / 255
+                m.settings(light="bright" if lum > 0.66 else ("dim" if lum > 0.25 else "dark"), fog="dynamic", lighting=True)
+        elif (cols, rows) != (m.d["grid"]["cols"], m.d["grid"]["rows"]):
+            raise ValueError("%s: %dx%d Felder, erwartet %dx%d - alle Ebenen brauchen dieselbe Feldzahl"
+                             % (path, cols, rows, m.d["grid"]["cols"], m.d["grid"]["rows"]))
+        lname = (names[i] if names and i < len(names) else None) or ("Ebene %d" % i)
+        floor = int(floors[i]) if floors and i < len(floors) else i
+        lv = m.level("l%d" % i, lname, floor, image=base64.b64decode(str(u.get("image", "")).split(",")[-1]))
+        sh = lambda p: (p["x"] - ox, p["y"] - oy)  # noqa: E731
+        for poly in (u.get("line_of_sight") or []) + (u.get("objects_line_of_sight") or []):
+            if len(poly) >= 2:
+                lv.wall([sh(p) for p in poly])
+        for po in u.get("portals") or []:
+            b = po.get("bounds") or []
+            if len(b) >= 2:
+                lv.door(sh(b[0]), sh(b[-1]), open=po.get("closed") is False)
+        for l in u.get("lights") or []:
+            rng = float(l.get("range") or 0) * 5
+            if rng > 0:
+                lv.light(sh(l["position"]), bright=round(rng / 2), dim=round(rng), color=_argb(l.get("color")))
+    return m
+
+
+def from_foundry(scene_path, image_path, name=None):
+    """Foundry-VTT-Szene (Export-JSON) + Hintergrundbild -> NsMap (eine Ebene)."""
+    with open(image_path, "rb") as f:
+        img = f.read()
+    with open(scene_path, encoding="utf-8") as f:
+        s = json.load(f)
+    g = s.get("grid")
+    size = float(g.get("size") if isinstance(g, dict) else (g or 100))
+    dist = float((g.get("distance") if isinstance(g, dict) else s.get("gridDistance")) or 5)
+    isz = image_size(img)
+    width = float(s.get("width") or (isz[0] if isz else 0))
+    height = float(s.get("height") or (isz[1] if isz else 0))
+    pad = float(s.get("padding", 0.25) or 0)
+    padx = math.ceil(width * pad / size) * size
+    pady = math.ceil(height * pad / size) * size
+    bg = s.get("background") if isinstance(s.get("background"), dict) else {}
+    offx = float(bg.get("offsetX", s.get("shiftX", 0)) or 0)
+    offy = float(bg.get("offsetY", s.get("shiftY", 0)) or 0)
+    cols, rows = int(round(width / size)), int(round(height / size))
+    m = NsMap(name or s.get("name") or "Foundry-Szene", cols, rows)
+    m.settings(fog="dynamic", lighting=True, light="dark" if (s.get("darkness") or (s.get("environment") or {}).get("darknessLevel") or 0) > 0.6 else "bright")
+    lv = m.level("eg", "Erdgeschoss", 0, image=img)
+    C = lambda x, y: ((x - padx - offx) / size, (y - pady - offy) / size)  # noqa: E731
+    for w in s.get("walls") or []:
+        c = w.get("c") or []
+        if len(c) < 4:
+            continue
+        a, b = C(c[0], c[1]), C(c[2], c[3])
+        move = (w.get("move", 20) or 0) > 0
+        sight = (w.get("sight", w.get("sense", 20)) or 0)
+        light = (w.get("light", w.get("sense", 20)) or 0)
+        door, ds = w.get("door", 0) or 0, w.get("ds", 0) or 0
+        if door:
+            lv.door(a, b, open=ds == 1, locked=ds == 2 or door == 2)
+        elif move and sight in (30, 40):
+            lv.window(a, b)
+        elif move and not sight and not light:
+            lv.fence([a, b])
+        elif not move and sight:
+            lv.cover([a, b])
+        elif not move and light:
+            lv.shadow([a, b])
+        elif not move and not sight and not light:
+            continue
+        else:
+            blocks = {"move": move, "light": light > 0, "sight": sight > 0}
+            lv.wall([a, b], blocks=None if all(blocks.values()) else blocks)
+    for l in s.get("lights") or []:
+        cfg = l.get("config") or l
+        dim = float(cfg.get("dim") or 0) / dist * 5
+        bright = float(cfg.get("bright") or 0) / dist * 5
+        if dim <= 0 and bright <= 0:
+            continue
+        lv.light(C(l.get("x", 0), l.get("y", 0)), bright=round(bright), dim=round(max(dim, bright)),
+                 color=cfg.get("color") or cfg.get("tintColor") or "#ffd9a0", on=not l.get("hidden", False))
+    return m
+
+
+# --------------------------------------------------------------- CLI -------
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="NerdShelf-Kartendateien (.nsmap)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check", help="Datei pruefen")
+    c.add_argument("file")
+    p = sub.add_parser("preview", help="Vorschaubild aller Ebenen")
+    p.add_argument("file")
+    p.add_argument("-o", "--out")
+    u = sub.add_parser("from-uvtt", help="Universal VTT -> .nsmap")
+    u.add_argument("files", nargs="+")
+    u.add_argument("--names")
+    u.add_argument("--floors")
+    u.add_argument("--name")
+    u.add_argument("-o", "--out", required=True)
+    f = sub.add_parser("from-foundry", help="Foundry-Szene -> .nsmap")
+    f.add_argument("scene")
+    f.add_argument("--image", required=True)
+    f.add_argument("--name")
+    f.add_argument("-o", "--out", required=True)
+    a = ap.parse_args(argv)
+
+    if a.cmd in ("check", "preview"):
+        with open(a.file, encoding="utf-8") as fh:
+            d = json.load(fh)
+        errors, warnings = validate(d)
+        if a.cmd == "check":
+            if not errors:
+                print(summary(d))
+            for w in warnings:
+                print("Hinweis:", w)
+            for e in errors:
+                print("FEHLER:", e)
+            print("OK" if not errors else "%d Fehler" % len(errors))
+            return 1 if errors else 0
+        out = a.out or os.path.splitext(a.file)[0] + "_vorschau.png"
+        print(preview(d, out))
+        return 0
+    if a.cmd == "from-uvtt":
+        m = from_uvtt(a.files, a.names.split(",") if a.names else None,
+                      a.floors.split(",") if a.floors else None, a.name)
+    else:
+        m = from_foundry(a.scene, a.image, a.name)
+    m.save(a.out)
+    print(summary(m.d))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

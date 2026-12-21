@@ -1,0 +1,272 @@
+{
+  "format": "nerdshelf-map",
+  "version": 1,
+  "name": "Vorlage",
+  "grid": {
+    "cols": 16,
+    "rows": 12,
+    "opacity": 0.3
+  },
+  "settings": {
+    "light": "bright",
+    "roomsDark": true,
+    "fog": "dynamic",
+    "lighting": true,
+    "worldShadow": false
+  },
+  "levels": [
+    {
+      "id": "eg",
+      "name": "Erdgeschoss",
+      "floor": 0,
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgBAMAAADH/8HXAAAAIVBMVEVggEiWcEp4WjxuUjc8bpY0YCxkSjJaQi1QOig8NzJGMiN4M9y2AAADvklEQVR42u3dMTbEUBSA4SlYgFLJDhwbUMwCNFmARq9S65SUSq1V4uCcwUt47yYzmZvvX4DiO/fGEcnLaiVJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkvTV08x7AAgQ4P7yzZ4QIECAAJcOeDRix28/73HknwcQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQ4OIBTwudAAQIECBAgAABAgQIECBAgG4mAOwDPC90BhAgQIAAAQIECBAgQIAAAbqZALAP8LrQFUCAAAECBAgQIECAAAECBAgQoLsxEwHeFroBCBAgQIAAAQIECBAgQIAA3UwA2Ad4X+gOIECAAAECBAgQIECAAAECdDMBYB/gS6FngAABAgQIECBAgAABAgQIECBAd2MAAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgABnCzj3AAIECBAgwpx8AAFKkiRJkiRJkiRJta0/u0DR0MF6Mx4hPoSty7uZRQ6MnyGMjp8hHMOPYNSPYPv1z3VwHD+CoQW2xHE/grEFtsThATSCUT+CsQUOL/Fh996SBzA0gh98KQn/P4CBEew2ulzsALaPYNflFawZwNYR7LrEglsAPPwJ2C11g9t2+LdfJsG6AWwawYJfoiWu9GsYwdIAJhrB6QGLfmlGsHaD63e4PIBpRrDar3oEe/yyjODkgH0DmGQE6ze4dod7/XKMIMCtb3DlDvdvcI4dnhxwwC/DCLZscN0OA4wBDm1whh1u8qvZYYBBwEG/BDsMcBeXwJqLIMAY4PAlcP8vggABAlzgL+GKX8N/+O39bxGAAAECBAgQIECAAAECTAjob2GA7sYA9D8R/xMBCNCTCQABNj3f5uksj7ftFtATqtHH9D0jDXC3T+l7TyT6rpc3lYKvenlXLvq6prc1g29ce184+s6/N9aDgM5MiB7b4dSO6Mk7zo2Jnv3k5KLo4VnOzooe3+b0tvABgs4PdITlbk+wXDlD1QA6xdc50k4yd5a+fM3B90R80cY3leSrXr4r58uGvq0pX3f1fWFJkiRJkiRJkiRJkiRJkiRJkqRvvQK/5WTfQqFF3wAAAABJRU5ErkJggg==",
+      "walls": [
+        {
+          "type": "wall",
+          "points": [
+            [
+              3.0,
+              2.0
+            ],
+            [
+              11.0,
+              2.0
+            ],
+            [
+              11.0,
+              8.0
+            ],
+            [
+              3.0,
+              8.0
+            ]
+          ],
+          "closed": true
+        },
+        {
+          "type": "wall",
+          "points": [
+            [
+              7.0,
+              2.0
+            ],
+            [
+              7.0,
+              8.0
+            ]
+          ]
+        },
+        {
+          "type": "door",
+          "points": [
+            [
+              5.0,
+              8.0
+            ],
+            [
+              6.0,
+              8.0
+            ]
+          ]
+        },
+        {
+          "type": "door",
+          "points": [
+            [
+              7.0,
+              4.0
+            ],
+            [
+              7.0,
+              5.0
+            ]
+          ],
+          "locked": true
+        },
+        {
+          "type": "window",
+          "points": [
+            [
+              9.0,
+              2.0
+            ],
+            [
+              10.0,
+              2.0
+            ]
+          ],
+          "milky": true
+        },
+        {
+          "type": "window",
+          "points": [
+            [
+              11.0,
+              5.0
+            ],
+            [
+              11.0,
+              6.0
+            ]
+          ],
+          "open": true
+        },
+        {
+          "type": "cover",
+          "points": [
+            [
+              1.1,
+              9.8
+            ],
+            [
+              1.8,
+              9.1
+            ],
+            [
+              2.5,
+              9.8
+            ],
+            [
+              1.8,
+              10.5
+            ]
+          ],
+          "closed": true,
+          "noRoof": true
+        }
+      ],
+      "lights": [
+        {
+          "at": [
+            5.0,
+            6.0
+          ],
+          "preset": "torch"
+        },
+        {
+          "at": [
+            9.5,
+            5.0
+          ],
+          "preset": "candle",
+          "on": false,
+          "switchable": true,
+          "icon": "switch"
+        }
+      ],
+      "terrain": [
+        {
+          "kind": "difficult",
+          "rects": [
+            [
+              12,
+              9,
+              3,
+              2
+            ]
+          ]
+        }
+      ],
+      "darkness": [
+        {
+          "at": [
+            14.5,
+            2.5
+          ],
+          "radius": 1.5
+        }
+      ]
+    },
+    {
+      "id": "og",
+      "name": "Dachboden",
+      "floor": 1,
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgBAMAAADH/8HXAAAAG1BMVEWWcEp4WjxuUjdkSjJaQi1QOig8NzJGMiMeHiK7UX3JAAAC2klEQVR42u3YsQ2CUBRA0VdZywbGCUxYgIIBbFjBWNq5gmOzwPsN5pMHOXeEU9746a8CAUCAAAEKIECAAAUQIECAAggQIEABBAgQoAACBAhQAAECBCiAAAECFECAAAEKIECAAAUQIECAAAUQIECAAggQIEABBAgQoAACBAhQAAECBCiAAAECFECAAAEKIMAzAb6K9wYIEOBx+fYhBAgQIECAmwGjcBeAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAFGDElXgAABAgQIECBAgAABAgQI0EwA2AK8J90AAgQIECBAgAABAgQIECBAMwFgC3BMegAECBAgQIAAAQIECBAgQIAAAboxnQDnpAkgQIAAAQIECBAgQIAAAQI0EwC2AJekJ0CAAAECBAgQIECAAAECBGgmAGwBfpM+AAECBAgQIECAAAECBAgQIECAbgxAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIEGBZwOoBBAgQIMCigPUJ+/MBBHhoQAEECBAgQAEECBCgAAIECFAAAQIEKIAAAQIUQIAAAQogQIAABRAgQIACCBAgQAEECBCgAAIECBAgAoAAAQIUQIAAAQogQIAABRAgQIACCBAgQAEECBCgAAIECFAAAQIEKIAAAQIUQIAAAQogQIAAAQogQIAABRAgQIACCBAgQAEECBCgAAIECFAAAQIEKIAAAQIUQIAAAQogQIAABRAgQIAAEQAECBCgAAIECFAAAQIEKIAAAQIUQIAAAQogQICnbgWJi77X3h7s9gAAAABJRU5ErkJggg==",
+      "walls": [
+        {
+          "type": "wall",
+          "points": [
+            [
+              3.0,
+              2.0
+            ],
+            [
+              11.0,
+              2.0
+            ],
+            [
+              11.0,
+              8.0
+            ],
+            [
+              3.0,
+              8.0
+            ]
+          ],
+          "closed": true
+        },
+        {
+          "type": "window",
+          "points": [
+            [
+              11.0,
+              4.0
+            ],
+            [
+              11.0,
+              5.0
+            ]
+          ]
+        }
+      ],
+      "lights": [
+        {
+          "at": [
+            8.0,
+            5.0
+          ],
+          "preset": "lantern"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "kind": "stairs",
+      "from": {
+        "level": "eg",
+        "cell": [
+          4,
+          3
+        ]
+      },
+      "to": {
+        "level": "og",
+        "cell": [
+          4,
+          3
+        ]
+      },
+      "name": "Treppe"
+    },
+    {
+      "kind": "portal",
+      "from": {
+        "level": "eg",
+        "cell": [
+          13,
+          2
+        ]
+      },
+      "to": {
+        "level": "eg",
+        "cell": [
+          1,
+          1
+        ]
+      },
+      "name": "Spiegel",
+      "oneWay": true
+    }
+  ]
+}
