@@ -32,7 +32,8 @@ In diesem Ordner:
 2. **Alle Positionen stehen in Feldern, nicht in Pixeln.** `(0, 0)` ist die
    linke obere Ecke des Bildes, x wächst nach rechts, y nach unten.
    `[3, 2]` ist die Ecke zwischen Spalte 2/3 und Zeile 1/2; die Mitte des
-   Feldes in Spalte 3, Zeile 2 ist `[3.5, 2.5]`.
+   Feldes in Spalte 3, Zeile 2 ist `[3.5, 2.5]`. Kommazahlen sind überall
+   erlaubt (`[10.37, 4.8]`), nichts muss am Raster einrasten.
 3. **Ein Feld = 5 ft.** Lichtreichweiten stehen in ft, Dunkelflächen-Radien in
    Feldern.
 4. **Das Raster ergibt sich aus der Feldzahl.** `grid.cols × grid.rows` Felder
@@ -131,6 +132,11 @@ Gebäude wirkt `worldShadow: false` meist ruhiger.
   einfachsten sind gleich große Bilder für alle Ebenen.
 - Auf dem Bild eines Obergeschosses ist der Bereich außerhalb des Gebäudes
   am besten der abgedunkelte Boden darunter oder einfach dunkel.
+- Das Bild ist eine Draufsicht ohne eingezeichnetes Raster (das zeichnet der
+  Spieltisch). Texturen wie Holzdielen, Steinplatten, Gras oder Wasser und
+  weiche Schlagschatten machen die Karte lesbar. Helligkeit und Lichtschein
+  rechnet der Spieltisch selbst, ein dezenter Schein um Kamine oder Magie im
+  Bild schadet aber nicht.
 
 ---
 
@@ -144,8 +150,9 @@ Eine Wand ist ein **Linienzug** über Feld-Koordinaten:
 
 - `points`: zwei oder mehr Punkte; alternativ `"from": [x, y], "to": [x, y]`.
 - `closed: true` verbindet den letzten Punkt wieder mit dem ersten.
-- Wände liegen normalerweise **auf Feldkanten** (ganze Zahlen). Bruchteile sind
-  erlaubt, etwa für schräge oder runde Wände.
+- Gebäudewände liegen meist **auf Feldkanten** (ganze Zahlen). Kommazahlen
+  sind erlaubt, für schräge und runde Wände, Säulen, Felsen oder alles, was
+  frei zwischen den Rasterlinien steht. Siehe „Runde und schräge Wände“ unten.
 
 ### Typen
 
@@ -212,6 +219,41 @@ es falsch. Solche Formen bekommen `"noRoof": true`:
 
 `nsmap.py` setzt `noRoof` bei geschlossenen `fence`-, `cover`- und
 `shadow`-Zügen automatisch.
+
+### Runde und schräge Wände, frei platzierte Dinge
+
+Der Spieltisch kennt nur gerade Wandstücke. **Rundungen entstehen aus vielen
+Punkten:** Ein Kreis aus 12 bis 30 Punkten sieht rund aus und verhält sich
+auch so. Faustregel: ein Punkt etwa pro Feld Bogenlänge, mindestens 12 für
+einen ganzen Kreis.
+
+```json
+{ "type": "wall", "closed": true,
+  "points": [[14, 10], [13.73, 11], [13, 11.73], [12, 12], [11, 11.73], [10.27, 11],
+             [10, 10], [10.27, 9], [11, 8.27], [12, 8], [13, 8.27], [13.73, 9]] }
+```
+
+- **Ein Raum mit Rundung bleibt EIN Linienzug.** Ein Erker an einem
+  rechteckigen Haus wird nicht als eigene Wand angesetzt, sondern als
+  Bogenpunkte in den Linienzug der Außenwand eingefügt. Nur so entsteht eine
+  geschlossene Fläche, die als Raum zählt.
+- **Türen und Fenster in runden Wänden** liegen mit beiden Enden auf
+  **einem** geraden Teilstück, also genau zwischen zwei benachbarten Punkten
+  der Rundung oder auf einem Stück davon. Über einen Knick hinweg schneidet
+  der Spieltisch keine Öffnung aus. `nsmap.py check` warnt in diesem Fall.
+- **Schräge Wände** sind einfach Punkte mit Kommazahlen. Eine Tür darin liegt
+  auf derselben Linie, etwa vom 40- bis zum 60-Prozent-Punkt der Wand.
+- **Frei stehende Dinge** wie Säulen, Menhire, Felsen, umgestürzte Bäume oder
+  große Möbel, die Sicht blockieren sollen, sind kleine geschlossene
+  Linienzüge an beliebiger Stelle und in beliebiger Drehung. Sie stehen
+  meist im Freien oder in einem größeren Raum und bekommen deshalb
+  `"noRoof": true`, sonst gelten sie als winziger dunkler Raum.
+- Lichter, Dunkelflächen und Wandpunkte dürfen überall liegen.
+  **Feldgenau** sind nur Gelände (`terrain`) und Übergangsfelder
+  (`transitions`): Sie bestehen aus ganzen Feldern.
+
+`nsmap.py` rechnet die Punkte aus, siehe Abschnitt 12 (`circle`, `arc`,
+`ellipse`, `box`, `segment`).
 
 ---
 
@@ -310,7 +352,9 @@ verschiedenen Ebenen.
 - [ ] Jedes Bild hat das Seitenverhältnis `cols : rows`.
 - [ ] Die Basis-Ebene (`floor: 0`) hat ein Bild.
 - [ ] Wände liegen dort, wo im Bild Wände sind (gleiche Feld-Koordinaten).
-- [ ] Türen und Fenster liegen **auf** einer durchgehenden Wand.
+- [ ] Türen und Fenster liegen **auf** einer durchgehenden Wand, bei runden
+      Wänden auf genau einem geraden Teilstück.
+- [ ] Rundungen bestehen aus genug Punkten (etwa einer pro Feld Bogenlänge).
 - [ ] Geschlossene Formen im Freien haben `noRoof: true`.
 - [ ] Jeder Raum ist über mindestens eine Tür erreichbar.
 - [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen.
@@ -363,6 +407,36 @@ m.save("wachturm.nsmap")                                # prüft vorher, bricht 
 
 PIL-Bilder ohne Transparenz werden als JPEG eingebettet, mit Transparenz als
 PNG.
+
+**Rundungen und freie Formen.** Winkel in Grad wie auf dem Bild: 0 = rechts
+(Osten), 90 = unten (Süden), im Uhrzeigersinn. Alle Funktionen liefern
+Punktlisten in Feldern.
+
+| Funktion                         | Ergebnis                                                              |
+|----------------------------------|-----------------------------------------------------------------------|
+| `circle(mitte, r, n=None)`       | Kreis, ohne `n` etwa ein Punkt pro Feld Umfang (mindestens 12)        |
+| `ellipse(mitte, rx, ry, n=None)` | Ellipse                                                               |
+| `arc(mitte, r, a0, a1, n=None)`  | Bogen von `a0` nach `a1` im Uhrzeigersinn, beide Endpunkte enthalten  |
+| `box(mitte, b, h, winkel=0)`     | gedrehtes Rechteck: Säulen, Steine, schräge Möbel                     |
+| `segment(punkte, i, closed=True)`| das i-te gerade Teilstück als `(a, b)`, für Tür oder Fenster darauf   |
+| `on_segment(a, b, p, q)`         | Stück der Linie a–b vom Anteil `p` bis `q`, etwa 0.4 bis 0.6          |
+
+```python
+from nsmap import NsMap, circle, arc, box, segment, on_segment
+
+turm = circle((10, 10), 4)                        # runder Turm, 25 Punkte
+eg.wall(turm, closed=True)
+eg.door(*segment(turm, 6))                        # Tür auf dem 7. Teilstück
+eg.window(*segment(turm, 18))
+
+haus = [(12, 6), (28, 6), (28, 18), (12, 18)] + arc((12, 14.5), 2.5, 90, 270)
+eg.wall(haus, closed=True)                        # Haus mit rundem Erker, EIN Linienzug
+
+eg.wall(box((6.3, 12.1), 0.4, 0.4, 30), closed=True, noRoof=True)   # gedrehte Säule
+schraeg = [(30, 4), (36.5, 9.2)]
+eg.wall(schraeg)
+eg.door(*on_segment(*schraeg, 0.45, 0.6))         # Tür mitten in der schrägen Wand
+```
 
 ### Aus anderen Formaten umwandeln
 

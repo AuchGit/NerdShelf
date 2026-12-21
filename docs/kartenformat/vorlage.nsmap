@@ -19,7 +19,7 @@
       "id": "eg",
       "name": "Erdgeschoss",
       "floor": 0,
-      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgBAMAAADH/8HXAAAAIVBMVEVggEiWcEp4WjxuUjc8bpY0YCxkSjJaQi1QOig8NzJGMiN4M9y2AAADvklEQVR42u3dMTbEUBSA4SlYgFLJDhwbUMwCNFmARq9S65SUSq1V4uCcwUt47yYzmZvvX4DiO/fGEcnLaiVJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkiRJkvTV08x7AAgQ4P7yzZ4QIECAAJcOeDRix28/73HknwcQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQIECAAAECBAgQ4OIBTwudAAQIECBAgAABAgQIECBAgG4mAOwDPC90BhAgQIAAAQIECBAgQIAAAbqZALAP8LrQFUCAAAECBAgQIECAAAECBAgQoLsxEwHeFroBCBAgQIAAAQIECBAgQIAA3UwA2Ad4X+gOIECAAAECBAgQIECAAAECdDMBYB/gS6FngAABAgQIECBAgAABAgQIECBAd2MAAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgAABAgQIECBAgABnCzj3AAIECBAgwpx8AAFKkiRJkiRJkiRJta0/u0DR0MF6Mx4hPoSty7uZRQ6MnyGMjp8hHMOPYNSPYPv1z3VwHD+CoQW2xHE/grEFtsThATSCUT+CsQUOL/Fh996SBzA0gh98KQn/P4CBEew2ulzsALaPYNflFawZwNYR7LrEglsAPPwJ2C11g9t2+LdfJsG6AWwawYJfoiWu9GsYwdIAJhrB6QGLfmlGsHaD63e4PIBpRrDar3oEe/yyjODkgH0DmGQE6ze4dod7/XKMIMCtb3DlDvdvcI4dnhxwwC/DCLZscN0OA4wBDm1whh1u8qvZYYBBwEG/BDsMcBeXwJqLIMAY4PAlcP8vggABAlzgL+GKX8N/+O39bxGAAAECBAgQIECAAAECTAjob2GA7sYA9D8R/xMBCNCTCQABNj3f5uksj7ftFtATqtHH9D0jDXC3T+l7TyT6rpc3lYKvenlXLvq6prc1g29ce184+s6/N9aDgM5MiB7b4dSO6Mk7zo2Jnv3k5KLo4VnOzooe3+b0tvABgs4PdITlbk+wXDlD1QA6xdc50k4yd5a+fM3B90R80cY3leSrXr4r58uGvq0pX3f1fWFJkiRJkiRJkiRJkiRJkiRJkqRvvQK/5WTfQqFF3wAAAABJRU5ErkJggg==",
+      "image": "data:image/png;base64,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",
       "walls": [
         {
           "type": "wall",
@@ -129,6 +129,84 @@
             [
               1.8,
               10.5
+            ]
+          ],
+          "closed": true,
+          "noRoof": true
+        },
+        {
+          "type": "fence",
+          "points": [
+            [
+              2.2,
+              5.5
+            ],
+            [
+              2.1062,
+              5.85
+            ],
+            [
+              1.85,
+              6.1062
+            ],
+            [
+              1.5,
+              6.2
+            ],
+            [
+              1.15,
+              6.1062
+            ],
+            [
+              0.8938,
+              5.85
+            ],
+            [
+              0.8,
+              5.5
+            ],
+            [
+              0.8938,
+              5.15
+            ],
+            [
+              1.15,
+              4.8938
+            ],
+            [
+              1.5,
+              4.8
+            ],
+            [
+              1.85,
+              4.8938
+            ],
+            [
+              2.1062,
+              5.15
+            ]
+          ],
+          "closed": true,
+          "noRoof": true
+        },
+        {
+          "type": "wall",
+          "points": [
+            [
+              13.2902,
+              5.1902
+            ],
+            [
+              13.8098,
+              5.4902
+            ],
+            [
+              13.5098,
+              6.0098
+            ],
+            [
+              12.9902,
+              5.7098
             ]
           ],
           "closed": true,

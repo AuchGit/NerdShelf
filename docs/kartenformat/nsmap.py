@@ -23,6 +23,13 @@ Als Bibliothek:
   og = m.level("og", "Obergeschoss", 1, image="og.png")
   m.transition("stairs", ("eg", (15, 10)), ("og", (15, 10)), name="Treppe")
   m.save("taverne.nsmap")                   # prueft vorher
+
+Rundungen und frei platzierte Formen (Kommazahlen ueberall erlaubt):
+  from nsmap import circle, arc, ellipse, box, segment, on_segment
+  turm = circle((10, 10), 4)                # Punktliste, ca. 1 Punkt pro Feld Umfang
+  eg.wall(turm, closed=True)
+  eg.door(*segment(turm, 6))                # Tuer auf EINEM geraden Teilstueck
+  eg.wall(box((6.3, 12.1), 0.4, 0.4, 30), closed=True, noRoof=True)   # gedrehte Saeule
 """
 import argparse
 import base64
@@ -124,6 +131,64 @@ def data_url_bytes(url):
         return None
     b64 = url.split(",", 1)[1] if url.startswith("data:") else url
     return base64.b64decode(b64)
+
+
+# --------------------------------------------------------------- Geometrie -
+# Winkel in Grad wie auf dem Bild: 0 = rechts (Osten), 90 = unten (Sueden),
+# im Uhrzeigersinn. Alle Ergebnisse sind Punktlisten in Feldern.
+def _segs_for(length, n):
+    return n if n else max(3, int(round(length)))
+
+
+def circle(center, r, n=None, start=0.0):
+    """Kreis als Punktliste (mit closed=True verwenden). Ohne n so viele Ecken,
+    dass jedes gerade Teilstueck etwa 1 Feld lang ist (mindestens 12)."""
+    n = max(12, _segs_for(2 * math.pi * r, n))
+    return [(round(center[0] + r * math.cos(math.radians(start + i * 360 / n)), 4),
+             round(center[1] + r * math.sin(math.radians(start + i * 360 / n)), 4)) for i in range(n)]
+
+
+def ellipse(center, rx, ry, n=None, start=0.0):
+    """Ellipse als Punktliste (mit closed=True verwenden)."""
+    n = max(12, _segs_for(math.pi * (rx + ry), n))
+    return [(round(center[0] + rx * math.cos(math.radians(start + i * 360 / n)), 4),
+             round(center[1] + ry * math.sin(math.radians(start + i * 360 / n)), 4)) for i in range(n)]
+
+
+def arc(center, r, a0, a1, n=None):
+    """Kreisbogen von Winkel a0 nach a1 (im Uhrzeigersinn), beide Endpunkte
+    enthalten. Fuer Rundungen, Erker, Tuerme, Hoehlenwaende."""
+    span = (a1 - a0) % 360 or 360
+    n = _segs_for(2 * math.pi * r * span / 360, n)
+    return [(round(center[0] + r * math.cos(math.radians(a0 + span * i / n)), 4),
+             round(center[1] + r * math.sin(math.radians(a0 + span * i / n)), 4)) for i in range(n + 1)]
+
+
+def box(center, w, h, angle=0.0):
+    """Rechteck mit Mittelpunkt, Breite, Hoehe und Drehung in Grad, zum Beispiel
+    fuer schraege Waende, Saeulen oder frei gedrehte Moebel."""
+    a = math.radians(angle)
+    ca, sa = math.cos(a), math.sin(a)
+    pts = []
+    for dx, dy in ((-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)):
+        pts.append((round(center[0] + dx * ca - dy * sa, 4), round(center[1] + dx * sa + dy * ca, 4)))
+    return pts
+
+
+def segment(points, i, closed=True):
+    """Das i-te gerade Teilstueck eines Linienzugs als (a, b). Tueren und Fenster
+    in runden Waenden setzt man genau auf ein solches Teilstueck:
+        turm = circle((10, 10), 4); lv.wall(turm, closed=True); lv.door(*segment(turm, 3))"""
+    n = len(points)
+    j = (i + 1) % n if closed else i + 1
+    return tuple(points[i % n]), tuple(points[j])
+
+
+def on_segment(a, b, p, q):
+    """Stueck des Wandstuecks a-b von Anteil p bis q (0..1), etwa fuer eine
+    schmale Tuer mitten in einer langen schraegen Wand: door(*on_segment(a, b, 0.4, 0.6))."""
+    return ((a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p),
+            (a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q))
 
 
 # --------------------------------------------------------------- Bauen -----
@@ -267,6 +332,37 @@ def _pt(p):
     return None
 
 
+def _wall_segments(walls):
+    """Alle geraden Teilstuecke der festen Waende (ohne Tueren/Fenster)."""
+    out = []
+    for w in walls:
+        if w.get("type") in ("door", "window"):
+            continue
+        pts = [_pt(p) for p in (w.get("points") or [w.get("from"), w.get("to")])]
+        if any(p is None for p in pts) or len(pts) < 2:
+            continue
+        if w.get("closed") and len(pts) > 2:
+            pts = pts + [pts[0]]
+        out += list(zip(pts, pts[1:]))
+    return out
+
+
+def _lies_on(p, q, a, b, tol=0.03):
+    """Liegen p und q (beide) auf dem Stueck a-b? tol in Feldern."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    if l2 < 1e-9:
+        return False
+    ln = math.sqrt(l2)
+    for x, y in (p, q):
+        if abs((x - a[0]) * dy - (y - a[1]) * dx) / ln > tol:
+            return False
+        t = ((x - a[0]) * dx + (y - a[1]) * dy) / l2
+        if t < -tol / ln or t > 1 + tol / ln:
+            return False
+    return True
+
+
 def validate(d):
     """Gleiche Regeln wie der Import im Spieltisch. -> (fehler, hinweise)"""
     E, W = [], []
@@ -325,6 +421,15 @@ def validate(d):
                 ln = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])
                 if ln > 3:
                     W.append("%s: Tuer/Fenster ist %.1f Felder lang" % (wt, ln))
+        segs = _wall_segments(lv.get("walls") or [])
+        for j, w in enumerate(lv.get("walls") or []):
+            if w.get("type") not in ("door", "window"):
+                continue
+            pts = [_pt(p) for p in (w.get("points") or [w.get("from"), w.get("to")])]
+            if len(pts) == 2 and all(pts) and not any(_lies_on(pts[0], pts[1], a, b) for a, b in segs):
+                W.append("%s, Wand %d: %s liegt auf keinem geraden Wandstueck (beide Enden muessen "
+                         "auf EINEM Teilstueck einer durchgehenden Wand liegen)" % (
+                             tag, j + 1, "Tuer" if w.get("type") == "door" else "Fenster"))
         for j, l in enumerate(lv.get("lights") or []):
             p = _pt(l.get("at"))
             if not p:

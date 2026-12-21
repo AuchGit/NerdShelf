@@ -138,7 +138,7 @@ describe('docs/kartenformat/vorlage.nsmap', () => {
     expect(spec.warnings).toEqual([]);
     expect(spec.levels.map((l) => l.floor)).toEqual([0, 1]);
     const kinds = new Set(spec.levels.flatMap((l) => l.walls.map((w) => w.kind)));
-    for (const k of ['both', 'door', 'window', 'cover']) expect(kinds.has(k)).toBe(true);
+    for (const k of ['both', 'door', 'window', 'cover', 'movement']) expect(kinds.has(k)).toBe(true);
     expect(spec.levels[0].terrain.length).toBe(1);
     expect(spec.levels[0].darkness.length).toBe(1);
     const info = Object.fromEntries(spec.levels.map((l, i) => [l.key, { id: `L${i}`, sx: 40, sy: 40 }]));
