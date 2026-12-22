@@ -11,10 +11,13 @@ Verfügung, genau wie Einträge, die du im Homebrew-Editor anlegst:
 
 Import:
 
-- **Homebrew-Seite → Datei importieren**, oder
-- Spieltisch → Seitenleiste **Kompendium → Homebrew-Datei importieren**, oder
+- **Homebrew-Seite → Importieren**, oder
+- Spieltisch → Seitenleiste **Kompendium → Homebrew importieren**, oder
 - in einer Kartendatei (`.nsmap`) unter `homebrew` mitgeliefert, siehe
   [Kartenformat](../kartenformat/README.md), Abschnitt „DM-Marker".
+
+Das Import-Fenster nimmt außerdem Foundry-VTT-Exporte und eingefügten
+Statblock-Text an und wandelt sie in dieses Format um (Abschnitt 6).
 
 Ein Eintrag mit **gleichem Namen und gleicher Quelle** wie ein vorhandener
 wird aktualisiert, nicht verdoppelt. Du kannst eine Datei also verbessern und
@@ -93,15 +96,29 @@ schreib sie aus.
 | `cr`                    | `"1"`, `"1/2"`                             | Challenge Rating                            |
 | `trait`, `action`, `bonus`, `reaction`, `legendary` | `[{ "name": …, "entries": [ … ] }]` | Fähigkeiten |
 
-Damit Angriffe im Statblock-Fenster **würfelbar** sind, schreib sie mit den
-5etools-Tags:
+Angriffe sind im Statblock-Fenster **würfelbar**, wenn sie die 5etools-Tags
+tragen:
 
 ```json
 { "name": "Keule", "entries": ["{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) bludgeoning damage."] }
 ```
 
 `{@hit N}` ist der Angriffsbonus, `{@damage XdY + Z}` der Schaden,
-`{@dc N}` ein Rettungswurf-DC.
+`{@dc N}` ein Rettungswurf-DC, `{@recharge N}` die Aufladung.
+
+Du musst die Tags nicht selbst schreiben: Steht der Angriff als normaler Text
+in der Form offizieller Statblöcke da, setzt der Import sie selbst.
+
+```json
+{ "name": "Keule", "entries": ["Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) bludgeoning damage."] }
+```
+
+Erkannt werden die Angriffsarten von 2014 („Melee Weapon Attack:") und 2024
+(„Melee Attack Roll:"), `+N to hit`, `Hit:`/`Miss:`, `DC N`,
+`(Recharge N–6)` sowie Würfel `XdY + Z` — als Schaden, wenn im selben Satz
+„damage" folgt. Deutsch geht ebenso: „Nahkampf-Waffenangriff: +4 zum Treffen
+… Treffer: 5 (1W6 + 2) Wuchtschaden", „SG 13". Schon gesetzte Tags bleiben
+unverändert. Dasselbe gilt für Schaden in Zauberbeschreibungen.
 
 **NerdShelf-Zusätze** (5etools ignoriert sie):
 
@@ -177,3 +194,56 @@ das Sheet oder Spieltisch brauchen (zum Beispiel HP oder CR bei Monstern).
 
 **Datei speichern** auf der Homebrew-Seite schreibt dein ganzes Homebrew in
 eine Datei in diesem Format, zum Sichern oder Weitergeben.
+
+---
+
+## 6. Andere Formate umwandeln
+
+Das Import-Fenster erkennt das Format selbst. Neben dieser Datei und
+5etools-Homebrew nimmt es:
+
+**Foundry VTT (dnd5e)**: exportierte Actors und Items (Kontextmenü
+„Export Data"), auch mehrere Dateien auf einmal, und Kompendium-Dateien
+älterer Foundry-Versionen (`.db`, eine Zeile JSON pro Eintrag).
+
+- NPCs: Größe, Typ, Gesinnung, AC (auch aus angelegter Rüstung berechnet), HP,
+  Bewegung, Attribute, Rettungswürfe, Fertigkeiten, Sinne, Sprachen,
+  Resistenzen und Immunitäten, CR, Legendäre Aktionen.
+- Waffen und Fähigkeiten werden nach Aktivierung auf Aktionen, Bonusaktionen,
+  Reaktionen und Legendäre Aktionen verteilt. Den Angriffsbonus und den
+  Schaden berechnet der Import aus den Werten (Datenmodell vor und ab dnd5e 4).
+  Foundry-Verweise wie `[[/damage 2d6 fire]]` oder `@UUID[…]{Name}` werden zu
+  Text bzw. Tags.
+- Zauber eines NPCs werden zu einem Zauberblock (Plätze pro Grad, beliebig
+  oft, x-mal am Tag).
+- Token-Bild: Webadressen und eingebettete Bilder werden übernommen, Pfade auf
+  einen Foundry-Server nicht (der Import weist darauf hin).
+  Die Token-Haltung (`disposition`) wird übernommen.
+- Items: Waffen, Rüstungen, Verbrauchsgüter, Werkzeug, Beute — mit
+  Seltenheit, Gewicht, Wert, Einstimmung und magischem Bonus.
+- Spielercharaktere werden übersprungen.
+
+**Statblock-Text**: aus PDF, Website, D&D Beyond oder Homebrewery kopiert,
+englisch oder deutsch, im Stil von 2014 oder 2024. Mehrere Statblöcke
+hintereinander werden getrennt erkannt. Ein Statblock beginnt mit dem Namen,
+gefolgt von der Zeile mit Größe, Typ und Gesinnung:
+
+```
+Wärter Grimm
+Mittelgroßer Humanoide (Mensch), rechtschaffen böse
+Rüstungsklasse 13 (Lederrüstung)
+Trefferpunkte 27 (5W8 + 5)
+Bewegungsrate 9 m
+ST GE KO IN WE CH
+15 (+2) 12 (+1) 13 (+1) 10 (+0) 11 (+0) 8 (-1)
+…
+```
+
+Magische Items erkennt der Import an der Zeile darunter, etwa
+„Weapon (longsword), rare (requires attunement)" oder „Rüstung (Schild),
+ungewöhnlich". Baut ein Item auf einem normalen Gegenstand auf, übernimmt der
+Import von diesem Schaden, Eigenschaften, AC und Gewicht.
+
+Was der Import nicht sicher erkennt (AC, HP, CR oder Attributswerte fehlen,
+Item-Art unklar, Text vor dem ersten Statblock), steht vor dem Übernehmen
+unter „Hinweise".

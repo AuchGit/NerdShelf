@@ -36,7 +36,8 @@ import EntryRenderer from '../../character-builder/components/ui/EntryRenderer'
 import { listPublic, importPublic } from '../lib/homebrewSync'
 import { setHomebrewPublic, ensureShareToken, revokeShareToken, importByToken } from '../lib/homebrewStore'
 import { validationCounts } from '../lib/homebrewValidate'
-import { promptHomebrewImport, buildOwnHomebrewFile, saveJsonFile } from '../lib/homebrewImport'
+import { buildOwnHomebrewFile, saveJsonFile } from '../lib/homebrewImport'
+import HomebrewImportDialog from '../components/HomebrewImportDialog'
 
 const KIND_LABELS = {
   items:       'Items',
@@ -72,6 +73,7 @@ export default function HomebrewPage({ session }) {
   const [editingJson, setEditingJson] = useState(false)
   const [templatePicker, setTemplatePicker] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [search, setSearch] = useState('')
   // Zähler pro Tab (aus dem Store-Cache — nach Mutationen neu geladen).
   const [counts, setCounts] = useState({})
@@ -255,18 +257,9 @@ export default function HomebrewPage({ session }) {
                 }}
               >Token importieren</button>
               <button type="button" style={S.secondaryBtn}
-                title="Homebrew-Datei (.json) importieren: NPCs/Monster, Items, Zauber, Hintergründe, Völker — auch 5etools-Homebrew-Dateien"
-                onClick={async () => {
-                  try {
-                    const res = await promptHomebrewImport()
-                    if (!res) return
-                    await reload()
-                    alert(res.text)
-                  } catch (e) {
-                    alert('Import fehlgeschlagen:\n\n' + (e?.message || e))
-                  }
-                }}
-              >Datei importieren</button>
+                title="Homebrew importieren: Datei reinziehen oder Text einfügen — NerdShelf- und 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text"
+                onClick={() => setImportOpen(true)}
+              >Importieren</button>
               <button type="button" style={S.secondaryBtn}
                 title="Dein ganzes Homebrew (NPCs/Monster, Items, Zauber, Hintergründe, Völker) als eine Datei speichern"
                 onClick={async () => {
@@ -351,6 +344,9 @@ export default function HomebrewPage({ session }) {
             onPick={pickTemplate}
           />
         )}
+
+        <HomebrewImportDialog open={importOpen} onClose={() => setImportOpen(false)}
+          onImported={async (res) => { await reload(); alert(res.text) }} />
 
         {libraryOpen && (
           <LibraryModal

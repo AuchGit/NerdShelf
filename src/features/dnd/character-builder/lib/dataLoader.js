@@ -1,5 +1,6 @@
 import { parseTags } from './tagParser'
 import { applyHomebrewToData, listHomebrew } from '../../homebrew/lib/homebrewStore'
+import { tagCreature, tagEntries } from '../../homebrew/lib/statblockTags'
 import { homebrewClassToListEntry, homebrewClassToClassData } from '../../homebrew/lib/homebrewClass'
 
 const SOURCES = {
@@ -509,7 +510,9 @@ export async function loadCreatureList(edition) {
   const homebrew = await listHomebrew('creatures')
   if (!data && homebrew.length === 0) return []
   const officials = (data?.monster || []).filter(m => isEditionMatch(m.source, edition))
-  return [...officials, ...homebrew]
+  // Homebrew mit 5etools-Tags (würfelbare Angriffe), auch für ältere
+  // Einträge, die noch als reiner Text gespeichert sind.
+  return [...officials, ...homebrew.map(tagCreature)]
     .filter(m => m && m.name)
     .sort((a, b) => String(a.name).localeCompare(String(b.name)))
 }
@@ -781,8 +784,8 @@ export async function loadSpellList(edition) {
       concentration: !!(spell.duration?.some(d => d.concentration)),
       ritual: !!(spell.meta?.ritual),
       classes: [...mergedClasses],
-      entries: spell.entries || [],
-      entriesHigherLevel: spell.entriesHigherLevel || [],
+      entries: tagEntries(spell.entries || [], { attacks: false }),
+      entriesHigherLevel: tagEntries(spell.entriesHigherLevel || [], { attacks: false }),
       damageType: spell.damageInflict || [],
       savingThrow: spell.savingThrow || [],
       conditionInflict: spell.conditionInflict || [],
@@ -1093,6 +1096,13 @@ export async function loadItemIndex(edition) {
 
 // Keep old name as alias for backwards compatibility
 export const loadItemList = loadItemIndex
+
+// Basis-Waffen und -Rüstungen (roh, 5etools-Form) — für Homebrew-Varianten
+// wie „+1 Longsword", die Schaden und Eigenschaften von der Basis erben.
+export async function loadBaseItems(edition) {
+  const data = await fetchData(edition, 'items-base.json')
+  return data?.baseitem || []
+}
 
 /**
  * Resolve a starting equipment item reference to an actual item from the index.

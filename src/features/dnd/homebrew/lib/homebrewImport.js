@@ -1,13 +1,13 @@
 // homebrewImport.js
 //
-// Homebrew-Datei (homebrewFile.js) in die eigene Homebrew-Sammlung übernehmen
+// Erkannte Homebrew-Einträge (convert/, Import-Fenster) in die eigene Sammlung übernehmen
 // und die Sammlung als Datei speichern. Gleicher Name + gleiche Quelle wie ein
 // vorhandener Eintrag → der Eintrag wird aktualisiert statt verdoppelt.
 // Token-Bilder als data:-URL werden hochgeladen (öffentlicher Link, Name aus
 // dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
 import { supabase } from '../../character-builder/lib/supabase'
 import { listHomebrew, saveHomebrew } from './homebrewStore'
-import { FILE_KINDS, buildHomebrewFile, parseHomebrewFile, describeCounts } from './homebrewFile'
+import { FILE_KINDS, buildHomebrewFile } from './homebrewFile'
 
 const BUCKET = 'vtt-maps'
 const sameEntry = (a, b) => String(a?.name || '').toLowerCase() === String(b?.name || '').toLowerCase()
@@ -32,6 +32,7 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
       existing[kind] ||= await listHomebrew(kind)
       const prev = existing[kind].find((e) => sameEntry(e, entry))
       const e = { ...entry }
+      delete e._base
       if (kind === 'creatures' && e.token) {
         try { e.tokenUrl = await uploadTokenImage(e.token) }
         catch (err) { warnings.push(`${entry.name}: Token-Bild nicht hochgeladen (${err?.message || err}).`) }
@@ -113,41 +114,4 @@ export async function saveJsonFile(obj, filename, title = 'Datei speichern') {
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
   return filename
-}
-
-/** Datei wählen und als JSON lesen (null = abgebrochen). */
-export function pickJsonFile(accept = '.json,application/json') {
-  return new Promise((resolve, reject) => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = accept
-    input.onchange = async () => {
-      const f = input.files?.[0]
-      if (!f) { resolve(null); return }
-      try { resolve({ name: f.name, data: JSON.parse(await f.text()) }) }
-      catch (e) { reject(new Error(`„${f.name}" ist kein gültiges JSON (${e?.message || e}).`)) }
-    }
-    input.click()
-  })
-}
-
-/**
- * Kompletter Ablauf für einen Knopf „Homebrew-Datei importieren": Datei
- * wählen → prüfen → nachfragen (mit Hinweisen) → übernehmen.
- * @returns {null | { text, created, updated, failed, warnings, saved }} null = abgebrochen
- * @throws bei unlesbarer/ungültiger Datei (Meldung für den Nutzer im Fehlertext)
- */
-export async function promptHomebrewImport({ onProgress } = {}) {
-  const picked = await pickJsonFile()
-  if (!picked) return null
-  const parsed = parseHomebrewFile(picked.data)
-  const hints = parsed.warnings.length
-    ? `\n\nHinweise:\n• ${parsed.warnings.slice(0, 8).join('\n• ')}${parsed.warnings.length > 8 ? `\n• … und ${parsed.warnings.length - 8} weitere` : ''}`
-    : ''
-  if (!window.confirm(`„${parsed.name}" importieren?\n\n${describeCounts(parsed.counts)}\nGleichnamige Einträge (gleiche Quelle) werden aktualisiert.${hints}`)) return null
-  const res = await importHomebrewEntries(parsed, { onProgress })
-  const parts = [`${res.created} neu`, `${res.updated} aktualisiert`]
-  if (res.failed.length) parts.push(`${res.failed.length} fehlgeschlagen`)
-  const extra = [...res.failed, ...res.warnings]
-  return { ...res, text: `Homebrew importiert: ${parts.join(', ')}.${extra.length ? `\n\n• ${extra.slice(0, 8).join('\n• ')}` : ''}` }
 }

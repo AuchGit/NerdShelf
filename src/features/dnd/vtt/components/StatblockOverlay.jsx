@@ -152,6 +152,13 @@ function actionRolls(e) {
     const formula = m[1].replace(/\s+/g, '');
     if (/\d*d\d+/.test(formula)) out.damages.push({ formula, type: m[2] || '' });
   }
+  // Deutsche Statblöcke (Homebrew): "{@damage 1d6 + 2}) Wuchtschaden"
+  if (!out.damages.length) {
+    for (const m of raw.matchAll(/\{@(?:damage|dice) ([^}|]+)[^}]*\}\s*\)?\s*([A-Za-zÄÖÜäöüß]*?)schaden/gi)) {
+      const formula = m[1].replace(/\s+/g, '');
+      if (/\d*d\d+/.test(formula)) out.damages.push({ formula, type: m[2] ? m[2][0].toUpperCase() + m[2].slice(1) : '' });
+    }
+  }
   const rc = /\{@recharge ?(\d*)\}/.exec(raw); if (rc) out.recharge = rc[1] ? `Recharge ${rc[1]}–6` : 'Recharge 6';
   const us = /(\d+)\/(day|short rest|long rest|turn)/i.exec(raw);
   if (us) {

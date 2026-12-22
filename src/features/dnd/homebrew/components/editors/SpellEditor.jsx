@@ -10,6 +10,7 @@
 import { useState, useEffect } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadClassList } from '../../../character-builder/lib/dataLoader'
+import { tagSpell } from '../../lib/statblockTags'
 
 const SCHOOLS = [
   { v: 'A', l: 'A — Abjuration' },
@@ -183,7 +184,9 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
       alert('Bitte einen Spell-Namen eingeben.')
       return
     }
-    const out = { ...draft }
+    // Würfel im Text („3d6 fire damage") in 5etools-Schreibweise — dann ist
+    // der Schaden beim Wirken würfelbar wie bei offiziellen Zaubern.
+    const out = tagSpell({ ...draft })
     if (!out.entries?.length) delete out.entries
     if (!out.classes?.length) delete out.classes
     if (!out.damageInflict?.length) delete out.damageInflict

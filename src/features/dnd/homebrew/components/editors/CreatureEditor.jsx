@@ -5,12 +5,19 @@
 // abilities, save/skill/senses/languages/cr, traits/actions/bonus/
 // reactions/legendary als named-entry-Listen.
 //
-// Hinweis: aktuell hat die App KEINEN Monster-Catalog-Konsumer — das
-// Editor-Output dient als persistente Storage/Referenz, kann aber
-// jederzeit angebunden werden (5etools-shape bleibt unverändert).
+// Der Spieltisch nutzt die Einträge (Kompendium, Marker, Token). Damit sie
+// sich wie offizielle Monster verhalten, zeigt der Editor Angriffe als
+// lesbaren Text und speichert sie mit 5etools-Tags ({@hit}, {@damage} …,
+// siehe statblockTags.js) — dann sind Angriff, Schaden und DC würfelbar.
+// Was der Editor nicht kennt (Zauberblöcke, Listen in Texten, bedingte
+// Resistenzen …), bleibt beim Speichern erhalten; unveränderte Bereiche
+// werden unverändert zurückgeschrieben.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { Section, Field, ek } from './editorKit'
+import { ABILITY_KEYS, creatureDraftFromEntry as initFromEntry, creatureEntryFromDraft } from '../../lib/creatureDraft'
+import { uploadTokenImage } from '../../lib/homebrewImport'
+import { DISPOSITIONS } from '../../../vtt/lib/constants'
 
 const SIZE_OPTS = [
   { v: 'T', l: 'Tiny' }, { v: 'S', l: 'Small' }, { v: 'M', l: 'Medium' },
@@ -39,106 +46,16 @@ const SKILL_OPTS = [
   'insight','intimidation','investigation','medicine','nature','perception',
   'performance','persuasion','religion','sleight of hand','stealth','survival',
 ]
-const ABILITY_KEYS = ['str','dex','con','int','wis','cha']
 const CR_OPTS = ['0','1/8','1/4','1/2','1','2','3','4','5','6','7','8','9','10',
   '11','12','13','14','15','16','17','18','19','20','21','22','23','24','25','26','27','28','29','30']
-
-function blank() {
-  return {
-    name: '',
-    source: 'HB',
-    size: 'M',
-    type: 'humanoid',
-    typeTags: [],
-    alignment: ['N'],
-    ac: 12,
-    acFrom: '',
-    hpAvg: 10,
-    hpFormula: '2d8 + 2',
-    speed: { walk: 30, fly: 0, swim: 0, climb: 0, burrow: 0 },
-    abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
-    save: {},     // { dex: '+4', con: '+5' }
-    skill: {},    // { stealth: '+6' }
-    senses: { darkvision: 0, blindsight: 0, tremorsense: 0, truesight: 0, passivePerception: 10 },
-    languages: [],
-    cr: '1/4',
-    resist: [],
-    immune: [],
-    vulnerable: [],
-    conditionImmune: [],
-    trait: [],
-    action: [],
-    bonus: [],
-    reaction: [],
-    legendary: [],
-    lair: [],
-    description: '',
-    _localMeta: {},
-  }
-}
-
-function initFromEntry(entry) {
-  if (!entry) return blank()
-  const out = blank()
-  out.name = entry.name || ''
-  out.source = entry.source || 'HB'
-  out._localMeta = entry._localMeta || {}
-  if (Array.isArray(entry.size)) out.size = entry.size[0] || 'M'
-  if (typeof entry.type === 'string') out.type = entry.type
-  else if (entry.type?.type) {
-    out.type = entry.type.type
-    out.typeTags = (entry.type.tags || []).map(t => typeof t === 'string' ? t : t.tag).filter(Boolean)
-  }
-  if (Array.isArray(entry.alignment)) out.alignment = entry.alignment
-  // AC
-  if (Array.isArray(entry.ac)) {
-    const first = entry.ac[0]
-    if (typeof first === 'number') { out.ac = first; out.acFrom = '' }
-    else if (first?.ac) {
-      out.ac = first.ac
-      out.acFrom = (first.from || []).join(', ')
-    }
-  }
-  if (entry.hp?.average) out.hpAvg = entry.hp.average
-  if (entry.hp?.formula) out.hpFormula = entry.hp.formula
-  if (entry.speed) out.speed = { ...out.speed, ...entry.speed }
-  for (const k of ABILITY_KEYS) {
-    if (typeof entry[k] === 'number') out.abilities[k] = entry[k]
-  }
-  if (entry.save) out.save = entry.save
-  if (entry.skill) out.skill = entry.skill
-  if (Array.isArray(entry.senses)) {
-    for (const s of entry.senses) {
-      const m = String(s).match(/(\w+)\s+(\d+)/)
-      if (m) out.senses[m[1].toLowerCase()] = parseInt(m[2], 10)
-    }
-  }
-  if (typeof entry.passive === 'number') out.senses.passivePerception = entry.passive
-  if (Array.isArray(entry.languages)) out.languages = entry.languages
-  if (entry.cr) out.cr = String(entry.cr)
-  for (const k of ['resist','immune','vulnerable','conditionImmune']) {
-    if (Array.isArray(entry[k])) {
-      out[k] = entry[k].map(x => typeof x === 'string' ? x : (x.special || x[Object.keys(x)[0]])).filter(Boolean)
-    }
-  }
-  for (const k of ['trait','action','bonus','reaction','legendary','lair']) {
-    if (Array.isArray(entry[k])) {
-      out[k] = entry[k].map(t => ({
-        id: `e-${Math.random().toString(36).slice(2, 8)}`,
-        name: t.name || '',
-        text: Array.isArray(t.entries) ? t.entries.filter(x => typeof x === 'string').join('\n\n') : '',
-      }))
-    }
-  }
-  if (Array.isArray(entry.entries)) {
-    const strings = entry.entries.filter(e => typeof e === 'string')
-    out.description = strings.join('\n\n')
-  }
-  return out
-}
+const DISPOSITION_LABELS = { hostile: 'Feindlich', friendly: 'Freundlich', neutral: 'Neutral' }
 
 export default function CreatureEditor({ entry, onSave, onCancel }) {
   const [draft, setDraft] = useState(() => initFromEntry(entry))
+  // Stand beim Öffnen — unveränderte Bereiche werden original zurückgeschrieben.
+  const init = useMemo(() => initFromEntry(entry), [entry])
+  const fileRef = useRef(null)
+  const [uploading, setUploading] = useState(false)
   useEffect(() => setDraft(initFromEntry(entry)), [entry?._localMeta?.id, entry?.name])
 
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
@@ -169,48 +86,22 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
   const legendaryOps  = setTraitList('legendary')
   const lairOps       = setTraitList('lair')
 
+  async function pickToken(file) {
+    if (!file) return
+    setUploading(true)
+    try {
+      const url = await uploadTokenImage(await shrinkImage(file, 512))
+      set('tokenUrl', url)
+    } catch (e) {
+      alert('Token-Bild konnte nicht hochgeladen werden: ' + (e?.message || e))
+    } finally {
+      setUploading(false)
+      if (fileRef.current) fileRef.current.value = ''
+    }
+  }
+
   function commit() {
-    const out = {
-      name: draft.name.trim() || 'Unbenannte Kreatur',
-      source: draft.source.trim() || 'HB',
-      size: [draft.size],
-      type: draft.typeTags.length > 0 ? { type: draft.type, tags: draft.typeTags } : draft.type,
-      alignment: draft.alignment,
-      ac: [draft.acFrom ? { ac: draft.ac, from: draft.acFrom.split(',').map(s => s.trim()).filter(Boolean) } : draft.ac],
-      hp: { average: draft.hpAvg, formula: draft.hpFormula },
-      speed: Object.fromEntries(Object.entries(draft.speed).filter(([, v]) => v > 0)),
-      str: draft.abilities.str, dex: draft.abilities.dex, con: draft.abilities.con,
-      int: draft.abilities.int, wis: draft.abilities.wis, cha: draft.abilities.cha,
-      cr: draft.cr,
-      _localMeta: draft._localMeta,
-    }
-    if (draft.speed.walk === 0 && Object.values(draft.speed).every(v => v === 0)) out.speed = { walk: 0 }
-    if (Object.keys(draft.save).length > 0) out.save = draft.save
-    if (Object.keys(draft.skill).length > 0) out.skill = draft.skill
-    // senses
-    const senseStrings = []
-    for (const k of ['darkvision','blindsight','tremorsense','truesight']) {
-      if (draft.senses[k] > 0) senseStrings.push(`${k} ${draft.senses[k]} ft.`)
-    }
-    if (senseStrings.length) out.senses = senseStrings
-    if (draft.senses.passivePerception) out.passive = draft.senses.passivePerception
-    if (draft.languages.length > 0) out.languages = draft.languages
-    for (const k of ['resist','immune','vulnerable','conditionImmune']) {
-      if (draft[k].length > 0) out[k] = draft[k]
-    }
-    for (const k of ['trait','action','bonus','reaction','legendary','lair']) {
-      const arr = draft[k].filter(t => t.name.trim() || t.text.trim())
-      if (arr.length > 0) {
-        out[k] = arr.map(t => ({
-          name: t.name || 'Unbenannt',
-          entries: t.text ? t.text.split(/\n\n+/).map(s => s.trim()).filter(Boolean) : [],
-        }))
-      }
-    }
-    if (draft.description.trim()) {
-      out.entries = draft.description.split(/\n\n+/).map(s => s.trim()).filter(Boolean)
-    }
-    onSave(out)
+    onSave(creatureEntryFromDraft(draft, init, entry))
   }
 
   return (
@@ -257,6 +148,38 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
             })}
           </div>
         </Field>
+      </Section>
+
+      {/* Spieltisch */}
+      <Section title="Spieltisch" accent="#e0af68"
+        subtitle="Token-Bild und Haltung, wenn du die Kreatur im VTT setzt">
+        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{
+            width: 64, height: 64, borderRadius: '50%', overflow: 'hidden', flexShrink: 0,
+            border: `3px solid ${DISPOSITIONS.find(d => d.id === draft.disposition)?.color || '#e5484d'}`,
+            background: '#1d212a', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: '#9aa3b4', fontWeight: 700, fontSize: 20,
+          }}>
+            {draft.tokenUrl
+              ? <img src={draft.tokenUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              : (draft.name.trim()[0] || '?').toUpperCase()}
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input ref={fileRef} type="file" accept="image/*" hidden onChange={e => pickToken(e.target.files?.[0])} />
+              <button type="button" style={ek.miniBtn} disabled={uploading} onClick={() => fileRef.current?.click()}>
+                {uploading ? 'Lädt hoch…' : draft.tokenUrl ? 'Anderes Bild…' : 'Token-Bild wählen…'}
+              </button>
+              {draft.tokenUrl && <button type="button" style={ek.miniBtn} onClick={() => set('tokenUrl', '')}>Entfernen</button>}
+            </div>
+            <span style={{ fontSize: 11, color: '#6b7386' }}>Quadratisch, am besten mit transparentem Hintergrund. Ohne Bild: Kreis mit Anfangsbuchstabe.</span>
+          </div>
+          <Field label="Haltung beim Setzen">
+            <select value={draft.disposition} onChange={e => set('disposition', e.target.value)} style={ek.input}>
+              {DISPOSITIONS.map(d => <option key={d.id} value={d.id}>{DISPOSITION_LABELS[d.id] || d.label}</option>)}
+            </select>
+          </Field>
+        </div>
       </Section>
 
       {/* HP / AC / Speed */}
@@ -398,7 +321,7 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
         presets={PRESET_TRAITS} />
       <NamedEntryList label="Actions" accent="#f7768e"
         items={draft.action} ops={actionOps}
-        hint="Aktiv-Effekte; ein Attack: 'Melee Weapon Attack: +X to hit…'"
+        hint="Angriffe wie in offiziellen Statblöcken: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.' — Angriff, Schaden und DC sind dann im Spieltisch würfelbar."
         presets={PRESET_ACTIONS} />
       <NamedEntryList label="Bonus Actions" accent="#9ece6a"
         items={draft.bonus} ops={bonusOps}
@@ -456,8 +379,8 @@ const PRESET_ACTIONS = [
   { name: 'Shortbow', text: 'Ranged Weapon Attack: +X to hit, range 80/320 ft., one target. Hit: NdM + Y piercing damage.' },
   { name: 'Longbow',  text: 'Ranged Weapon Attack: +X to hit, range 150/600 ft., one target. Hit: NdM + Y piercing damage.' },
   { name: 'Heavy Crossbow', text: 'Ranged Weapon Attack: +X to hit, range 100/400 ft., one target. Hit: NdM + Y piercing damage.' },
-  { name: 'Breath Weapon (Recharge 5-6)', text: 'The creature exhales energy in a 30-foot cone. Each creature in that area must make a DC X DEX save, taking NdM type damage on a failed save, or half as much damage on a successful one.' },
-  { name: 'Frightful Presence', text: 'Each creature of the creature\'s choice within 60 feet of the creature and aware of it must succeed on a DC X WIS save or become Frightened for 1 minute. ...' },
+  { name: 'Breath Weapon (Recharge 5-6)', text: 'The creature exhales energy in a 30-foot cone. Each creature in that area must make a DC X Dexterity saving throw, taking NdM type damage on a failed save, or half as much damage on a successful one.' },
+  { name: 'Frightful Presence', text: 'Each creature of the creature\'s choice within 60 feet of the creature and aware of it must succeed on a DC X Wisdom saving throw or become Frightened for 1 minute. ...' },
   { name: 'Spellcasting (Cast a Spell)', text: 'The creature casts one of its prepared spells.' },
 ]
 const PRESET_BONUS = [
@@ -473,15 +396,15 @@ const PRESET_REACTIONS = [
 const PRESET_LEGENDARY = [
   { name: 'Detect', text: 'The creature makes a Wisdom (Perception) check.' },
   { name: 'Tail Attack', text: 'The creature makes one tail attack.' },
-  { name: 'Wing Attack (Costs 2 Actions)', text: 'The creature beats its wings. Each creature within 10 feet of it must succeed on a DC X DEX save or take NdM bludgeoning damage and be knocked prone. The creature can then fly up to half its flying speed.' },
+  { name: 'Wing Attack (Costs 2 Actions)', text: 'The creature beats its wings. Each creature within 10 feet of it must succeed on a DC X Dexterity saving throw or take NdM bludgeoning damage and be knocked prone. The creature can then fly up to half its flying speed.' },
   { name: 'Cantrip', text: 'The creature casts a cantrip.' },
   { name: 'Frightful Presence (Costs 2 Actions)', text: 'The creature uses Frightful Presence.' },
 ]
 const PRESET_LAIR = [
-  { name: 'Tremor', text: 'A tremor shakes the lair in a 60-foot radius around the creature. Each creature other than the creature on the ground in that area must succeed on a DC 15 DEX save or be knocked prone.' },
-  { name: 'Cave-In', text: 'A cave-in occurs in a 20-foot radius. Each creature in that area must make a DC 15 DEX save, taking 10 (3d6) bludgeoning damage on a failed save, or half as much on a successful one.' },
+  { name: 'Tremor', text: 'A tremor shakes the lair in a 60-foot radius around the creature. Each creature other than the creature on the ground in that area must succeed on a DC 15 Dexterity saving throw or be knocked prone.' },
+  { name: 'Cave-In', text: 'A cave-in occurs in a 20-foot radius. Each creature in that area must make a DC 15 Dexterity saving throw, taking 10 (3d6) bludgeoning damage on a failed save, or half as much on a successful one.' },
   { name: 'Toxic Mist', text: 'A poisonous mist fills a 20-foot radius sphere centered on a point the creature can see within 120 feet. The area is heavily obscured, and any creature in it at the start of its turn takes 5 (2d4) poison damage.' },
-  { name: 'Vines', text: 'Grasping roots and vines erupt in a 20-foot radius. The area becomes difficult terrain, and creatures in it when it appears must make a DC 13 STR save or be restrained.' },
+  { name: 'Vines', text: 'Grasping roots and vines erupt in a 20-foot radius. The area becomes difficult terrain, and creatures in it when it appears must make a DC 13 Strength saving throw or be restrained.' },
 ]
 
 // ── Named-Entry List Component ──────────────────────────────
@@ -620,4 +543,29 @@ function FreeChips({ items, placeholder, onChange }) {
       </div>
     </div>
   )
+}
+
+// Bild auf Token-Größe verkleinern (längste Seite max px) → data:-URL.
+// Transparenz bleibt (WebP, sonst PNG). Kleine Bilder bleiben unverändert.
+function shrinkImage(file, max) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Datei nicht lesbar'))
+    reader.onload = () => {
+      const src = String(reader.result)
+      const img = new Image()
+      img.onerror = () => reject(new Error('kein Bild'))
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height))
+        if (scale === 1 && file.size < 400_000) { resolve(src); return }
+        const c = document.createElement('canvas')
+        c.width = Math.round(img.width * scale)
+        c.height = Math.round(img.height * scale)
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+        resolve(c.toDataURL('image/webp', 0.9))
+      }
+      img.src = src
+    }
+    reader.readAsDataURL(file)
+  })
 }

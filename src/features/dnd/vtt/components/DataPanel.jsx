@@ -8,24 +8,14 @@ import { applyOwnCharacter } from '../sync/characterBinding';
 import { loadItemIndex, loadSpellList } from '../../character-builder/lib/dataLoader';
 import { applyImport, parseFiveEUrl, lookupEntry, lookupEntryLive } from '../../character-builder/lib/fiveeImporter';
 import MonsterPanel from './MonsterPanel';
-import { promptHomebrewImport } from '../../homebrew/lib/homebrewImport';
+import HomebrewImportDialog from '../../homebrew/components/HomebrewImportDialog';
 import { toast } from '../lib/toast';
 
 export default function DataPanel({ edition = '5e' }) {
   const [tab, setTab] = useState('monster');
   // Nach einem Homebrew-Import die Listen neu laden (Remount per key).
   const [rev, setRev] = useState(0);
-  const [busy, setBusy] = useState(null);
-  const importFile = async () => {
-    try {
-      const res = await promptHomebrewImport({ onProgress: setBusy });
-      if (!res) return;
-      setRev((r) => r + 1);
-      toast(res.text, res.failed.length ? 'warning' : 'success');
-    } catch (e) {
-      toast('Homebrew-Import fehlgeschlagen: ' + (e?.message || e));
-    } finally { setBusy(null); }
-  };
+  const [importOpen, setImportOpen] = useState(false);
   return (
     <>
       <div style={S.tabs}>
@@ -33,10 +23,12 @@ export default function DataPanel({ edition = '5e' }) {
           <button key={id} onClick={() => setTab(id)} style={{ ...S.tab, ...(tab === id ? S.tabOn : null) }}>{label}</button>
         ))}
       </div>
-      <button type="button" style={S.hbBtn} onClick={importFile} disabled={!!busy}
-        title="NPCs/Monster, Items und Zauber aus einer Homebrew-Datei (.json) in dein Homebrew übernehmen — danach hier und in Markern auswählbar">
-        {busy ? `Importiere ${busy}` : 'Homebrew-Datei importieren'}
+      <button type="button" style={S.hbBtn} onClick={() => setImportOpen(true)}
+        title="NPCs, Items und Zauber in dein Homebrew übernehmen: Homebrew-Datei, Foundry-VTT-Export oder Statblock-Text — danach hier und in Markern auswählbar">
+        Homebrew importieren
       </button>
+      <HomebrewImportDialog open={importOpen} edition={edition} onClose={() => setImportOpen(false)}
+        onImported={(res) => { setRev((r) => r + 1); toast(res.text, res.failed.length ? 'warning' : 'success'); }} />
       {tab === 'monster' && <MonsterPanel key={`m${rev}`} edition={edition} />}
       {tab === 'items' && <GiveBrowser key={`i${rev}`} edition={edition} kind="items" />}
       {tab === 'spells' && <GiveBrowser key={`s${rev}`} edition={edition} kind="spells" />}

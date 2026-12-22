@@ -927,7 +927,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ul>
     <li><b>Spieler-Tokens:</b> im Panel <span class="ui">👤 Tokens</span> gezielt für ein Mitglied oder für alle auf einmal. Sie sind fest mit dem Charakter verbunden.</li>
     <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter Monster suchen und anklicken — Name, Trefferpunkte und Größe kommen aus dem Statblock. Danach klickst du auf das Feld, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Alternativ eine 5e.tools-Bestiary-Adresse einfügen.</li>
-    <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew-Datei importieren</span> im selben Panel übernimmt NPCs, Monster, Items und Zauber aus einer <a href="#dnd-homebrew">Homebrew-Datei</a> in dein Homebrew; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
+    <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew importieren</span> im selben Panel übernimmt NPCs, Monster, Items und Zauber in dein Homebrew — aus einer <a href="#dnd-homebrew">Homebrew-Datei</a>, einem Foundry-Export oder einem eingefügten Statblock-Text; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
     <li><b>Gegenstände und Zauber verschenken:</b> in denselben Panel-Reitern suchen und einem Charakter zuweisen — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
     <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen.</li>
     <li><b>Doppelklick</b> auf ein Monster-Token öffnet dessen Statblock als schwebendes Fenster — mehrere gleichzeitig möglich. Auch die Zauber im Statblock werden mit vollen Daten angezeigt, nicht nur als Namensliste.</li>
@@ -1132,14 +1132,40 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Speichern. Vorher prüft das Programm den Eintrag: <b>Fehler</b> blockieren das Speichern (der Eintrag käme sonst nirgends an), <b>Hinweise</b> musst du nur bestätigen.</li>
   </ol>
 
+  <h3>Kreaturen für den Spieltisch</h3>
+  <ul>
+    <li><b>Würfelbare Angriffe:</b> Schreib Aktionen wie in offiziellen Statblöcken, etwa <span class="mono">Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.</span> Beim Speichern erkennt das Programm Trefferbonus, Schaden, DC und Aufladung; im Spieltisch würfelst du sie dann per Klick wie bei mitgelieferten Monstern. Deutsche Texte („+4 zum Treffen … Treffer: 5 (1W6 + 2) Hiebschaden“, „SG 13“) gehen ebenso. Dasselbe gilt für Schaden in Zauberbeschreibungen.</li>
+    <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert). <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
+    <li>Was das Formular nicht kennt — Zauberblöcke, bedingte Resistenzen, mehrere AC-Werte —, bleibt beim Speichern erhalten, solange du den jeweiligen Bereich nicht änderst.</li>
+  </ul>
+
+  <h3>Importieren und umwandeln</h3>
+  <p><span class="ui">Importieren</span> öffnet ein Fenster, das fertiges Homebrew aus verschiedenen Quellen übernimmt. Was du darüber holst, verhält sich wie mitgelieferte Daten: Angriffe, Schaden, Rettungswürfe und Zauberschaden sind im Spieltisch würfelbar. Dasselbe Fenster öffnet im Spieltisch <span class="ui">Homebrew importieren</span> im Panel <span class="ui">🐉 Kompendium</span>.</p>
+  <ol class="steps">
+    <li>Eine Datei ins Fenster ziehen oder <span class="ui">Datei wählen…</span> — auch mehrere auf einmal. Oder einen Statblock bzw. ein Item als Text ins Feld darunter einfügen.</li>
+    <li>Das Fenster erkennt das Format selbst und listet alle gefundenen Einträge mit Kurzinfo: bei Kreaturen Größe, Typ, CR, AC, HP und wie viele Angriffe würfelbar sind, bei Items Art, Seltenheit und Schaden. Nimm das Häkchen weg bei allem, was du nicht willst. <span class="ui">aktualisiert</span> heißt: Den Eintrag gibt es schon, er wird ersetzt statt verdoppelt.</li>
+    <li>Bringen die Einträge keine Quelle mit (bei Text und Foundry), trägst du unter <span class="ui">Quelle</span> ein Kürzel ein, etwa den Namen deines Abenteuers. Gleiche Quelle und gleicher Name bedeuten beim nächsten Import: aktualisieren.</li>
+    <li><span class="ui">Übernehmen</span>. Was nicht ganz gepasst hat, steht vorher aufklappbar unter <span class="ui">Hinweise</span>.</li>
+  </ol>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Quelle</th><th>Was übernommen wird</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>NerdShelf-Homebrew-Datei</b></td><td>NPCs, Monster, Items, Zauber, Hintergründe und Völker, samt Token-Bildern und Haltung.</td></tr>
+      <tr><td class="k"><b>5etools-Homebrew</b></td><td>Fertige Homebrew-Dateien aus dem 5etools-Umfeld (.json).</td></tr>
+      <tr><td class="k"><b>Foundry VTT</b></td><td>Exportierte NPCs und Items (im Kontextmenü <b>Export Data</b> bzw. <b>Daten exportieren</b>) oder Kompendium-Dateien älterer Foundry-Versionen (.db). Angriffe werden aus den Werten berechnet, Zauber zu einem Zauberblock zusammengefasst. Spielercharaktere werden übersprungen.</td></tr>
+      <tr><td class="k"><b>Statblock-Text</b></td><td>Statblöcke und magische Items, kopiert aus PDF, Website, D&amp;D Beyond oder Homebrewery — englisch oder deutsch, im Stil von 2014 oder 2024, auch mehrere hintereinander.</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note tip"><span class="lbl">Tipp</span>
+    <p>Baut ein Item auf einer normalen Waffe oder Rüstung auf („Weapon (longsword)“, „Rüstung (Schild)“), übernimmt der Import Schaden, Eigenschaften, AC und Gewicht vom Grundgegenstand.</p></div>
+
   <h3>Weitergeben und übernehmen</h3>
   <ul>
     <li><span class="ui">Teilen</span> erzeugt einen Token und kopiert ihn — andere tragen ihn unter <span class="ui">Token importieren</span> ein.</li>
     <li>Ein Eintrag lässt sich auf <b>öffentlich</b> stellen; dann finden ihn andere über <span class="ui">Library</span>.</li>
     <li><span class="ui">Widerrufen</span> nimmt einen Token zurück — bisherige Empfänger verlieren den Zugriff auf Aktualisierungen.</li>
     <li><span class="ui">Duplizieren</span> legt eine Kopie an, praktisch für Varianten.</li>
-    <li><span class="ui">Datei importieren</span> übernimmt NPCs, Monster, Items, Zauber, Hintergründe und Völker aus einer <span class="term" data-def="JSON-Datei im Aufbau einer 5etools-Homebrew-Datei (Listen monster, item, spell, background, race), optional mit Token-Bildern und Gesinnung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span>. Vorher siehst du, was drin ist, und Hinweise zu Einträgen, die nicht passen. Ein Eintrag mit gleichem Namen und gleicher Quelle wird aktualisiert statt verdoppelt. Derselbe Import steht im Spieltisch im Panel <span class="ui">🐉 Kompendium</span>.</li>
-    <li><span class="ui">Datei speichern</span> schreibt dein Homebrew in eine solche Datei, zum Sichern oder Weitergeben. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
+    <li><span class="ui">Datei speichern</span> schreibt dein Homebrew in eine <span class="term" data-def="JSON-Datei im Aufbau einer 5etools-Homebrew-Datei (Listen monster, item, spell, background, race), optional mit Token-Bildern und Haltung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span>, zum Sichern oder Weitergeben; einlesen kannst du sie über <span class="ui">Importieren</span>. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
   </ul>
 
   <div class="note"><span class="lbl">Für Bastler</span>

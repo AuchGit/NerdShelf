@@ -17,6 +17,7 @@
 //
 // Rein: keine Netzwerk-/Store-Zugriffe (siehe homebrewImport.js).
 import { validateHomebrew } from './homebrewValidate'
+import { tagCreature, tagSpell } from './statblockTags'
 
 export const HOMEBREW_FILE_FORMAT = 'nerdshelf-homebrew'
 export const HOMEBREW_FILE_VERSION = 1
@@ -91,7 +92,10 @@ export function parseHomebrewFile(data) {
       if (!str(raw.name)) { warnings.push(`${where}: ohne Namen — übersprungen.`); return }
       // 5etools-Kopien („_copy") brauchen das Original — können wir nicht auflösen.
       if (raw._copy) { warnings.push(`${where}: „_copy" (Kopie eines anderen Eintrags) wird nicht unterstützt — übersprungen.`); return }
-      const entry = { ...raw, name: str(raw.name), source: str(raw.source) || source }
+      // Würfelbare Werte in 5etools-Schreibweise, wie bei offiziellen Einträgen.
+      let entry = { ...raw, name: str(raw.name), source: str(raw.source) || source }
+      if (kind === 'creatures') entry = tagCreature(entry)
+      if (kind === 'spells') entry = tagSpell(entry)
       delete entry._localMeta
       if (kind === 'creatures') normalizeCreatureExtras(entry, where, warnings)
       if (kind === 'spells') normalizeSpellClasses(entry)
