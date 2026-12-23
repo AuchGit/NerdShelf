@@ -6,7 +6,7 @@
 // Token- und Handout-Bilder als data:-URL werden hochgeladen (öffentlicher
 // Link, Name aus dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
 import { supabase } from '../../character-builder/lib/supabase'
-import { listHomebrew, saveHomebrew } from './homebrewStore'
+import { saveHomebrew, listOwnHomebrew } from './homebrewStore'
 import { FILE_KINDS, buildHomebrewFile } from './homebrewFile'
 
 const BUCKET = 'vtt-maps'
@@ -33,7 +33,7 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
   for (const [i, { kind, entry }] of (parsed?.entries || []).entries()) {
     onProgress?.(`${i + 1}/${n}: ${entry.name}`)
     try {
-      existing[kind] ||= await listHomebrew(kind)
+      existing[kind] ||= await listOwnHomebrew(kind)
       const prev = existing[kind].find((e) => sameEntry(kind, e, entry))
       const e = { ...entry }
       delete e._base
@@ -88,7 +88,7 @@ function dataUrlToBlob(s) {
 /** Die ganze eigene Sammlung als Datei-Objekt (.nsbrew). */
 export async function buildOwnHomebrewFile(name = 'Mein Homebrew') {
   const byKind = {}
-  for (const kind of new Set(Object.values(FILE_KINDS))) byKind[kind] = await listHomebrew(kind).catch(() => [])
+  for (const kind of new Set(Object.values(FILE_KINDS))) byKind[kind] = await listOwnHomebrew(kind).catch(() => [])
   return buildHomebrewFile(byKind, { name })
 }
 

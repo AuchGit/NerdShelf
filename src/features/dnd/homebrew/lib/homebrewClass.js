@@ -45,6 +45,7 @@ const num = (v, dflt) => {
 // Felder offizieller Klassen-/Subklassen-Daten, die die Zauber-Logik liest.
 // Nur durchreichen, wenn gesetzt — fehlend bleibt fehlend.
 const SPELL_EXTRAS = ['cantripProgression', 'spellsKnownProgression', 'spellsKnownProgressionFixed',
+  'spellcastingType', 'spellListClass', 'spellbook',
   'preparedSpells', 'preparedSpellsProgression', 'additionalSpells']
 function extras(src) {
   const out = {}

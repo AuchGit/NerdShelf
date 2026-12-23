@@ -10,11 +10,14 @@
 // extrahiert parseTemplateActions() versuchsweise Actions aus dem
 // entries-Text und befüllt die strukturierten Felder vor.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import GrantSpellPicker, { SpellPickerModal } from './GrantSpellPicker'
 import SpellListLink from './SpellListLink'
 import { DAMAGE_TYPE_COLOR } from '../../../character-builder/lib/spellEffectParser'
+import { entriesToText, textToEntries } from './entryText'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
 const TYPE_OPTIONS = [
   { v: 'M',  l: 'M — Melee Weapon' },
@@ -293,10 +296,53 @@ function migrateAction(a) {
   return next
 }
 
+// Sichtbarer Text eines Items: Beschreibung (Absätze, Listen/Tabellen als
+// JSON) + ein lesbarer Satz pro selbst angelegter Aktion. Aus dem Text
+// erkannte Aktionen (fromText) stehen schon in der Beschreibung.
+function composeItemEntries(d) {
+  const composed = textToEntries(d.description || '')
+  for (const a of (d._hbActions || [])) {
+    if (!a || a.fromText) continue
+    const lines = []
+    const costPhrase = a.cost === 'action' ? 'As an action,'
+      : a.cost === 'bonus' ? 'As a bonus action,'
+      : a.cost === 'reaction' ? 'As a reaction,'
+      : ''
+    let body = String(a.description || '').trim()
+    if (costPhrase && !body.toLowerCase().startsWith(costPhrase.toLowerCase())) {
+      body = `${costPhrase} ${body.charAt(0).toLowerCase()}${body.slice(1)}`
+    }
+    if (a.damageDice) {
+      const t = a.damageType ? ` ${a.damageType}` : ''
+      if (!/damage/i.test(body)) body += ` dealing {@damage ${a.damageDice}}${t} damage`
+    }
+    if (a.saveAbility && a.saveDc) {
+      body += `, requiring a DC ${a.saveDc} ${a.saveAbility.toUpperCase()} saving throw`
+    }
+    lines.push(body.trim().replace(/,\s*$/, '') + '.')
+    if (a.chargesMax > 0) {
+      const restPhrase = REST_OPTS.find(r => r.v === a.chargesRest)?.l || ''
+      lines.push(`This action consumes ${a.chargesCost} charge${a.chargesCost > 1 ? 's' : ''} (${a.chargesMax} max, regains ${restPhrase}).`)
+    }
+    composed.push(lines.join(' '))
+  }
+  return composed
+}
+
 function normalizeEntry(entry) {
   const initial = { ...(entry || {}) }
-  if (!Array.isArray(initial._hbActions)) {
-    initial._hbActions = parseTemplateActions(initial.entries)
+  const hadActions = Array.isArray(initial._hbActions)
+  if (!hadActions) {
+    // Aus dem Text erkannte Aktionen (Vorlage, Import): ihr Text steht schon
+    // in der Beschreibung und wird beim Speichern nicht noch einmal angehängt.
+    initial._hbActions = parseTemplateActions(initial.entries).map(a => ({ ...a, fromText: true }))
+  }
+  // Beschreibung = alles in entries, was nicht aus den Aktionen erzeugt
+  // wurde (der Editor hängt pro eigener Aktion genau einen Absatz an).
+  if (initial.description == null) {
+    const list = Array.isArray(initial.entries) ? initial.entries : []
+    const composed = hadActions ? initial._hbActions.filter(a => !a?.fromText).length : 0
+    initial.description = entriesToText(list.slice(0, Math.max(0, list.length - composed)))
   }
   initial._hbActions = (initial._hbActions || []).map(migrateAction)
   if (!Array.isArray(initial.property)) initial.property = []
@@ -305,7 +351,8 @@ function normalizeEntry(entry) {
 }
 
 export default function ItemEditor({ entry, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => normalizeEntry(entry))
+  const init = useMemo(() => normalizeEntry(entry), [entry])
+  const [draft, setDraft] = useState(init)
   useEffect(() => {
     setDraft(normalizeEntry(entry))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -342,7 +389,7 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
     return { ...d, [key]: has ? arr.filter(x => x !== value) : [...arr, value] }
   })
 
-  function commit() {
+  function buildItem() {
     const out = { ...draft }
     if (!out.weight) delete out.weight
     if (!out.value) delete out.value
@@ -386,37 +433,20 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
     // Sync entries-Feld aus den strukturierten Actions damit FeaturesTab
     // und alte Parser eine human-readable Beschreibung haben. _hbActions
     // bleibt aber Single Source of Truth für die Engine.
-    const composed = []
-    if (out.description) composed.push(out.description)
-    for (const a of (out._hbActions || [])) {
-      const lines = []
-      const costPhrase = a.cost === 'action' ? 'As an action,'
-        : a.cost === 'bonus' ? 'As a bonus action,'
-        : a.cost === 'reaction' ? 'As a reaction,'
-        : ''
-      let body = a.description.trim()
-      if (costPhrase && !body.toLowerCase().startsWith(costPhrase.toLowerCase())) {
-        body = `${costPhrase} ${body.charAt(0).toLowerCase()}${body.slice(1)}`
-      }
-      if (a.damageDice) {
-        const t = a.damageType ? ` ${a.damageType}` : ''
-        if (!/damage/i.test(body)) body += ` dealing {@damage ${a.damageDice}}${t} damage`
-      }
-      if (a.saveAbility && a.saveDc) {
-        body += `, requiring a DC ${a.saveDc} ${a.saveAbility.toUpperCase()} saving throw`
-      }
-      lines.push(body.trim().replace(/,\s*$/, '') + '.')
-      if (a.chargesMax > 0) {
-        const restPhrase = REST_OPTS.find(r => r.v === a.chargesRest)?.l || ''
-        lines.push(`This action consumes ${a.chargesCost} charge${a.chargesCost > 1 ? 's' : ''} (${a.chargesMax} max, regains ${restPhrase}).`)
-      }
-      composed.push(lines.join(' '))
-    }
-    if (composed.length === 0 && out.description) composed.push(out.description)
-    out.entries = composed.length > 0 ? composed : (out.entries || [])
+    out.entries = composeItemEntries(out)
+    // Beschreibung und Aktionen unverändert → Text exakt wie vorher.
+    if (draft.description === init.description
+      && JSON.stringify(composeItemEntries(init)) === JSON.stringify(out.entries)
+      && entry?.entries !== undefined) out.entries = entry.entries
+    if (!out.entries?.length) delete out.entries
     delete out.description
-    onSave(out)
+    return out
   }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildItem()
+  function commit() { onSave(built) }
+
 
   const isWeapon = ['M', 'R'].includes(draft.type)
   const isArmor  = ['LA', 'MA', 'HA', 'S'].includes(draft.type)
@@ -557,7 +587,7 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
 
       {/* Beschreibung */}
       <Section title="Beschreibung" accent="#9aa3b4">
-        <textarea value={draft.description || ''} onChange={e => set('description', e.target.value)}
+        <RulesText value={draft.description || ''} onChange={v => set('description', v)}
           rows={3} placeholder="Flavor-Text. Effekte gehören in die Aktionen-Sektion."
           style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Section>
@@ -633,6 +663,7 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
         onChange={(v) => set('spellListIds', v)}
         whatHasIt="dieses Item ausgerüstet" />
 
+      <EditorExtras kind="items" entry={built} />
       <div style={ed.footer}>
         <button type="button" onClick={onCancel} style={ed.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ed.saveBtn}>Speichern</button>
@@ -943,7 +974,13 @@ function ActionBlock({ action: a, sharedPool, onChange, onRemove, onDuplicate })
       )}
       {open && (
         <div style={ed.actionBody}>
-          <textarea value={a.description} onChange={e => onChange({ description: e.target.value })}
+          {a.fromText && (
+            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 6 }}>
+              Aus der Beschreibung erkannt. Der Text für Spieler bleibt der aus der Beschreibung;
+              hier stellst du ein, was beim Benutzen gewürfelt und verbraucht wird.
+            </div>
+          )}
+          <RulesText value={a.description} onChange={v => onChange({ description: v })}
             rows={2} placeholder="Beschreibung was die Aktion macht"
             style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
           <div style={ed.grid}>

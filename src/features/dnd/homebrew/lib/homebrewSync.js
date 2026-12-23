@@ -13,7 +13,7 @@
 // User-Triggered via Sync-Button pro Eintrag.
 
 import { supabase } from '../../character-builder/lib/supabase'
-import { saveHomebrew, deleteHomebrew, listHomebrew } from './homebrewStore'
+import { saveHomebrew, deleteHomebrew, listOwnHomebrew } from './homebrewStore'
 
 const TABLE = 'dnd_homebrew'
 
@@ -87,7 +87,7 @@ export async function deleteFromCloud(kind, syncId) {
 }
 
 export async function pushAll(kind) {
-  const list = await listHomebrew(kind)
+  const list = await listOwnHomebrew(kind)
   let count = 0
   for (const entry of list) {
     try { await pushOne(kind, entry); count++ }

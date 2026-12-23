@@ -14,6 +14,8 @@ import { shrinkImage } from '../../lib/imageFile'
 import { INGAME_LANGUAGES } from '../../../vtt/lib/fantasyLanguage'
 import { renderMarkdown } from '../../../vtt/lib/miniMarkdown'
 import { sanitizeHtml } from '../../../vtt/lib/sanitizeHtml'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
 const bodyHtml = (body) => (/<[a-z][\s\S]*>/i.test(body || '') ? sanitizeHtml(body) : sanitizeHtml(renderMarkdown(body || '')))
 
@@ -41,8 +43,7 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
     } finally { setUploading(false) }
   }
 
-  function commit() {
-    if (!draft.name.trim()) { alert('Bitte einen Titel eingeben.'); return }
+  function buildHandout() {
     const { _localMeta, ...orig } = entry || {}
     const out = { ...orig, name: draft.name.trim(), source: draft.source.trim() || 'HB', _localMeta: _localMeta || {} }
     for (const k of ['body', 'imageUrl', 'language', 'notes']) {
@@ -51,7 +52,14 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
       else delete out[k]
     }
     delete out.image
-    onSave(out)
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildHandout()
+  function commit() {
+    if (!draft.name.trim()) { alert('Bitte einen Titel eingeben.'); return }
+    onSave(built)
   }
 
   return (
@@ -70,7 +78,7 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
 
       <Section title="Text" accent="#7aa2f7"
         subtitle="Markdown: **fett**, *kursiv*, # Überschrift, - Liste. Leer lassen für ein reines Bild.">
-        <textarea value={draft.body} rows={8} onChange={e => set('body', e.target.value)}
+        <RulesText markdown value={draft.body} rows={8} onChange={v => set('body', v)}
           placeholder="Was steht im Brief?" style={{ ...ek.input, resize: 'vertical', fontFamily: 'inherit' }} />
         <div style={{ ...ek.grid, marginTop: 8 }}>
           <Field label="Sprache" hint="Wer die Sprache nicht spricht, sieht eine Fantasieschrift">
@@ -110,6 +118,7 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
         </Section>
       )}
 
+      <EditorExtras kind="handouts" entry={built} withPreview={false} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

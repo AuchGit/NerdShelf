@@ -19,6 +19,8 @@ import { ABILITY_KEYS, creatureDraftFromEntry as initFromEntry, creatureEntryFro
 import { uploadTokenImage } from '../../lib/homebrewImport'
 import { shrinkImage } from '../../lib/imageFile'
 import { DISPOSITIONS } from '../../../vtt/lib/constants'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
 const SIZE_OPTS = [
   { v: 'T', l: 'Tiny' }, { v: 'S', l: 'Small' }, { v: 'M', l: 'Medium' },
@@ -101,9 +103,9 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
     }
   }
 
-  function commit() {
-    onSave(creatureEntryFromDraft(draft, init, entry))
-  }
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = creatureEntryFromDraft(draft, init, entry)
+  function commit() { onSave(built) }
 
   return (
     <div style={ek.wrap}>
@@ -310,7 +312,7 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
 
       {/* Description */}
       <Section title="Beschreibung" accent="#9aa3b4">
-        <textarea value={draft.description} onChange={e => set('description', e.target.value)}
+        <RulesText value={draft.description} onChange={v => set('description', v)}
           rows={4} placeholder="Allgemeine Beschreibung / Lore"
           style={{ ...ek.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Section>
@@ -341,6 +343,7 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
         hint="Initiative count 20 — passive Effekte in der Lair (z.B. Tremor, Cave-In, Mist)"
         presets={PRESET_LAIR} />
 
+      <EditorExtras kind="creatures" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>
@@ -490,7 +493,7 @@ function NamedEntryList({ label, icon, accent, hint, items, ops, presets }) {
                 placeholder="Name" style={{ ...ek.input, flex: 1, fontWeight: 600 }} />
               <button type="button" style={ek.iconBtn} onClick={() => ops.remove(t.id)}>×</button>
             </div>
-            <textarea value={t.text} onChange={e => ops.update(t.id, { text: e.target.value })}
+            <RulesText value={t.text} onChange={v => ops.update(t.id, { text: v })}
               rows={2} placeholder="Beschreibung. Absätze mit Leerzeile."
               style={{ ...ek.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
           </div>

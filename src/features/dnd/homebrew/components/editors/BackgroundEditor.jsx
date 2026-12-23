@@ -5,9 +5,17 @@
 // ability-Bonus-Wahl, Feat-Ref, Description + Characteristics-Entries.
 // Output direkt von loadBackgroundList konsumierbar.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { Section, Field, ek } from './editorKit'
 import SpellListLink from './SpellListLink'
+import { mergeEdited } from '../../lib/editMerge'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+// Felder, die das Formular schreibt — alles andere am Eintrag bleibt, und
+// was im Formular unberührt bleibt, wird unverändert zurückgeschrieben.
+const MANAGED = ['name', 'source', 'skillProficiencies', 'toolProficiencies',
+  'languageProficiencies', 'ability', 'feats', 'entries', 'spellListIds']
 
 const SKILL_OPTS = [
   'acrobatics','animal handling','arcana','athletics','deception','history',
@@ -97,10 +105,7 @@ function initFromEntry(entry) {
     for (const b of entry.feats) {
       if (b && typeof b === 'object') {
         for (const k of Object.keys(b)) {
-          if (b[k] === true) {
-            const cleaned = k.split('|')[0].trim()
-            if (cleaned) out.feats.push(cleaned)
-          }
+          if (b[k] === true && k.trim()) out.feats.push(k.trim())
         }
       }
     }
@@ -131,8 +136,77 @@ function blank() {
   }
 }
 
+// Formular-Entwurf → 5etools-Eintrag (rein).
+function buildBackground(draft, entry) {
+  const out = {
+    name: draft.name.trim() || 'Unbenannter Background',
+    source: draft.source.trim() || 'HB',
+    _localMeta: draft._localMeta,
+  }
+  // Skills
+  const skillBlocks = []
+  if (draft.skills.length > 0) {
+    const fix = {}
+    for (const s of draft.skills) fix[s] = true
+    skillBlocks.push(fix)
+  }
+  if (draft.skillChoose.enabled && draft.skillChoose.from.length > 0) {
+    skillBlocks.push({ choose: { from: draft.skillChoose.from, count: draft.skillChoose.count || 1 } })
+  }
+  if (skillBlocks.length) out.skillProficiencies = skillBlocks
+  // Tools
+  const toolBlocks = []
+  if (draft.tools.length > 0) {
+    const fix = {}
+    for (const t of draft.tools) fix[t] = true
+    toolBlocks.push(fix)
+  }
+  if (draft.toolChoose.enabled && draft.toolChoose.from.length > 0) {
+    toolBlocks.push({ choose: { from: draft.toolChoose.from, count: draft.toolChoose.count || 1 } })
+  }
+  if (toolBlocks.length) out.toolProficiencies = toolBlocks
+  // Languages
+  const langBlocks = []
+  if (draft.languages.length > 0) {
+    const fix = {}
+    for (const l of draft.languages) fix[l] = true
+    langBlocks.push(fix)
+  }
+  if (draft.langChoose.enabled) {
+    if (draft.langChoose.from.includes('anyStandard') && draft.langChoose.from.length === 1) {
+      langBlocks.push({ anyStandard: draft.langChoose.count || 1 })
+    } else if (draft.langChoose.from.length > 0) {
+      langBlocks.push({ choose: { from: draft.langChoose.from, count: draft.langChoose.count || 1 } })
+    }
+  }
+  if (langBlocks.length) out.languageProficiencies = langBlocks
+  // Ability bonus
+  if (draft.abilityChoice.enabled && draft.abilityChoice.from.length > 0) {
+    out.ability = [{
+      choose: {
+        from: draft.abilityChoice.from,
+        amount: 1,
+        count: draft.abilityChoice.points || 3,
+      },
+    }]
+  }
+  // Feats
+  if (draft.feats.length > 0) {
+    out.feats = [Object.fromEntries(draft.feats.map(f => [f.toLowerCase(), true]))]
+  }
+  // Entries
+  // Absätze aus dem Textfeld; Blöcke, die keine Texte sind (Feature-Kästen,
+  // Tabellen), bleiben aus dem Original erhalten.
+  const paragraphs = draft.description.split(/\n\n+/).map(s => s.trim()).filter(Boolean)
+  const blocks = (Array.isArray(entry?.entries) ? entry.entries : []).filter(e => typeof e !== 'string')
+  if (paragraphs.length || blocks.length) out.entries = [...paragraphs, ...blocks]
+  if (draft.spellListIds?.length) out.spellListIds = draft.spellListIds
+  return out
+}
+
 export default function BackgroundEditor({ entry, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => initFromEntry(entry))
+  const init = useMemo(() => initFromEntry(entry), [entry])
+  const [draft, setDraft] = useState(init)
   useEffect(() => setDraft(initFromEntry(entry)), [entry?._localMeta?.id, entry?.name])
 
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
@@ -142,70 +216,9 @@ export default function BackgroundEditor({ entry, onSave, onCancel }) {
     return { ...d, [key]: has ? arr.filter(x => x !== value) : [...arr, value] }
   })
 
-  function commit() {
-    const out = {
-      name: draft.name.trim() || 'Unbenannter Background',
-      source: draft.source.trim() || 'HB',
-      _localMeta: draft._localMeta,
-    }
-    // Skills
-    const skillBlocks = []
-    if (draft.skills.length > 0) {
-      const fix = {}
-      for (const s of draft.skills) fix[s] = true
-      skillBlocks.push(fix)
-    }
-    if (draft.skillChoose.enabled && draft.skillChoose.from.length > 0) {
-      skillBlocks.push({ choose: { from: draft.skillChoose.from, count: draft.skillChoose.count || 1 } })
-    }
-    if (skillBlocks.length) out.skillProficiencies = skillBlocks
-    // Tools
-    const toolBlocks = []
-    if (draft.tools.length > 0) {
-      const fix = {}
-      for (const t of draft.tools) fix[t] = true
-      toolBlocks.push(fix)
-    }
-    if (draft.toolChoose.enabled && draft.toolChoose.from.length > 0) {
-      toolBlocks.push({ choose: { from: draft.toolChoose.from, count: draft.toolChoose.count || 1 } })
-    }
-    if (toolBlocks.length) out.toolProficiencies = toolBlocks
-    // Languages
-    const langBlocks = []
-    if (draft.languages.length > 0) {
-      const fix = {}
-      for (const l of draft.languages) fix[l] = true
-      langBlocks.push(fix)
-    }
-    if (draft.langChoose.enabled) {
-      if (draft.langChoose.from.includes('anyStandard') && draft.langChoose.from.length === 1) {
-        langBlocks.push({ anyStandard: draft.langChoose.count || 1 })
-      } else if (draft.langChoose.from.length > 0) {
-        langBlocks.push({ choose: { from: draft.langChoose.from, count: draft.langChoose.count || 1 } })
-      }
-    }
-    if (langBlocks.length) out.languageProficiencies = langBlocks
-    // Ability bonus
-    if (draft.abilityChoice.enabled && draft.abilityChoice.from.length > 0) {
-      out.ability = [{
-        choose: {
-          from: draft.abilityChoice.from,
-          amount: 1,
-          count: draft.abilityChoice.points || 3,
-        },
-      }]
-    }
-    // Feats
-    if (draft.feats.length > 0) {
-      out.feats = [Object.fromEntries(draft.feats.map(f => [f.toLowerCase(), true]))]
-    }
-    // Entries
-    if (draft.description.trim()) {
-      out.entries = draft.description.split(/\n\n+/).map(s => s.trim()).filter(Boolean)
-    }
-    if (draft.spellListIds?.length) out.spellListIds = draft.spellListIds
-    onSave(out)
-  }
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = mergeEdited(entry, buildBackground(draft, entry), buildBackground(init, entry), MANAGED)
+  function commit() { onSave(built) }
 
   return (
     <div style={ek.wrap}>
@@ -353,7 +366,7 @@ export default function BackgroundEditor({ entry, onSave, onCancel }) {
       {/* Description */}
       <Section title="Beschreibung" accent="#9aa3b4"
         subtitle="Flavor-Text. Absätze mit Leerzeile trennen.">
-        <textarea value={draft.description} onChange={e => set('description', e.target.value)}
+        <RulesText value={draft.description} onChange={v => set('description', v)}
           rows={6} placeholder="Background-Story, Persönlichkeitstreiber, …"
           style={{ ...ek.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Section>
@@ -362,6 +375,7 @@ export default function BackgroundEditor({ entry, onSave, onCancel }) {
         onChange={(v) => set('spellListIds', v)}
         whatHasIt="diesen Background" />
 
+      <EditorExtras kind="backgrounds" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

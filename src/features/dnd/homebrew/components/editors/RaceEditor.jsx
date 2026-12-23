@@ -6,16 +6,116 @@
 // die existierende loadRaceList-Pipeline direkt konsumiert. Dazu
 // jeweils ein '_localMeta'-Block für Persistenz.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import GrantSpellPicker from './GrantSpellPicker'
 import SpellListLink from './SpellListLink'
+import { mergeEdited } from '../../lib/editMerge'
+import { entriesToText, textToEntries, isSimpleList } from './entryText'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+// Felder, die das Formular schreibt — alles andere am Eintrag bleibt, und
+// was im Formular unberührt bleibt, wird unverändert zurückgeschrieben.
+const MANAGED = ['name', 'source', 'size', 'speed', 'ability', 'darkvision', 'resist',
+  'languageProficiencies', 'skillProficiencies', 'toolProficiencies', 'weaponProficiencies',
+  'armorProficiencies', 'additionalSpells', 'entries', 'spellListIds']
+const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic',
+  'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']
+const PROF_SPECIAL = ['choose', 'any', 'anyStandard', 'anyExotic']
+
+// Feste Übungen aus dem Formular + was das Formular nicht abbildet (Wahl-
+// blöcke, „any") aus dem ersten Original-Block; weitere Original-Blöcke
+// (Alternativen) bleiben stehen.
+function profBlocks(names, orig) {
+  const arr = Array.isArray(orig) ? orig : []
+  const extras = {}
+  for (const [k, v] of Object.entries(arr[0] || {})) {
+    if (!(v === true && !PROF_SPECIAL.includes(k))) extras[k] = v
+  }
+  const fixed = Object.fromEntries(names.map(n => [n.toLowerCase(), true]))
+  const first = { ...fixed, ...extras }
+  if (!Object.keys(first).length) return arr.length > 1 ? arr.slice(1) : undefined
+  return [first, ...arr.slice(1)]
+}
+
+// Formular-Entwurf → 5etools-Eintrag (rein).
+function buildRace(draft, entry) {
+  const origSpeed = entry?.speed && typeof entry.speed === 'object' ? entry.speed : {}
+  const speed = { ...origSpeed, walk: parseInt(draft.speed, 10) || 30 }
+  for (const [k, v] of [['fly', draft.speedFly], ['swim', draft.speedSwim], ['climb', draft.speedClimb]]) {
+    const n = parseInt(v, 10) || 0
+    if (n > 0) speed[k] = typeof origSpeed[k] === 'object' && origSpeed[k] ? { ...origSpeed[k], number: n } : n
+    else delete speed[k]
+  }
+  const out = {
+    name: draft.name.trim() || 'Unbenannte Rasse',
+    source: draft.source.trim() || 'HB',
+    size: String(draft.size || 'M').split('|'),
+    speed,
+    _localMeta: draft._localMeta,
+  }
+  // Attributsboni; eine Wahl („choose") aus dem Original bleibt erhalten.
+  const origAbility = Array.isArray(entry?.ability) ? entry.ability : []
+  const abEntries = Object.entries(draft.abilityBonuses || {}).filter(([, v]) => v)
+  const firstAb = { ...Object.fromEntries(abEntries), ...(origAbility[0]?.choose ? { choose: origAbility[0].choose } : {}) }
+  if (Object.keys(firstAb).length) out.ability = [firstAb, ...origAbility.slice(1)]
+  if (parseInt(draft.darkvision, 10) > 0) out.darkvision = parseInt(draft.darkvision, 10)
+  if (draft.resist?.length) out.resist = draft.resist
+  const profs = [
+    ['languageProficiencies', draft.languages], ['skillProficiencies', draft.skills],
+    ['toolProficiencies', draft.tools], ['weaponProficiencies', draft.weapons],
+    ['armorProficiencies', draft.armor],
+  ]
+  for (const [key, names] of profs) {
+    const blocks = profBlocks(names || [], entry?.[key])
+    if (blocks?.length) out[key] = blocks
+  }
+  // Gewährte Zauber (5etools additionalSpells, nach Stufe). Felder des
+  // Original-Blocks, die das Formular nicht kennt (ability …), bleiben.
+  if (draft.grants?.length > 0) {
+    const known = {}, innate = {}, prepared = {}
+    for (const g of draft.grants) {
+      const lvl = String(g.level || 1)
+      const bucket = g.mode === 'innate' ? innate
+        : g.mode === 'prepared' ? prepared : known
+      if (!bucket[lvl]) bucket[lvl] = []
+      bucket[lvl].push(g.spellName.toLowerCase())
+    }
+    const origBlock = Array.isArray(entry?.additionalSpells) ? (entry.additionalSpells[0] || {}) : {}
+    const block = { ...origBlock }
+    delete block.known; delete block.innate; delete block.prepared
+    if (Object.keys(known).length > 0) block.known = known
+    if (Object.keys(innate).length > 0) block.innate = innate
+    if (Object.keys(prepared).length > 0) block.prepared = prepared
+    if (Object.keys(block).length > 0) out.additionalSpells = [block]
+  }
+  // Beschreibung (Absätze) → Traits (benannte Blöcke, Stufe als _hbLevel)
+  // → alles Übrige aus dem Original (Tabellen, Listen ohne Namen).
+  const entries = textToEntries(draft.description)
+  for (const t of (draft.traits || [])) {
+    if (!t.name && !t.text) continue
+    const traitBlock = { ...(t.orig || { type: 'entries' }), name: t.name || 'Trait', entries: textToEntries(t.text) }
+    if (t.level && t.level > 1) traitBlock._hbLevel = t.level
+    else delete traitBlock._hbLevel
+    entries.push(traitBlock)
+  }
+  for (const e of (Array.isArray(entry?.entries) ? entry.entries : [])) {
+    if (typeof e !== 'string' && !isTrait(e) && !isSimpleList(e)) entries.push(e)
+  }
+  if (entries.length > 0) out.entries = entries
+  if (draft.spellListIds?.length) out.spellListIds = draft.spellListIds
+  return out
+}
+
+const isTrait = (e) => !!(e && typeof e === 'object' && e.name && Array.isArray(e.entries))
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 const SIZE_OPTS = [
   { v: 'T', l: 'Tiny' },
   { v: 'S', l: 'Small' },
   { v: 'M', l: 'Medium' },
+  { v: 'S|M', l: 'Small oder Medium (Wahl)' },
   { v: 'L', l: 'Large' },
 ]
 const COMMON_LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc', 'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon']
@@ -25,7 +125,8 @@ const WEAPON_PROF_OPTS = ['Simple Weapons', 'Martial Weapons', 'Longsword', 'Sho
 const ARMOR_PROF_OPTS = ['Light Armor', 'Medium Armor', 'Heavy Armor', 'Shields']
 
 export default function RaceEditor({ entry, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => initFromEntry(entry))
+  const init = useMemo(() => initFromEntry(entry), [entry])
+  const [draft, setDraft] = useState(init)
   useEffect(() => setDraft(initFromEntry(entry)), [entry?._localMeta?.id, entry?.name])
 
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
@@ -42,83 +143,11 @@ export default function RaceEditor({ entry, onSave, onCancel }) {
     set('abilityBonuses', next)
   }
 
-  function commit() {
-    // Komponiere 5etools-shape race-object
-    const out = {
-      name: draft.name.trim() || 'Unbenannte Rasse',
-      source: draft.source.trim() || 'HB',
-      size: [draft.size || 'M'],
-      speed: { walk: parseInt(draft.speed, 10) || 30 },
-      _localMeta: draft._localMeta,
-    }
-    // Ability-Bonus-Array im 5etools-Format
-    const abEntries = Object.entries(draft.abilityBonuses || {}).filter(([, v]) => v)
-    if (abEntries.length > 0) {
-      out.ability = [Object.fromEntries(abEntries)]
-    }
-    if (draft.darkvision) out.darkvision = parseInt(draft.darkvision, 10) || 60
-    // Proficiencies — alle als 5etools-shape arrays
-    if (draft.languages?.length > 0) {
-      out.languageProficiencies = [Object.fromEntries(draft.languages.map(l => [l.toLowerCase(), true]))]
-    }
-    if (draft.skills?.length > 0) {
-      out.skillProficiencies = [Object.fromEntries(draft.skills.map(s => [s.toLowerCase(), true]))]
-    }
-    if (draft.tools?.length > 0) {
-      out.toolProficiencies = [Object.fromEntries(draft.tools.map(t => [t.toLowerCase(), true]))]
-    }
-    if (draft.weapons?.length > 0) {
-      out.weaponProficiencies = [Object.fromEntries(draft.weapons.map(w => [w.toLowerCase(), true]))]
-    }
-    if (draft.armor?.length > 0) {
-      out.armorProficiencies = [Object.fromEntries(draft.armor.map(a => [a.toLowerCase(), true]))]
-    }
-    // Granted spells via additionalSpells (5etools shape) —
-    // level-keyed: { known: {"1": [...], "3": [...]}, innate: {...} }
-    // genau wie offizielle Race-Daten (Tiefling: Thaumaturgy @1,
-    // Hellish Rebuke @3, Darkness @5).
-    if (draft.grants?.length > 0) {
-      const known = {}, innate = {}, prepared = {}
-      for (const g of draft.grants) {
-        const lvl = String(g.level || 1)
-        const bucket = g.mode === 'innate' ? innate
-          : g.mode === 'prepared' ? prepared : known
-        if (!bucket[lvl]) bucket[lvl] = []
-        bucket[lvl].push(g.spellName.toLowerCase())
-      }
-      const block = {}
-      if (Object.keys(known).length > 0) block.known = known
-      if (Object.keys(innate).length > 0) block.innate = innate
-      if (Object.keys(prepared).length > 0) block.prepared = prepared
-      if (Object.keys(block).length > 0) out.additionalSpells = [block]
-    }
-    // Traits → entries. Per-Trait level wird als zusätzliches Feld
-    // `_hbLevel` mitgegeben (kein 5etools-Standard, aber die Engine
-    // gateet darauf — Default 1 wenn nicht gesetzt = sofort aktiv).
-    const entries = []
-    if (draft.description) entries.push(draft.description)
-    for (const t of (draft.traits || [])) {
-      if (!t.name && !t.text) continue
-      const traitBlock = {
-        type: 'entries',
-        name: t.name || 'Trait',
-        entries: [t.text || ''],
-      }
-      if (t.level && t.level > 1) traitBlock._hbLevel = t.level
-      entries.push(traitBlock)
-    }
-    if (entries.length > 0) out.entries = entries
-    if (draft.spellListIds?.length) out.spellListIds = draft.spellListIds
-    onSave(out)
-  }
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = mergeEdited(entry, buildRace(draft, entry), buildRace(init, entry), MANAGED)
+  function commit() { onSave(built) }
 
-  const previewEntries = []
-  if (draft.description) previewEntries.push(draft.description)
-  for (const t of (draft.traits || [])) {
-    if (t.name || t.text) previewEntries.push({
-      type: 'entries', name: t.name || 'Trait', entries: [t.text || ''],
-    })
-  }
+  const previewEntries = buildRace(draft, entry).entries || []
 
   return (
     <div style={ed.wrap}>
@@ -141,7 +170,25 @@ export default function RaceEditor({ entry, onSave, onCancel }) {
         <Field label="Darkvision (ft, 0 = keins)">
           <input type="number" value={draft.darkvision} onChange={e => set('darkvision', e.target.value)} style={ed.input} />
         </Field>
+        <Field label="Fly (ft, 0 = keins)">
+          <input type="number" value={draft.speedFly} onChange={e => set('speedFly', e.target.value)} style={ed.input} />
+        </Field>
+        <Field label="Swim (ft, 0 = keins)">
+          <input type="number" value={draft.speedSwim} onChange={e => set('speedSwim', e.target.value)} style={ed.input} />
+        </Field>
+        <Field label="Climb (ft, 0 = keins)">
+          <input type="number" value={draft.speedClimb} onChange={e => set('speedClimb', e.target.value)} style={ed.input} />
+        </Field>
       </div>
+
+      <Field label="Resistenzen (Schadensarten)">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          {DAMAGE_TYPES.map(d => (
+            <button key={d} type="button" onClick={() => toggleInList('resist', d)}
+              style={(draft.resist || []).includes(d) ? ed.chipOn : ed.chip}>{d}</button>
+          ))}
+        </div>
+      </Field>
 
       <Field label="Ability Bonuses">
         <div style={ed.grid}>
@@ -178,7 +225,7 @@ export default function RaceEditor({ entry, onSave, onCancel }) {
       </Field>
 
       <Field label="Allgemeine Beschreibung">
-        <textarea value={draft.description || ''} onChange={e => set('description', e.target.value)}
+        <RulesText value={draft.description || ''} onChange={v => set('description', v)}
           rows={3} placeholder="Flavor / Hintergrund-Text der Rasse."
           style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Field>
@@ -226,6 +273,7 @@ export default function RaceEditor({ entry, onSave, onCancel }) {
         </div>
       </div>
 
+      <EditorExtras kind="races" entry={built} />
       <div style={ed.footer}>
         <button type="button" onClick={onCancel} style={ed.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ed.saveBtn}>Speichern</button>
@@ -244,9 +292,19 @@ function initFromEntry(entry) {
   out.source = entry.source || 'HB'
   out._localMeta = entry._localMeta || {}
   out.spellListIds = Array.isArray(entry.spellListIds) ? entry.spellListIds : []
-  if (Array.isArray(entry.size)) out.size = entry.size[0] || 'M'
+  if (Array.isArray(entry.size)) {
+    const sz = entry.size.filter(x => typeof x === 'string')
+    out.size = sz.includes('S') && sz.includes('M') ? 'S|M' : (sz[0] || 'M')
+  }
   if (typeof entry.speed === 'number') out.speed = entry.speed
-  else if (entry.speed?.walk) out.speed = entry.speed.walk
+  else if (entry.speed && typeof entry.speed === 'object') {
+    const n = (v) => (typeof v === 'number' ? v : (v?.number || 0))
+    if (entry.speed.walk != null) out.speed = n(entry.speed.walk)
+    out.speedFly = n(entry.speed.fly === true ? out.speed : entry.speed.fly)
+    out.speedSwim = n(entry.speed.swim === true ? out.speed : entry.speed.swim)
+    out.speedClimb = n(entry.speed.climb === true ? out.speed : entry.speed.climb)
+  }
+  out.resist = (Array.isArray(entry.resist) ? entry.resist : []).filter(r => typeof r === 'string')
   out.darkvision = entry.darkvision || 0
   if (Array.isArray(entry.ability) && entry.ability[0]) {
     out.abilityBonuses = { ...entry.ability[0] }
@@ -270,20 +328,20 @@ function initFromEntry(entry) {
   out.tools     = flat(entry.toolProficiencies)
   out.weapons   = flat(entry.weaponProficiencies)
   out.armor     = flat(entry.armorProficiencies)
-  // Entries — first string is description, named sub-entries become traits
+  // Entries — Texte bilden die Beschreibung, benannte Blöcke die Traits.
+  // Listen/Tabellen in einem Trait stehen als JSON im Textfeld und kommen
+  // unverändert zurück; alles Übrige bleibt beim Speichern erhalten.
   if (Array.isArray(entry.entries)) {
-    for (const e of entry.entries) {
-      if (typeof e === 'string') {
-        if (!out.description) out.description = e
-      } else if (e && typeof e === 'object' && e.name && Array.isArray(e.entries)) {
-        out.traits.push({
-          id: `t-${Math.random().toString(36).slice(2, 8)}`,
-          name: e.name,
-          text: e.entries.filter(x => typeof x === 'string').join('\n\n'),
-          level: e._hbLevel || 1,
-        })
-      }
-    }
+    out.description = entriesToText(entry.entries.filter(e => typeof e === 'string' || isSimpleList(e)))
+    entry.entries.filter(isTrait).forEach((e, i) => {
+      out.traits.push({
+        id: `t-${i}`,
+        name: e.name,
+        text: entriesToText(e.entries),
+        level: e._hbLevel || 1,
+        orig: e,
+      })
+    })
   }
   // additionalSpells → grants (best-effort, mit Level-Erhalt)
   if (Array.isArray(entry.additionalSpells)) {
@@ -320,6 +378,10 @@ function blankRace() {
     spellListIds: [],
     size: 'M',
     speed: 30,
+    speedFly: 0,
+    speedSwim: 0,
+    speedClimb: 0,
+    resist: [],
     darkvision: 0,
     abilityBonuses: {},
     languages: ['Common'],
@@ -403,7 +465,7 @@ function TraitList({ traits, onChange }) {
               <button type="button" onClick={() => remove(t.id)}
                 style={{ ...ed.miniBtn, color: '#f7768e' }}>×</button>
             </div>
-            <textarea value={t.text} onChange={e => set(t.id, { text: e.target.value })}
+            <RulesText value={t.text} onChange={v => set(t.id, { text: v })}
               rows={2} placeholder="Trait-Beschreibung."
               style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
           </div>

@@ -20,6 +20,7 @@ import { loadSpellList } from '../../lib/dataLoader'
 import { getScribingDiscounts, getScribingCost } from '../../lib/wizardScribing'
 import { collectCharacterSpells } from '../../lib/sheetUtils'
 import { useExtraSpellNames } from '../../lib/useExtraSpellNames'
+import { getSpellListClass } from '../../lib/spellcastingRules'
 import EntryRendererLazy from '../ui/EntryRenderer'
 
 export default function SpellPrepareModal({
@@ -107,11 +108,13 @@ export default function SpellPrepareModal({
       }
       return wizSpells
     }
-    const want = String(classId).toLowerCase()
+    // Eigene Zauberklassen können die Liste einer anderen Klasse nutzen.
+    const want = new Set([String(classId).toLowerCase(),
+      String(getSpellListClass(classId, cc?.subclassId, character?.meta?.edition) || classId).toLowerCase()])
     const onClassList = (allSpells || []).filter(s =>
       (s.level ?? 0) > 0 &&
       (s.level ?? 0) <= maxSpellLvl &&
-      (s.classes || []).some(cn => String(cn).toLowerCase() === want),
+      (s.classes || []).some(cn => want.has(String(cn).toLowerCase())),
     )
     // Always-prepared Spells die NICHT auf der Klassenliste stehen
     // werden zusätzlich angehängt — der maxSpellLvl-Cap gilt aber,
@@ -125,7 +128,7 @@ export default function SpellPrepareModal({
       if (sp && (sp.level ?? 0) > 0 && (sp.level ?? 0) <= maxSpellLvl) { extras.push(sp); seen.add(lower) }
     }
     return [...onClassList, ...extras]
-  }, [spellMap, allSpells, isWizard, wizardCls, classId, maxSpellLvl, alwaysPreparedSet, extraSpellNames])
+  }, [spellMap, allSpells, isWizard, wizardCls, classId, maxSpellLvl, alwaysPreparedSet, extraSpellNames, cc?.subclassId, character?.meta?.edition])
 
   // Sortierung: prepared zuerst, dann nach Level, dann alphabetisch.
   const sorted = useMemo(() => {

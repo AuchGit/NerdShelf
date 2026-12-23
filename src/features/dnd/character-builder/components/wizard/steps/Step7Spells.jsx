@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import {
   loadSpellList, loadClassSpellNames,
 } from '../../../lib/dataLoader'
-import { getSpellcastingInfo } from '../../../lib/spellcastingRules'
+import { getSpellcastingInfo, getSpellListClass } from '../../../lib/spellcastingRules'
 import { useExtraSpellNames } from '../../../lib/useExtraSpellNames'
 import { UniversalSpellList } from '../AdditionalSpellPicker'
 
@@ -32,7 +32,8 @@ export default function Step7Spells({ character, updateCharacter }) {
       setLoading(true)
       const [spells, cNames] = await Promise.all([
         loadSpellList(edition),
-        classId ? loadClassSpellNames(edition, classId) : Promise.resolve(new Set()),
+        // Eigene Zauberklassen können die Liste einer anderen Klasse nutzen.
+        classId ? loadClassSpellNames(edition, getSpellListClass(classId, null, edition) || classId) : Promise.resolve(new Set()),
       ])
       if (cancelled) return
       setAllSpells(spells)
@@ -60,6 +61,7 @@ export default function Step7Spells({ character, updateCharacter }) {
   const profBonus     = 2
 
   const classId_lc = (classId ?? '').toLowerCase()
+  const listClass_lc = String((classId && getSpellListClass(classId, null, edition)) || classId || '').toLowerCase()
 
   // Names of spells added to the character's class spell list by race/subrace
   // (e.g. "Spells of the Mark" from Dragonmark subraces, ERLW p.41).
@@ -77,7 +79,7 @@ export default function Step7Spells({ character, updateCharacter }) {
   //   (d) eine zugeordnete Homebrew-Spell-Liste erweitert die Auswahl.
   function isClassSpell(s) {
     if (classSpellNames.size > 0 && classSpellNames.has(s.name.toLowerCase())) return true
-    if ((s.classes || []).some(c => c.toLowerCase() === classId_lc)) return true
+    if ((s.classes || []).some(c => c.toLowerCase() === classId_lc || c.toLowerCase() === listClass_lc)) return true
     if (extraSpellNames.has(s.name.toLowerCase())) return true
     return expandedRacialNames.has(s.name.toLowerCase())
   }

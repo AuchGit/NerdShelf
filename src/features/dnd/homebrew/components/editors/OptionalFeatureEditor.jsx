@@ -12,8 +12,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Section, Field, ek } from './editorKit'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadOptionalFeatureList, loadClassList } from '../../../character-builder/lib/dataLoader'
-import { entriesToText, textToEntries } from './entryText'
 import SpellListLink from './SpellListLink'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
 // Beschriftungen bekannter Arten; welche es gibt, kommt aus den Daten.
 const TYPE_LABELS = {
@@ -78,9 +79,7 @@ export default function OptionalFeatureEditor({ entry, onSave, onCancel }) {
   const toggleType = (t) => set('featureType', draft.featureType.includes(t)
     ? draft.featureType.filter(x => x !== t) : [...draft.featureType, t])
 
-  function commit() {
-    if (!draft.name.trim()) { alert('Bitte einen Namen eingeben.'); return }
-    if (!draft.featureType.length) { alert('Bitte die Art wählen (Invocation, Maneuver, Kampfstil …).'); return }
+  function buildOptionalFeature() {
     const { _localMeta, ...orig } = entry || {}
     const out = {
       ...orig,
@@ -97,7 +96,15 @@ export default function OptionalFeatureEditor({ entry, onSave, onCancel }) {
     }
     if (draft.spellListIds.length) out.spellListIds = draft.spellListIds
     else delete out.spellListIds
-    onSave(out)
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildOptionalFeature()
+  function commit() {
+    if (!draft.name.trim()) { alert('Bitte einen Namen eingeben.'); return }
+    if (!draft.featureType.length) { alert('Bitte die Art wählen (Invocation, Maneuver, Kampfstil …).'); return }
+    onSave(built)
   }
 
   const p = draft.prereq
@@ -144,8 +151,8 @@ export default function OptionalFeatureEditor({ entry, onSave, onCancel }) {
 
       <Section title="Regeltext" accent="#ff9533"
         subtitle="Formulierungen wie offizielle Einträge — das Sheet liest Aktionen, Ressourcen und Boni aus dem Text">
-        <textarea value={entriesToText(draft.entries)} rows={6}
-          onChange={e => set('entries', textToEntries(e.target.value))}
+        <RulesText entries={draft.entries} rows={6}
+          onEntries={v => set('entries', v)}
           placeholder="Absätze durch eine Leerzeile trennen." style={{ ...ek.input, resize: 'vertical' }} />
         {draft.entries.length > 0 && <div style={{ marginTop: 8 }}><EntryRenderer entries={draft.entries} /></div>}
       </Section>
@@ -154,6 +161,7 @@ export default function OptionalFeatureEditor({ entry, onSave, onCancel }) {
         onChange={(v) => set('spellListIds', v)}
         whatHasIt="dieses Feature gewählt" />
 
+      <EditorExtras kind="optionalfeatures" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

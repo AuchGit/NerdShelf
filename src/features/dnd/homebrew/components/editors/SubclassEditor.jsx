@@ -13,20 +13,13 @@ import { Section, Field, ek } from './editorKit'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadClassList } from '../../../character-builder/lib/dataLoader'
 import { blankHomebrewSubclass } from '../../lib/homebrewClass'
-import { entriesToText, textToEntries } from './entryText'
 import SpellListLink from './SpellListLink'
+import SpellcastingFields from './SpellcastingFields'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
-const ABILITIES = [
-  { v: 'str', l: 'STR' }, { v: 'dex', l: 'DEX' }, { v: 'con', l: 'CON' },
-  { v: 'int', l: 'INT' }, { v: 'wis', l: 'WIS' }, { v: 'cha', l: 'CHA' },
-]
-const CASTER_PROGS = [
-  { v: '', l: 'Keine eigene Zauberei (Klasse entscheidet)' },
-  { v: '1/3', l: 'Drittel (wie Eldritch Knight)' },
-  { v: 'half', l: 'Halb' },
-  { v: 'full', l: 'Voll' },
-  { v: 'pact', l: 'Pact Magic' },
-]
+const SPELL_KEYS = ['casterProgression', 'spellcastingAbility', 'spellcastingType', 'spellListClass', 'cantripProgression', 'spellsKnownProgression', 'preparedSpells', 'preparedSpellsProgression', 'spellbook']
+
 const FEATURE_HINT = 'Regeltext. Formulierungen wie "as a bonus action" oder '
   + '"a number of times equal to your proficiency bonus" erkennt das Sheet automatisch.'
 
@@ -38,9 +31,8 @@ function initDraft(entry) {
     shortName: e.shortName && e.shortName !== e.name ? e.shortName : '',
     className: e.className || '',
     entries: e.entries || [],
-    features: (e.features || []).map(f => ({ name: f.name || '', level: f.level || 3, entries: f.entries || [] })),
-    casterProgression: e.casterProgression || '',
-    spellcastingAbility: e.spellcastingAbility || 'int',
+    features: (e.features || []).map(f => ({ ...f, name: f.name || '', level: f.level || 3, entries: f.entries || [] })),
+    spell: Object.fromEntries(SPELL_KEYS.filter(k => e[k] != null).map(k => [k, e[k]])),
     spellListIds: Array.isArray(e.spellListIds) ? e.spellListIds : [],
   }
 }
@@ -69,9 +61,7 @@ export default function SubclassEditor({ entry, onSave, onCancel }) {
   const patchFeature = (i, patch) => set('features', draft.features.map((f, x) => (x === i ? { ...f, ...patch } : f)))
   const removeFeature = (i) => set('features', draft.features.filter((_, x) => x !== i))
 
-  function commit() {
-    if (!draft.name.trim()) { alert('Bitte einen Namen für die Subklasse eingeben.'); return }
-    if (!draft.className) { alert('Bitte die Klasse wählen, zu der die Subklasse gehört.'); return }
+  function buildSubclass() {
     const { _localMeta, ...orig } = entry || {}
     const out = {
       ...orig,
@@ -82,21 +72,27 @@ export default function SubclassEditor({ entry, onSave, onCancel }) {
       entries: draft.entries,
       features: draft.features
         .filter(f => String(f.name || '').trim())
-        .map(f => ({ name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] }))
+        .map(f => ({ ...f, name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] }))
         .sort((a, b) => a.level - b.level),
       _localMeta: _localMeta || {},
     }
     if (cls?.source && !out.classSource) out.classSource = cls.source
-    if (draft.casterProgression) {
-      out.casterProgression = draft.casterProgression
-      out.spellcastingAbility = draft.spellcastingAbility || 'int'
-    } else {
-      delete out.casterProgression
-      delete out.spellcastingAbility
+    for (const k of SPELL_KEYS) delete out[k]
+    if (draft.spell.casterProgression) {
+      Object.assign(out, draft.spell)
+      out.spellcastingAbility = draft.spell.spellcastingAbility || 'int'
     }
     if (draft.spellListIds.length) out.spellListIds = draft.spellListIds
     else delete out.spellListIds
-    onSave(out)
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildSubclass()
+  function commit() {
+    if (!draft.name.trim()) { alert('Bitte einen Namen für die Subklasse eingeben.'); return }
+    if (!draft.className) { alert('Bitte die Klasse wählen, zu der die Subklasse gehört.'); return }
+    onSave(built)
   }
 
   return (
@@ -146,29 +142,24 @@ export default function SubclassEditor({ entry, onSave, onCancel }) {
                 title="Stufe" style={{ ...ek.input, width: 70 }} />
               <button type="button" onClick={() => removeFeature(i)} style={ek.iconBtn} title="Entfernen">×</button>
             </div>
-            <textarea value={entriesToText(f.entries)} rows={3}
-              onChange={e => patchFeature(i, { entries: textToEntries(e.target.value) })}
+            <RulesText entries={f.entries} rows={3}
+              onEntries={v => patchFeature(i, { entries: v })}
               placeholder={FEATURE_HINT} style={{ ...ek.input, resize: 'vertical' }} />
           </div>
         ))}
       </Section>
 
       <Section title="Zauberwirken" accent="#b07afe"
-        subtitle="Nur für Subklassen, die einer sonst zauberlosen Klasse Zauber geben">
-        <div style={ek.grid}>
-          <Field label="Progression">
-            <select value={draft.casterProgression} onChange={e => set('casterProgression', e.target.value)} style={ek.input}>
-              {CASTER_PROGS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-            </select>
-          </Field>
-          {draft.casterProgression && (
-            <Field label="Zauber-Attribut">
-              <select value={draft.spellcastingAbility} onChange={e => set('spellcastingAbility', e.target.value)} style={ek.input}>
-                {ABILITIES.map(a => <option key={a.v} value={a.v}>{a.l}</option>)}
-              </select>
-            </Field>
-          )}
-        </div>
+        subtitle="Nur für Subklassen, die einer sonst zauberlosen Klasse Zauber geben (wie Eldritch Knight)">
+        <SpellcastingFields value={draft.spell} ownListName={draft.className} isSubclass
+          onChange={(patch) => setDraft(d => {
+            const spell = { ...d.spell }
+            for (const [k, val] of Object.entries(patch)) {
+              if (val === undefined) delete spell[k]
+              else spell[k] = val
+            }
+            return { ...d, spell }
+          })} />
       </Section>
 
       <SpellListLink value={draft.spellListIds}
@@ -176,8 +167,8 @@ export default function SubclassEditor({ entry, onSave, onCancel }) {
         whatHasIt="diese Subklasse" />
 
       <Section title="Beschreibung" accent="#9aa3b4">
-        <textarea value={entriesToText(draft.entries)} rows={4}
-          onChange={e => set('entries', textToEntries(e.target.value))}
+        <RulesText entries={draft.entries} rows={4}
+          onEntries={v => set('entries', v)}
           placeholder="Was zeichnet die Subklasse aus?" style={{ ...ek.input, resize: 'vertical' }} />
       </Section>
 
@@ -196,6 +187,7 @@ export default function SubclassEditor({ entry, onSave, onCancel }) {
         </Section>
       )}
 
+      <EditorExtras kind="subclasses" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

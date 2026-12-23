@@ -5,6 +5,7 @@ import {
   homebrewClassToListEntry, homebrewClassToClassData,
   withHomebrewSubclasses, subclassToListEntry, subclassToClassData,
 } from '../../homebrew/lib/homebrewClass'
+import { registerHomebrewSpellcasting, getSpellListClass } from './spellcastingRules'
 
 const SOURCES = {
   '5e':   '/data/5e',
@@ -293,7 +294,9 @@ export async function loadClassList(edition) {
 
   // Homebrew-Klassen anhaengen — sie erscheinen dadurch ueberall dort, wo
   // offizielle Klassen stehen (Klassenwahl im Wizard, Multiclass, Level-Up).
-  for (const hb of await listHomebrew('classes')) {
+  const hbClasses = await listHomebrew('classes').catch(() => [])
+  registerHomebrewCasters(hbClasses, hbSubclasses)
+  for (const hb of hbClasses) {
     const entry = homebrewClassToListEntry(hb)
     if (!entry || seen.has(entry.name)) continue
     seen.add(entry.name)
@@ -338,6 +341,26 @@ function deriveSubclassLevel(cls) {
   return 3
 }
 
+// Eigene Zauberklassen und -Subklassen für die Zauber-Regeln registrieren
+// (Zauberwahl im Builder, Level-Up, Sheet). Subklassen ohne eigene Liste
+// nutzen die Liste ihrer Klasse.
+function registerHomebrewCasters(hbClasses, hbSubclasses) {
+  for (const hb of (hbClasses || [])) {
+    if (!hb?.name) continue
+    registerHomebrewSpellcasting(hb.name, hb, hb.name)
+    const ownList = hb.spellListClass || hb.name
+    for (const sc of (hb.subclasses || [])) {
+      if (sc?.name) registerHomebrewSpellcasting([sc.name, sc.shortName], sc, ownList)
+    }
+  }
+  for (const sc of (hbSubclasses || [])) {
+    if (!sc?.name) continue
+    const parent = (hbClasses || []).find(c => c?.name && c.name.toLowerCase() === String(sc.className || '').toLowerCase())
+    const parentList = parent ? (parent.spellListClass || parent.name) : getSpellListClass(sc.className)
+    registerHomebrewSpellcasting([sc.name, sc.shortName], sc, parentList)
+  }
+}
+
 export async function loadClassData(edition, classId) {
   // Homebrew-Klassen zuerst: fuer sie existiert keine class-<name>.json,
   // der fetch liefe ins Leere und die Hydration bekaeme null.
@@ -345,6 +368,7 @@ export async function loadClassData(edition, classId) {
     c => c?.name && c.name.toLowerCase() === String(classId).toLowerCase(),
   )
   const hbSubclasses = await listHomebrew('subclasses').catch(() => [])
+  registerHomebrewCasters(await listHomebrew('classes').catch(() => []), hbSubclasses)
   if (hbClass) {
     const out = homebrewClassToClassData(hbClass)
     out.subclasses = withHomebrewSubclasses(out.subclasses, hbSubclasses, hbClass.name, subclassToClassData)
@@ -1325,13 +1349,13 @@ export function isEditionMatch(source, edition) {
   return isOfficialSource(source) && !isXfamily
 }
 
-function formatCastingTime(time) {
+export function formatCastingTime(time) {
   if (!time?.[0]) return '—'
   const t = time[0]
   return `${t.number} ${t.unit}${t.number > 1 ? 's' : ''}${t.condition ? ' ' + t.condition : ''}`
 }
 
-function formatRange(range) {
+export function formatRange(range) {
   if (!range) return '—'
   if (range.type === 'special') return 'Special'
   if (range.type === 'point') {
@@ -1349,7 +1373,7 @@ function formatRange(range) {
   return '—'
 }
 
-function formatDuration(duration) {
+export function formatDuration(duration) {
   if (!duration?.[0]) return '—'
   const d = duration[0]
   if (d.type === 'instant')   return 'Instantaneous'

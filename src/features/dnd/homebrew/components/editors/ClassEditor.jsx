@@ -16,20 +16,17 @@ import { Section, Field, ek } from './editorKit'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { blankHomebrewClass } from '../../lib/homebrewClass'
 import SpellListLink from './SpellListLink'
+import SpellcastingFields from './SpellcastingFields'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+const SPELL_KEYS = ['casterProgression', 'spellcastingAbility', 'spellcastingType', 'spellListClass', 'cantripProgression', 'spellsKnownProgression', 'preparedSpells', 'preparedSpellsProgression', 'spellbook']
 
 const ABILITIES = [
   { v: 'str', l: 'STR' }, { v: 'dex', l: 'DEX' }, { v: 'con', l: 'CON' },
   { v: 'int', l: 'INT' }, { v: 'wis', l: 'WIS' }, { v: 'cha', l: 'CHA' },
 ]
 const HIT_DICE = [6, 8, 10, 12]
-const CASTER_PROGS = [
-  { v: '', l: 'Kein Zauberwirker' },
-  { v: 'full', l: 'Voll (Wizard, Cleric …)' },
-  { v: 'half', l: 'Halb (Paladin, Ranger)' },
-  { v: '1/3', l: 'Drittel (Eldritch Knight)' },
-  { v: 'artificer', l: 'Artificer (aufgerundet)' },
-  { v: 'pact', l: 'Pact Magic (Warlock)' },
-]
 const SKILLS = [
   'acrobatics', 'animal handling', 'arcana', 'athletics', 'deception', 'history',
   'insight', 'intimidation', 'investigation', 'medicine', 'nature', 'perception',
@@ -40,17 +37,6 @@ const WEAPONS = ['simple', 'martial']
 
 const FEATURE_HINT = 'Regeltext. Formulierungen wie "as a bonus action" oder '
   + '"a number of times equal to your proficiency bonus" erkennt das Sheet automatisch.'
-
-// entries[] <-> Textarea (Absatz = Eintrag)
-const toText = (entries) => (entries || [])
-  .map(e => (typeof e === 'string' ? e : JSON.stringify(e, null, 2))).join('\n\n')
-const fromText = (txt) => String(txt || '').split(/\n\n+/).map(s => s.trim()).filter(Boolean)
-  .map(s => {
-    if (s.startsWith('{') || s.startsWith('[')) {
-      try { return JSON.parse(s) } catch { return s }
-    }
-    return s
-  })
 
 function initDraft(entry) {
   const base = blankHomebrewClass(entry?.source || 'HB')
@@ -65,13 +51,15 @@ function initDraft(entry) {
       armor: sp.armor || [], weapons: sp.weapons || [],
       tools: sp.tools || [], skills: sp.skills || [],
     },
+    // Zusatzfelder von Features und Subklassen (Zauber-Angaben, eigene
+    // Felder) bleiben am Objekt und werden beim Speichern mitgeschrieben.
     classFeatures: (e.classFeatures || []).map(f => ({
-      name: f.name || '', level: f.level || 1, entries: f.entries || [],
+      ...f, name: f.name || '', level: f.level || 1, entries: f.entries || [],
     })),
     subclasses: (e.subclasses || []).map(s => ({
-      name: s.name || '', shortName: s.shortName || '', entries: s.entries || [],
+      ...s, name: s.name || '', shortName: s.shortName || '', entries: s.entries || [],
       features: (s.features || []).map(f => ({
-        name: f.name || '', level: f.level || 1, entries: f.entries || [],
+        ...f, name: f.name || '', level: f.level || 1, entries: f.entries || [],
       })),
     })),
     _localMeta: entry?._localMeta || {},
@@ -138,11 +126,10 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
 
   const isCaster = !!draft.casterProgression
 
-  function commit() {
-    if (!String(draft.name || '').trim()) { alert('Bitte einen Klassen-Namen eingeben.'); return }
+  function buildClass() {
     const out = {
       ...draft,
-      name: draft.name.trim(),
+      name: String(draft.name || '').trim(),
       source: (draft.source || 'HB').trim(),
       hd: { faces: parseInt(draft.hd?.faces, 10) || 8 },
       subclassLevel: parseInt(draft.subclassLevel, 10) || 3,
@@ -151,20 +138,30 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
       casterProgression: draft.casterProgression || null,
       classFeatures: draft.classFeatures
         .filter(f => String(f.name || '').trim())
-        .map(f => ({ name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] })),
+        .map(f => ({ ...f, name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] })),
       subclasses: draft.subclasses
         .filter(s => String(s.name || '').trim())
         .map(s => ({
+          ...s,
           name: s.name.trim(),
           shortName: (s.shortName || s.name).trim(),
           entries: s.entries || [],
           features: (s.features || [])
             .filter(f => String(f.name || '').trim())
-            .map(f => ({ name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] })),
+            .map(f => ({ ...f, name: f.name.trim(), level: parseInt(f.level, 10) || 1, entries: f.entries || [] })),
         })),
       _localMeta: draft._localMeta,
     }
-    onSave(out)
+    // Ohne Zauber-Progression keine Zauber-Angaben mitschleppen.
+    if (!isCaster) for (const k of SPELL_KEYS.slice(2)) delete out[k]
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildClass()
+  function commit() {
+    if (!String(draft.name || '').trim()) { alert('Bitte einen Klassen-Namen eingeben.'); return }
+    onSave(built)
   }
 
   return (
@@ -205,30 +202,16 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
       </Section>
 
       <Section title="Zauberwirken" accent="#b07afe"
-        subtitle="Bestimmt Zauberplätze und ob vorbereitet oder fest gelernt wird">
-        <div style={ek.grid}>
-          <Field label="Progression">
-            <select value={draft.casterProgression || ''}
-              onChange={e => set('casterProgression', e.target.value || null)} style={ek.input}>
-              {CASTER_PROGS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
-            </select>
-          </Field>
-          {isCaster && (
-            <Field label="Zauber-Attribut">
-              <select value={draft.spellcastingAbility || 'int'}
-                onChange={e => set('spellcastingAbility', e.target.value)} style={ek.input}>
-                {ABILITIES.map(a => <option key={a.v} value={a.v}>{a.l}</option>)}
-              </select>
-            </Field>
-          )}
-        </div>
-        {isCaster && (
-          <div style={{ fontSize: 11, color: '#9aa3b4', lineHeight: 1.6 }}>
-            Eine eigene Klasse hat keine offizielle Zauberliste. Lege im Tab
-            „Spell-Listen" eine Liste an und verknüpfe sie weiter unten — sonst
-            stehen beim Lernen bzw. Vorbereiten keine Zauber zur Auswahl.
-          </div>
-        )}
+        subtitle="Zauberplätze, Vorbereiten oder Lernen, Zauberliste und Anzahl pro Stufe">
+        <SpellcastingFields value={draft} ownListName={draft.name}
+          onChange={(patch) => setDraft(d => {
+            const next = { ...d }
+            for (const [k, val] of Object.entries(patch)) {
+              if (val === undefined) delete next[k]
+              else next[k] = val
+            }
+            return next
+          })} />
       </Section>
 
       <Section title="Start-Proficiencies" accent="#9ece6a">
@@ -282,8 +265,8 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
                 title="Stufe" style={{ ...ek.input, width: 70 }} />
               <button type="button" onClick={() => removeFeature(i)} style={ek.iconBtn} title="Entfernen">×</button>
             </div>
-            <textarea value={toText(f.entries)} rows={3}
-              onChange={e => patchFeature(i, { entries: fromText(e.target.value) })}
+            <RulesText entries={f.entries} rows={3}
+              onEntries={v => patchFeature(i, { entries: v })}
               placeholder={FEATURE_HINT}
               style={{ ...ek.input, resize: 'vertical' }} />
           </div>
@@ -318,8 +301,8 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
                     title="Stufe" style={{ ...ek.input, width: 70 }} />
                   <button type="button" onClick={() => removeSubFeature(i, j)} style={ek.iconBtn} title="Entfernen">×</button>
                 </div>
-                <textarea value={toText(f.entries)} rows={2}
-                  onChange={e => patchSubFeature(i, j, { entries: fromText(e.target.value) })}
+                <RulesText entries={f.entries} rows={2}
+                  onEntries={v => patchSubFeature(i, j, { entries: v })}
                   placeholder="Regeltext" style={{ ...ek.input, resize: 'vertical' }} />
               </div>
             ))}
@@ -332,8 +315,8 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
         whatHasIt="diese Klasse" />
 
       <Section title="Beschreibung" accent="#9aa3b4">
-        <textarea value={toText(draft.entries)} rows={4}
-          onChange={e => set('entries', fromText(e.target.value))}
+        <RulesText entries={draft.entries} rows={4}
+          onEntries={v => set('entries', v)}
           placeholder="Was ist das für eine Klasse?" style={{ ...ek.input, resize: 'vertical' }} />
       </Section>
 
@@ -352,6 +335,7 @@ export default function ClassEditor({ entry, onSave, onCancel }) {
         </Section>
       )}
 
+      <EditorExtras kind="classes" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

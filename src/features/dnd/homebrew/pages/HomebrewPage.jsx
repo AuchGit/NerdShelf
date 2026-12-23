@@ -45,6 +45,9 @@ import { validationCounts } from '../lib/homebrewValidate'
 import { buildOwnHomebrewFile, saveJsonFile } from '../lib/homebrewImport'
 import { HOMEBREW_FILE_EXT } from '../lib/homebrewFile'
 import HomebrewImportDialog from '../components/HomebrewImportDialog'
+import PasteBox from '../components/PasteBox'
+import { useAuth } from '../../../../core/auth/AuthContext'
+import { sharedSourceLabel } from '../lib/homebrewStore'
 
 const KIND_LABELS = {
   items:       'Items',
@@ -78,7 +81,11 @@ const KIND_DESC = {
 
 const DEFAULT_KIND = 'items'
 
-export default function HomebrewPage({ session }) {
+export default function HomebrewPage() {
+  // Neue Einträge tragen als Quelle „Homebrew-<Spielername>“ — so heißen
+  // sie auch bei den Mitspielern, mit denen das Homebrew geteilt ist.
+  const { playerName } = useAuth()
+  const ownSource = sharedSourceLabel(playerName)
   const [kind, setKind] = useState(DEFAULT_KIND)
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
@@ -86,6 +93,8 @@ export default function HomebrewPage({ session }) {
   // Erzwungener Roh-JSON-Modus (Power-User): editiert JEDEN Kind-Eintrag
   // als 5etools-JSON — für Felder, die der strukturierte Editor nicht kennt.
   const [editingJson, setEditingJson] = useState(false)
+  // Neu aufbauen, wenn eingefügter Text die Felder füllt.
+  const [editorKey, setEditorKey] = useState(0)
   const [templatePicker, setTemplatePicker] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -112,7 +121,14 @@ export default function HomebrewPage({ session }) {
 
   useEffect(() => { reload() }, [reload])
 
-  async function handleSave(entry) {
+  async function handleSave(input) {
+    let entry = input
+    // Eintrag eines Mitspielers: nur als eigene Kopie speicherbar.
+    if (entry?._localMeta?.readOnly) {
+      const owner = entry._localMeta.owner?.name || 'jemand anderem'
+      if (!window.confirm(`Dieser Eintrag gehört ${owner}. Als eigene Kopie speichern?`)) return
+      entry = ownCopy(entry)
+    }
     // Zentrale Prüfung für ALLE Editoren: Fehler blockieren (der Eintrag
     // käme sonst nirgends an), Hinweise werden nur bestätigt — Homebrew
     // soll nicht bevormunden, aber auch nicht stumm ins Leere laufen.
@@ -139,10 +155,17 @@ export default function HomebrewPage({ session }) {
     await reload()
   }
 
-  async function handleDuplicate(entry) {
+  // Kopie als eigener Eintrag; geteilte Einträge bekommen die eigene Quelle.
+  function ownCopy(entry) {
     const clone = JSON.parse(JSON.stringify(entry))
+    if (clone._localMeta?.readOnly) clone.source = ownSource
     delete clone._localMeta
-    clone.name = `${entry.name || 'Eintrag'} (Kopie)`
+    return clone
+  }
+
+  async function handleDuplicate(entry) {
+    const clone = ownCopy(entry)
+    if (!entry?._localMeta?.readOnly) clone.name = `${entry.name || 'Eintrag'} (Kopie)`
     try {
       await saveHomebrew(kind, clone)
       await reload()
@@ -158,8 +181,7 @@ export default function HomebrewPage({ session }) {
   }
 
   function newBlank() {
-    const userTag = (session?.user?.email || 'me').split('@')[0].toUpperCase().slice(0, 8)
-    const source = `HB-${userTag}`
+    const source = ownSource
     if (kind === 'items') return { name: 'Neues Item', source, type: 'G', rarity: 'none', entries: [''] }
     if (kind === 'spells') return { name: 'Neuer Spell', source, level: 0, school: 'E', time: [{ number: 1, unit: 'action' }], range: { type: 'point', distance: { type: 'self' } }, components: { v: true }, duration: [{ type: 'instant' }], classes: [], entries: [''] }
     if (kind === 'spelllists') return { name: 'Neue Spell-Liste', source, spells: [] }
@@ -176,6 +198,17 @@ export default function HomebrewPage({ session }) {
 
   function startNew() { setEditingJson(false); setEditing(newBlank()) }
 
+  // „Text einfügen": erkannte Felder über den offenen Eintrag legen. Quelle
+  // und Verwaltungsdaten bleiben; der Editor startet mit den neuen Werten.
+  function applyPasted(fields) {
+    setEditing(prev => ({
+      ...prev, ...fields,
+      source: prev?.source || ownSource,
+      ...(prev?._localMeta ? { _localMeta: prev._localMeta } : {}),
+    }))
+    setEditorKey(k => k + 1)
+  }
+
   function startEdit(entry) { setEditingJson(false); setEditing(entry) }
 
   function startEditJson(entry) { setEditingJson(true); setEditing(entry) }
@@ -186,9 +219,8 @@ export default function HomebrewPage({ session }) {
     setTemplatePicker(false)
     // Kopie machen — neues source-Tag + entferne _localMeta damit es als
     // neuer Eintrag gespeichert wird.
-    const userTag = (session?.user?.email || 'me').split('@')[0].toUpperCase().slice(0, 8)
     const clone = JSON.parse(JSON.stringify(tmpl))
-    clone.source = `HB-${userTag}`
+    clone.source = ownSource
     clone.name = `${tmpl.name} (Custom)`
     delete clone._localMeta
     delete clone._isHomebrew
@@ -252,11 +284,17 @@ export default function HomebrewPage({ session }) {
 
         {/* Editor (falls offen) */}
         {editing ? (
-          <Editor
-            entry={editing}
-            onCancel={() => { setEditing(null); setEditingJson(false) }}
-            onSave={handleSave}
-          />
+          <>
+            {!editingJson && kind !== 'handouts' && !editing._localMeta?.readOnly && (
+              <PasteBox key={`paste-${kind}`} kind={kind} onApply={applyPasted} />
+            )}
+            <Editor
+              key={`${kind}-${editorKey}`}
+              entry={editing}
+              onCancel={() => { setEditing(null); setEditingJson(false) }}
+              onSave={handleSave}
+            />
+          </>
         ) : (
           <>
             <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
@@ -447,6 +485,7 @@ function summarize(kind, entry) {
 
 function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTogglePublic, onShare, onRevokeShare }) {
   const meta = entry._localMeta || {}
+  const shared = !!meta.readOnly
   const updated = meta.updated ? new Date(meta.updated).toLocaleString('de-DE') : '—'
   const isPublic = !!meta.public
   const token = meta.token || null
@@ -465,7 +504,11 @@ function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTo
       <div style={{ flex: 1, minWidth: 200 }}>
         <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
           {entry.name || '(unbenannt)'}
-          {isPublic && (
+          {shared && (
+            <span title={`Geteilt von ${meta.owner?.name || 'einem Mitspieler'} aus einer gemeinsamen Kampagne — nur lesbar. Duplizieren legt eine eigene Kopie an.`}
+              style={S.badgeBlue}>von {meta.owner?.name || 'Mitspieler'}</span>
+          )}
+          {isPublic && !shared && (
             <span title="Öffentlich geteilt — andere Spieler finden diesen Eintrag in der Library"
               style={S.badgeBlue}>public</span>
           )}
@@ -488,6 +531,14 @@ function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTo
           {summary}{summary ? ' · ' : ''}{entry.source || 'HB'} · zuletzt {updated}
         </div>
       </div>
+      {shared ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" onClick={onDuplicate} style={S.smallBtn}
+            title="Eigene Kopie anlegen, die du bearbeiten kannst">Duplizieren</button>
+          <button type="button" onClick={onEdit} style={S.smallBtn}
+            title="Im Editor ansehen; Speichern legt eine eigene Kopie an">Ansehen</button>
+        </div>
+      ) : (
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         <button type="button" onClick={onTogglePublic} style={isPublic ? { ...S.smallBtn, borderColor: '#7aa2f7', color: '#7aa2f7' } : S.smallBtn}
           title={isPublic
@@ -510,6 +561,7 @@ function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTo
         <button type="button" onClick={onEdit} style={S.smallBtn}>Bearbeiten</button>
         <button type="button" onClick={onDelete} style={{ ...S.smallBtn, color: 'var(--accent-red)' }}>Löschen</button>
       </div>
+      )}
     </div>
   )
 }

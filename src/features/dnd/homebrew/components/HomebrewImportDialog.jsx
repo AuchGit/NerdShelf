@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Button } from '../../../../shared/ui'
 import { convertHomebrewInput, applyBaseItems } from '../lib/convert'
 import { importHomebrewEntries } from '../lib/homebrewImport'
-import { listHomebrew } from '../lib/homebrewStore'
+import { listOwnHomebrew } from '../lib/homebrewStore'
 import { KIND_LABELS } from '../lib/homebrewFile'
 import { untagText } from '../lib/statblockTags'
 import { loadBaseItems } from '../../character-builder/lib/dataLoader'
@@ -89,7 +89,7 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
   useEffect(() => {
     if (!open) return
     let alive = true
-    Promise.all(Object.keys(KIND_LABELS).map((k) => listHomebrew(k).then((l) => l.map((e) => keyOf(k, e))).catch(() => [])))
+    Promise.all(Object.keys(KIND_LABELS).map((k) => listOwnHomebrew(k).then((l) => l.map((e) => keyOf(k, e))).catch(() => [])))
       .then((all) => { if (alive) setExisting(new Set(all.flat())) })
     return () => { alive = false }
   }, [open])

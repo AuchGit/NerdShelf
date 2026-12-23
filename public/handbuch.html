@@ -1132,16 +1132,49 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>So legst du etwas an</h3>
   <ol class="steps">
     <li>Reiter der gewünschten Art wählen. Die Zahl dahinter zeigt, wie viele Einträge du dort schon hast.</li>
-    <li><span class="ui">+ Neu anlegen</span> für ein leeres Formular — oder <span class="ui">Aus Vorlage laden …</span>, um mit einem offiziellen Eintrag als Grundlage zu starten.</li>
-    <li>Formular ausfüllen. Jede Art hat ihren eigenen Editor mit genau den Feldern, die das Programm auch ausliest.</li>
-    <li>Speichern. Vorher prüft das Programm den Eintrag: <b>Fehler</b> blockieren das Speichern (der Eintrag käme sonst nirgends an), <b>Hinweise</b> musst du nur bestätigen.</li>
+    <li><span class="ui">+ Neu anlegen</span> für ein leeres Formular — oder <span class="ui">Aus Vorlage laden …</span>, um mit einem offiziellen Eintrag als Grundlage zu starten. Neue Einträge bekommen als Quelle <b>Homebrew-</b> und deinen Spielernamen.</li>
+    <li>Hast du den Eintrag schon als Text — aus einem PDF, von einer Website oder aus einem Chat —, klick über dem Formular auf <span class="ui">Text einfügen → Felder ausfüllen</span>, füge alles ein und bestätige mit <span class="ui">Felder ausfüllen</span>. Das Programm verteilt Name, Grad, Reichweite, Voraussetzungen, Übungen, Features mit ihrer Stufe und mehr auf die Felder; was es nicht sicher erkennt, steht danach im Beschreibungstext. Englisch und deutsch gehen beide. Am besten zuerst einfügen, dann nachbessern.</li>
+    <li>Formular ausfüllen. Jede Art hat ihren eigenen Editor mit genau den Feldern, die das Programm auch ausliest. Über den Textfeldern sitzen die <a href="#dnd-homebrew">Text-Knöpfe</a>.</li>
+    <li>Unter dem Formular steht die <span class="ui">Prüfliste</span>: dieselben Prüfungen wie beim Speichern, aber schon während du tippst. <span class="ui">Wie im Spiel ansehen</span> zeigt den Eintrag so, wie er später erscheint — Kreaturen als Statblock wie im VTT, Zauber wie im Zauber-Reiter des Bogens, alles andere als Karten wie im Features-Reiter.</li>
+    <li>Speichern. <b>Fehler</b> blockieren das Speichern (der Eintrag käme sonst nirgends an), <b>Hinweise</b> musst du nur bestätigen.</li>
   </ol>
+
+  <h3>Text-Knöpfe</h3>
+  <p>Damit Würfel und Verweise im Spiel anklickbar werden, braucht der Regeltext eine bestimmte Schreibweise. Die musst du nicht kennen: Text markieren, Knopf drücken. Ohne Markierung fügt der Knopf ein Beispiel ein, das du gleich überschreibst.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Knopf</th><th>Wirkung</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><span class="ui">B</span> · <span class="ui">I</span></td><td>Fett und kursiv.</td></tr>
+      <tr><td class="k"><span class="ui">Würfel</span> · <span class="ui">Schaden</span></td><td>Macht einen Würfelausdruck wie <span class="mono">2d6</span> anklickbar; <span class="ui">Schaden</span> würfelt auf Bogen und Spieltisch als Schadenswurf.</td></tr>
+      <tr><td class="k"><span class="ui">Treffer</span> · <span class="ui">DC</span></td><td>Angriffsbonus (<span class="mono">+5</span>) und Schwierigkeitsgrad (<span class="mono">DC 13</span>).</td></tr>
+      <tr><td class="k"><span class="ui">Liste</span></td><td>Markierte Zeilen werden zur Aufzählung. Von Hand geht es auch: Zeilen mit <span class="mono">- </span> beginnen.</td></tr>
+      <tr><td class="k"><span class="ui">Zauber …</span> · <span class="ui">Zustand …</span> · <span class="ui">Item …</span> · <span class="ui">Kreatur …</span></td><td>Öffnet eine Suchliste mit allem, was das Programm kennt — dein Homebrew eingeschlossen. <span class="ui">Einfügen</span> oder <kbd>Enter</kbd> setzt den Verweis; auf dem Bogen zeigt er beim Drüberfahren die Details.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Bei Handouts gibt es stattdessen <span class="ui">B</span>, <span class="ui">I</span>, <span class="ui">Überschrift</span>, <span class="ui">Zitat</span> und <span class="ui">Liste</span> für den Brieftext.</p>
+
+  <h3>Eigene Zauberwirker</h3>
+  <p>Klassen und Subklassen haben einen Bereich <span class="ui">Zauberwirken</span>. Sobald du eine <span class="ui">Progression</span> wählst, kann ein Charakter mit dieser Klasse oder Subklasse Zauber wählen wie bei offiziellen Klassen.</p>
+  <ul>
+    <li><span class="ui">Zauber wählen</span>: <span class="ui">Vorbereiten (wie Cleric, Wizard)</span> oder <span class="ui">Lernen (wie Bard, Sorcerer, Warlock)</span>. Mit <span class="ui">Zauberbuch (wie Wizard)</span> zählt das Buch als Quelle beim Vorbereiten.</li>
+    <li><span class="ui">Zauberliste</span>: aus welcher Liste die Zauber kommen — die eigene, die der Grundklasse oder die einer offiziellen Klasse. Zusätzliche Zauber gibst du über eine <a href="#dnd-homebrew">Spell-Liste</a> dazu.</li>
+    <li><span class="ui">Werte übernehmen von</span> füllt die Tabelle mit den Werten einer offiziellen Klasse. In der Tabelle darunter stehen pro <span class="ui">Stufe</span> die <span class="ui">Cantrips</span> und <span class="ui">Zauber bekannt</span> bzw. <span class="ui">Vorbereitet</span>; leere Felder nehmen den Standard der Progression.</li>
+  </ul>
+
+  <h3>Mit deiner Gruppe teilen</h3>
+  <p>Was du im Homebrew anlegst, sehen alle, mit denen du eine Kampagne teilst — als Spielleitung wie als Spieler. Sie können es im Charakter-Assistenten, auf dem Bogen und im VTT verwenden, ohne etwas zu importieren.</p>
+  <ul>
+    <li><b>Geheim bleibt:</b> Handouts und Creatures teilst du nicht automatisch — sie sind Spielleitungs-Material.</li>
+    <li>Einträge der anderen stehen in deinen Listen mit dem Zeichen <span class="ui">von Name</span> und der Quelle <b>Homebrew-</b> plus Spielername, damit du siehst, von wem sie stammen.</li>
+    <li>Fremde Einträge kannst du <span class="ui">Ansehen</span> und <span class="ui">Duplizieren</span>. Speichern legt immer eine eigene Kopie an — das Original bleibt bei der Person, die es gebaut hat.</li>
+    <li>Öffentliche Einträge von Leuten außerhalb deiner Kampagnen stehen nicht in deinen Listen; du findest sie über <span class="ui">Library</span>.</li>
+  </ul>
 
   <h3>Kreaturen für den Spieltisch</h3>
   <ul>
     <li><b>Würfelbare Angriffe:</b> Schreib Aktionen wie in offiziellen Statblöcken, etwa <span class="mono">Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.</span> Beim Speichern erkennt das Programm Trefferbonus, Schaden, DC und Aufladung; im Spieltisch würfelst du sie dann per Klick wie bei mitgelieferten Monstern. Deutsche Texte („+4 zum Treffen … Treffer: 5 (1W6 + 2) Hiebschaden“, „SG 13“) gehen ebenso. Dasselbe gilt für Schaden in Zauberbeschreibungen.</li>
     <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert). <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
-    <li>Was das Formular nicht kennt — Zauberblöcke, bedingte Resistenzen, mehrere AC-Werte —, bleibt beim Speichern erhalten, solange du den jeweiligen Bereich nicht änderst.</li>
+    <li>Was das Formular nicht kennt — Zauberblöcke, bedingte Resistenzen, mehrere AC-Werte —, bleibt beim Speichern erhalten, solange du den jeweiligen Bereich nicht änderst. Das gilt in allen Editoren: Felder, die du nicht anfasst, bleiben genau wie vorher.</li>
   </ul>
 
   <h3>Importieren und umwandeln</h3>
@@ -1170,6 +1203,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Ein Eintrag lässt sich auf <b>öffentlich</b> stellen; dann finden ihn andere über <span class="ui">Library</span>.</li>
     <li><span class="ui">Widerrufen</span> nimmt einen Token zurück — bisherige Empfänger verlieren den Zugriff auf Aktualisierungen.</li>
     <li><span class="ui">Duplizieren</span> legt eine Kopie an, praktisch für Varianten.</li>
+    <li>Mit deiner Kampagne musst du nichts davon tun: Dort ist alles außer Handouts und Creatures ohnehin geteilt (siehe oben).</li>
     <li><span class="ui">Datei speichern</span> schreibt dein ganzes Homebrew in eine <span class="term" data-def="NerdShelf-Homebrew-Datei (.nsbrew): JSON im Aufbau einer 5etools-Homebrew-Datei mit Listen für jede Homebrew-Art (monster, item, spell, spellList, background, race, class, subclass, classFeature, feat, optionalfeature, handout), optional mit Token-Bildern und Haltung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span> (.nsbrew), zum Sichern oder Weitergeben; einlesen kannst du sie über <span class="ui">Importieren</span>. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
   </ul>
 

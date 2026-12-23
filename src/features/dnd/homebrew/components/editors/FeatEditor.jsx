@@ -12,8 +12,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Section, Field, ek } from './editorKit'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadFeatList } from '../../../character-builder/lib/dataLoader'
-import { entriesToText, textToEntries } from './entryText'
 import SpellListLink from './SpellListLink'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 // Beschriftungen bekannter Kategorien; welche es gibt, kommt aus den Daten.
@@ -91,8 +92,7 @@ export default function FeatEditor({ entry, onSave, onCancel }) {
     return () => { cancelled = true }
   }, [])
 
-  function commit() {
-    if (!draft.name.trim()) { alert('Bitte einen Namen für das Talent eingeben.'); return }
+  function buildFeat() {
     const { _localMeta, ...orig } = entry || {}
     const out = {
       ...orig,
@@ -117,7 +117,14 @@ export default function FeatEditor({ entry, onSave, onCancel }) {
     }
     if (draft.spellListIds.length) out.spellListIds = draft.spellListIds
     else delete out.spellListIds
-    onSave(out)
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildFeat()
+  function commit() {
+    if (!draft.name.trim()) { alert('Bitte einen Namen für das Talent eingeben.'); return }
+    onSave(built)
   }
 
   const p = draft.prereq
@@ -209,8 +216,8 @@ export default function FeatEditor({ entry, onSave, onCancel }) {
 
       <Section title="Regeltext" accent="#ff9533"
         subtitle="Formulierungen wie offizielle Talente — das Sheet liest Aktionen, Ressourcen und Boni aus dem Text">
-        <textarea value={entriesToText(draft.entries)} rows={6}
-          onChange={e => set('entries', textToEntries(e.target.value))}
+        <RulesText entries={draft.entries} rows={6}
+          onEntries={v => set('entries', v)}
           placeholder="Absätze durch eine Leerzeile trennen." style={{ ...ek.input, resize: 'vertical' }} />
         {draft.entries.length > 0 && <div style={{ marginTop: 8 }}><EntryRenderer entries={draft.entries} /></div>}
       </Section>
@@ -219,6 +226,7 @@ export default function FeatEditor({ entry, onSave, onCancel }) {
         onChange={(v) => set('spellListIds', v)}
         whatHasIt="dieses Talent" />
 
+      <EditorExtras kind="feats" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

@@ -70,7 +70,7 @@ function makeEnricher(spellMap, character) {
 }
 
 // ── Full spell detail block — shared by the list and the prepare dialog ──
-function SpellDetails({ spell, edition }) {
+export function SpellDetails({ spell, edition }) {
   const entries = spell.entries || []
   const entriesHL = spell.entriesHigherLevel || []
   return (

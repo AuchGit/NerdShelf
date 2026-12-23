@@ -45,7 +45,38 @@ const _cache = {}  // { [kind]: array }
 function invalidate(kind) { delete _cache[kind] }
 export function invalidateHomebrewCache(kind) {
   if (kind) invalidate(kind)
-  else for (const k of KINDS) invalidate(k)
+  else { for (const k of KINDS) invalidate(k); _peers = null }
+}
+
+// ── Teilen mit der Kampagne ─────────────────────────────────
+// Homebrew von Leuten, mit denen man in einer Kampagne ist, kommt live mit
+// (nur lesend, siehe scripts/dnd-homebrew-campaign-share.sql). Handouts und
+// Kreaturen bleiben beim Ersteller. Geteilte Einträge tragen als Quelle
+// „Homebrew-<Spielername>", damit man sieht, von wem sie sind.
+export const NOT_SHARED_KINDS = ['handouts', 'creatures']
+let _peers = null // Promise<Map<userId, playerName>>
+function campaignPeers() {
+  if (!_peers) {
+    _peers = supabase.rpc('dnd_homebrew_peers')
+      .then(({ data, error }) => (error ? new Map() : new Map((data || []).map(r => [r.user_id, r.player_name || '']))))
+      .catch(() => new Map())
+  }
+  return _peers
+}
+export const sharedSourceLabel = (playerName) => `Homebrew-${String(playerName || '').trim() || 'Spieler'}`
+
+function peerEntry(row, playerName) {
+  const e = rowToEntry(row)
+  return {
+    ...e,
+    source: sharedSourceLabel(playerName),
+    _localMeta: {
+      ...e._localMeta,
+      readOnly: true,
+      owner: { id: row.user_id, name: playerName || '' },
+      originalSource: e.source || row.source || 'HB',
+    },
+  }
 }
 
 function rowToEntry(row) {
@@ -88,19 +119,44 @@ export async function listHomebrew(kind) {
   if (_cache[kind]) return _cache[kind]
   const user = await currentUser()
   if (!user) { _cache[kind] = []; return [] }
-  const { data, error } = await supabase
-    .from(TABLE)
-    .select('*')
-    .eq('kind', kind)
-    .order('updated_at', { ascending: false })
+  const [{ data, error }, peers] = await Promise.all([
+    supabase.from(TABLE).select('*').eq('kind', kind).order('updated_at', { ascending: false }),
+    NOT_SHARED_KINDS.includes(kind) ? Promise.resolve(new Map()) : campaignPeers(),
+  ])
   if (error) {
     console.warn('[homebrew] list failed', kind, error)
     return []
   }
-  const list = (data || []).map(rowToEntry).filter(Boolean)
+  // Eigene zuerst, dann Geteiltes aus Kampagnen. Fremde öffentliche Einträge
+  // gibt es nur über die Library. Hat man denselben Eintrag selbst (gleicher
+  // Name, gleiche Original-Quelle — etwa dieselbe .nsbrew importiert), zählt
+  // der eigene.
+  const own = []
+  const shared = []
+  for (const row of (data || [])) {
+    if (!row) continue
+    if (!row.user_id || row.user_id === user.id) own.push(rowToEntry(row))
+    else if (peers.has(row.user_id)) shared.push(peerEntry(row, peers.get(row.user_id)))
+  }
+  const keyOf = (e) => `${String(e.name || '').toLowerCase()}|${String(e._localMeta?.originalSource || e.source || '').toLowerCase()}`
+  const seen = new Set(own.map(keyOf))
+  const list = [...own]
+  for (const e of shared) {
+    const k = keyOf(e)
+    if (seen.has(k)) continue
+    seen.add(k)
+    list.push(e)
+  }
   _cache[kind] = list
   return list
 }
+
+/** Nur die eigenen Einträge (ohne Geteiltes aus Kampagnen). */
+export async function listOwnHomebrew(kind) {
+  return (await listHomebrew(kind)).filter(e => !e?._localMeta?.readOnly)
+}
+
+const readOnlyError = (entry) => new Error(`Dieser Eintrag gehört ${entry?._localMeta?.owner?.name || 'jemand anderem'}. Dupliziere ihn, um eine eigene Version zu bearbeiten.`)
 
 /** Einen Eintrag per lokaler ID. */
 export async function getHomebrew(kind, id) {
@@ -114,6 +170,7 @@ export async function saveHomebrew(kind, entry) {
   if (!KINDS.includes(kind)) throw new Error(`unknown homebrew kind: ${kind}`)
   const user = await currentUser()
   if (!user) throw new Error('Bitte einloggen — Homebrew wird direkt online gespeichert.')
+  if (entry?._localMeta?.readOnly) throw readOnlyError(entry)
   const meta = entry._localMeta || {}
   const localId = meta.id || makeLocalId()
   const now = new Date().toISOString()

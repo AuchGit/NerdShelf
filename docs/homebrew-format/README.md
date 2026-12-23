@@ -230,6 +230,7 @@ wirken kann.
 |-----------|------------------------------------------------------------------------|
 | `name`    | Pflicht; über diesen Namen verweisen andere Einträge auf die Liste      |
 | `spells`  | Zaubernamen, offiziell oder eigen; `"Name\|Quelle"` geht auch          |
+| `classes` | optional: nur diese Klassen bekommen die Zauber dazu, z. B. `["Wizard"]`; ohne `classes` jede Zauberklasse des Charakters |
 | `entries` | Beschreibung (optional)                                                |
 
 **Wer eine Liste freischaltet:** jeder Eintrag mit `spellLists`, einer Liste
@@ -254,6 +255,16 @@ welche Listen ein Charakter hat und woher.
 `toolProficiencies`, `languageProficiencies`, `feats` (Hintergrund-Talent,
 z. B. `[{ "zellenbrecher|alterladen": true }]`), `ability`, `size`, `speed`,
 `darkvision`, `resist`, `entries`. Beispiele stehen in `vorlage.nsbrew`.
+
+Bei Völkern:
+
+| Feld         | Beispiel                                               |
+|--------------|--------------------------------------------------------|
+| `size`       | `["M"]`, wählbar: `["S", "M"]`                         |
+| `speed`      | `{ "walk": 30, "fly": 30, "swim": 30, "climb": 30 }` (ft; `true` = gleich der Gehgeschwindigkeit) |
+| `darkvision` | `60`                                                   |
+| `resist`     | `["fire", "poison"]`                                   |
+| `entries`    | Beschreibung als Text, Merkmale als benannte Blöcke `{ "type": "entries", "name": "…", "entries": ["…"] }` |
 
 ---
 
@@ -290,13 +301,25 @@ z. B. `[{ "zellenbrecher|alterladen": true }]`), `ability`, `size`, `speed`,
 | `startingProficiencies` | Rüstung, Waffen, Werkzeug, Fertigkeiten zur Wahl                   |
 | `spellcastingAbility`   | `int`, `wis`, `cha` … (nur Zauberklassen)                          |
 | `casterProgression`     | `full`, `half`, `1/3`, `pact`, `artificer`                         |
-| `cantripProgression`, `spellsKnownProgression`, `preparedSpells` | wie in 5etools, für die Zahl der Zauber |
+| `spellcastingType`      | `prepared` (vorbereiten wie Cleric) oder `known` (lernen wie Sorcerer) |
+| `spellListClass`        | Klasse, aus deren Liste die Zauber kommen, z. B. `"Warlock"`; ohne Angabe die eigene |
+| `spellbook`             | `true`: Zauberbuch wie beim Wizard                                 |
+| `cantripProgression`    | 20 Zahlen: Cantrips pro Stufe                                      |
+| `spellsKnownProgression`| 20 Zahlen: bekannte Zauber pro Stufe (bei `known`)                 |
+| `preparedSpells`        | Formel wie in 5etools, z. B. `"<$level$> / 2 + <$wis_mod$>"`       |
+| `preparedSpellsProgression` | 20 Zahlen: vorbereitete Zauber pro Stufe (statt Formel)        |
 | `subclassTitle`, `subclassLevel` | Name und Stufe der Subklassen-Wahl                        |
 | `classFeatures`         | `[{ name, level, entries }]`                                       |
 | `subclasses`            | `[{ name, shortName, features: [{ name, level, entries }] }]`      |
 
+Fehlen die Zahlen-Tabellen, nimmt das Programm die Werte einer offiziellen
+Klasse mit derselben Progression: `full` wie Cleric (vorbereiten) bzw.
+Sorcerer (lernen), `half` wie Paladin bzw. Ranger, `1/3` wie Eldritch Knight,
+`pact` wie Warlock, `artificer` wie Artificer.
+
 Zauber für eine eigene Klasse: In `spell` bei `classes` den Klassennamen
-eintragen, oder eine Spell-Liste über `spellLists` an die Klasse hängen.
+eintragen, `spellListClass` auf eine vorhandene Klasse setzen, oder eine
+Spell-Liste über `spellLists` an die Klasse hängen.
 
 ### Subklasse für eine vorhandene Klasse
 
@@ -314,7 +337,9 @@ eintragen, oder eine Spell-Liste über `spellLists` an die Klasse hängen.
 ```
 
 Optional: `spellcastingAbility` und `casterProgression` (Subklassen wie
-Eldritch Knight), `additionalSpells` wie in 5etools, `spellLists`.
+Eldritch Knight) samt den übrigen Zauber-Feldern aus der Tabelle oben
+(`spellListClass` ohne Angabe: Liste der Grundklasse), `additionalSpells` wie
+in 5etools, `spellLists`.
 
 ### Einzelnes Klassen-Feature
 

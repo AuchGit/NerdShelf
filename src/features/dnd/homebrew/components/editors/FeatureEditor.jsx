@@ -9,10 +9,20 @@
 // Output-Shape: 5etools `classFeature`-konform — also direkt von der
 // Engine konsumierbar wenn der Feature in __activeFeatures landet.
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadClassList } from '../../../character-builder/lib/dataLoader'
 import SpellListLink from './SpellListLink'
+import { mergeEdited } from '../../lib/editMerge'
+import { entriesToText, textToEntries } from './entryText'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+// Felder, die das Formular schreibt — alles andere am Eintrag bleibt, und
+// was im Formular unberührt bleibt, wird unverändert zurückgeschrieben.
+const MANAGED = ['name', 'source', 'level', 'className', 'classSource', 'entries', 'spellListIds']
+// Ein eigener Absatz mit der Nutzungs-Regel steht in den Uses-Feldern.
+const USES_RE = /\byou can use this feature\b|\bregain (?:all )?expended uses\b/i
 
 const ACTION_OPTS = [
   { v: 'passive',  l: 'Passiv (kein Action-Cost)' },
@@ -53,96 +63,118 @@ const ACTION_PREFIX = {
   reaction: 'As a reaction, ',
 }
 
-function buildEntries({ description, actionType, damageDice, damageType, usesCount, usesBasis, restType }) {
-  // Komponiert den entries-Text so dass die Sheet-Regex-Parser ihn
-  // konsumieren können.
-  const parts = []
+// Entwurf → entries[]: Beschreibung (alle Absätze; Listen/Tabellen als
+// JSON), Action-Präfix und Schaden im ersten Absatz, Nutzungs-Satz am Ende.
+function buildEntries({ description, actionType, damageDice, damageType, usesCount, usesBasis, restType, usesInText }) {
+  const parts = textToEntries(description)
+  const flat = parts.filter(p => typeof p === 'string').join(' ')
   const prefix = ACTION_PREFIX[actionType] || ''
-  let main = (description || '').trim()
-  if (prefix && !main.toLowerCase().startsWith(prefix.toLowerCase())) {
-    main = prefix + (main.charAt(0).toLowerCase() + main.slice(1))
-  }
-  // Damage in den Haupttext: wir bauen "deal an extra <NdM> <type> damage"
-  if (damageDice) {
-    const typeSuffix = damageType ? ` ${damageType}` : ''
-    const dmgPhrase = `you deal an extra {@damage ${damageDice}}${typeSuffix} damage`
-    if (!main.toLowerCase().includes('damage')) {
-      main += (main.endsWith('.') ? ' ' : '. ') + dmgPhrase + '.'
-    } else {
-      // User hat schon damage erwähnt — nicht doppelt rein
+  let firstIdx = parts.findIndex(p => typeof p === 'string')
+  if (firstIdx < 0 && (prefix || damageDice)) { parts.unshift(''); firstIdx = 0 }
+  if (firstIdx >= 0) {
+    let main = parts[firstIdx]
+    const phrase = prefix.replace(/,\s*$/, '').toLowerCase()
+    if (prefix && !flat.toLowerCase().includes(phrase)) {
+      main = prefix + (main.charAt(0).toLowerCase() + main.slice(1))
     }
+    if (damageDice && !/damage/i.test(flat)) {
+      const typeSuffix = damageType ? ` ${damageType}` : ''
+      const dmgPhrase = `you deal an extra {@damage ${damageDice}}${typeSuffix} damage`
+      main = main.trim()
+        ? main + (main.trim().endsWith('.') ? ' ' : '. ') + dmgPhrase + '.'
+        : dmgPhrase.charAt(0).toUpperCase() + dmgPhrase.slice(1) + '.'
+    }
+    parts[firstIdx] = main
   }
-  if (main) parts.push(main)
-  // Uses-Suffix als eigener Eintrag (eigene Zeile damit findCharges greift)
-  if (usesBasis !== 'none' && restType !== 'none') {
-    let count = ''
+  if (!usesInText && usesBasis !== 'none' && restType !== 'none') {
+    const restWord = (REST_OPTS.find(o => o.v === restType)?.l.replace('pro ', '') || 'long rest').toLowerCase()
     if (usesBasis === 'fixed') {
       const n = parseInt(usesCount, 10) || 1
-      const restWord = REST_OPTS.find(o => o.v === restType)?.l.replace('pro ', '') || 'long rest'
-      count = `You can use this feature ${n} time${n > 1 ? 's' : ''}, and you regain expended uses when you finish a ${restWord.toLowerCase()}.`
+      parts.push(`You can use this feature ${n} time${n > 1 ? 's' : ''}, and you regain expended uses when you finish a ${restWord}.`)
     } else if (usesBasis === 'profBonus') {
-      const restWord = REST_OPTS.find(o => o.v === restType)?.l.replace('pro ', '') || 'long rest'
-      count = `You can use this feature a number of times equal to your proficiency bonus, and you regain expended uses when you finish a ${restWord.toLowerCase()}.`
+      parts.push(`You can use this feature a number of times equal to your proficiency bonus, and you regain expended uses when you finish a ${restWord}.`)
     } else {
-      const ab = usesBasis.toUpperCase()
-      const restWord = REST_OPTS.find(o => o.v === restType)?.l.replace('pro ', '') || 'long rest'
-      count = `You can use this feature a number of times equal to your ${ab} modifier (minimum once), and you regain expended uses when you finish a ${restWord.toLowerCase()}.`
+      parts.push(`You can use this feature a number of times equal to your ${usesBasis.toUpperCase()} modifier (minimum once), and you regain expended uses when you finish a ${restWord}.`)
     }
-    parts.push(count)
   }
-  return parts
+  return parts.filter(p => p !== '')
 }
 
-export default function FeatureEditor({ entry, onSave, onCancel }) {
-  const [draft, setDraft] = useState(() => {
-    // Reverse-engineer existing entries → structured fields if possible.
-    const arr = Array.isArray(entry.entries) ? entry.entries.filter(e => typeof e === 'string') : []
-    const flat = arr.join(' ')
-    let actionType = 'passive'
-    if (/\bas a bonus action\b/i.test(flat)) actionType = 'bonus'
-    else if (/\bas a reaction\b/i.test(flat)) actionType = 'reaction'
-    else if (/\bas an action\b/i.test(flat)) actionType = 'action'
-    const dmgM = flat.match(/\{@damage\s+([^|}]+)\}\s*(\w+)?/i) || flat.match(/(\d+d\d+(?:\s*\+\s*\d+)?)\s+(\w+)?\s*damage/i)
-    const damageDice = dmgM ? dmgM[1].trim().replace(/\s+/g, '') : ''
-    const damageType = dmgM && DAMAGE_TYPES.includes((dmgM[2] || '').toLowerCase()) ? dmgM[2].toLowerCase() : ''
-    let usesBasis = 'none', restType = 'none', usesCount = 1
-    if (/equal to your proficiency bonus/i.test(flat)) usesBasis = 'profBonus'
-    const cnt = flat.match(/(\d+)\s+times?/i)
-    if (cnt) { usesBasis = 'fixed'; usesCount = parseInt(cnt[1], 10) }
-    if (/\blong rest\b/i.test(flat)) restType = 'long'
-    else if (/\bshort rest\b/i.test(flat)) restType = 'short'
-    else if (/\bper combat\b/i.test(flat)) restType = 'combat'
-    else if (/\bper day\b/i.test(flat)) restType = 'day'
-    // Stripped description: take first sentence, remove the auto-prefix.
-    let description = arr[0] || ''
-    if (description.startsWith('{@i')) description = arr[1] || ''
+// Gespeicherter Eintrag → Formular-Entwurf.
+function initFeatureDraft(entry) {
+  const all = Array.isArray(entry?.entries) ? entry.entries : []
+  const flat = all.filter(e => typeof e === 'string').join(' ')
+  let actionType = 'passive'
+  if (/\bas a bonus action\b/i.test(flat)) actionType = 'bonus'
+  else if (/\bas a reaction\b/i.test(flat)) actionType = 'reaction'
+  else if (/\bas an action\b/i.test(flat)) actionType = 'action'
+  const dmgM = flat.match(/\{@damage\s+([^|}]+)\}\s*(\w+)?/i) || flat.match(/(\d+d\d+(?:\s*\+\s*\d+)?)\s+(\w+)?\s*damage/i)
+  const damageDice = dmgM ? dmgM[1].trim().replace(/\s+/g, '') : ''
+  const damageType = dmgM && DAMAGE_TYPES.includes((dmgM[2] || '').toLowerCase()) ? dmgM[2].toLowerCase() : ''
+  let usesBasis = 'none', restType = 'none', usesCount = 1
+  if (/equal to your proficiency bonus/i.test(flat)) usesBasis = 'profBonus'
+  else {
+    const abM = flat.match(/equal to your (cha|wis|int|charisma|wisdom|intelligence) modifier/i)
+    if (abM) usesBasis = abM[1].slice(0, 3).toLowerCase()
+  }
+  const cnt = flat.match(/\b(\d+)\s+times?\b/i)
+  if (usesBasis === 'none' && cnt) { usesBasis = 'fixed'; usesCount = parseInt(cnt[1], 10) }
+  if (/\bshort rest\b/i.test(flat)) restType = 'short'
+  else if (/\blong rest\b/i.test(flat)) restType = 'long'
+  else if (/\bper combat\b/i.test(flat)) restType = 'combat'
+  else if (/\bper day\b/i.test(flat)) restType = 'day'
+  if (usesBasis !== 'none' && restType === 'none') restType = 'long'
+  // Ein eigener Nutzungs-Absatz wandert in die Uses-Felder; steht die Regel
+  // mitten im Text, bleibt sie dort und wird nicht doppelt angehängt.
+  const usesIdx = all.findIndex(e => typeof e === 'string' && USES_RE.test(e))
+  const body = usesIdx >= 0 ? all.filter((_, i) => i !== usesIdx) : [...all]
+  // Action-Präfix am Anfang des ersten Absatzes kommt beim Speichern zurück.
+  const firstIdx = body.findIndex(e => typeof e === 'string')
+  if (firstIdx >= 0) {
     for (const p of Object.values(ACTION_PREFIX)) {
-      if (description.toLowerCase().startsWith(p.toLowerCase())) {
-        description = description.slice(p.length)
-        description = description.charAt(0).toUpperCase() + description.slice(1)
+      if (body[firstIdx].toLowerCase().startsWith(p.toLowerCase())) {
+        const rest = body[firstIdx].slice(p.length)
+        body[firstIdx] = rest.charAt(0).toUpperCase() + rest.slice(1)
         break
       }
     }
-    return {
-      name: entry.name || '',
-      source: entry.source || 'HB',
-      level: entry.level ?? 1,
-      classId: entry.className || '',
-      actionType,
-      damageDice,
-      damageType,
-      usesCount,
-      usesBasis,
-      restType,
-      description,
-      spellListIds: Array.isArray(entry.spellListIds) ? entry.spellListIds : [],
-      _localMeta: entry._localMeta || {},
-    }
-  })
-  useEffect(() => {
-    // Kein deep re-init bei prop-change — der User hat schon angefangen
-    // zu editieren wenn entry sich ändert (Save-Path).
-  }, [entry])
+  }
+  return {
+    name: entry?.name || '',
+    source: entry?.source || 'HB',
+    level: entry?.level ?? 1,
+    classId: entry?.className || '',
+    actionType,
+    damageDice,
+    damageType,
+    usesCount,
+    usesBasis,
+    restType,
+    usesInText: usesBasis !== 'none' && usesIdx < 0,
+    description: entriesToText(body),
+    spellListIds: Array.isArray(entry?.spellListIds) ? entry.spellListIds : [],
+    _localMeta: entry?._localMeta || {},
+  }
+}
+
+// Formular-Entwurf → Eintrag (rein).
+function buildFeature(draft, entry) {
+  return {
+    name: draft.name.trim() || 'Unbenannt',
+    source: draft.source.trim() || 'HB',
+    level: parseInt(draft.level, 10) || 1,
+    ...(draft.classId ? { className: draft.classId } : {}),
+    // classSource nur behalten, solange die Klasse dieselbe bleibt.
+    ...(draft.classId && draft.classId === entry?.className && entry?.classSource ? { classSource: entry.classSource } : {}),
+    entries: buildEntries(draft),
+    ...(draft.spellListIds?.length ? { spellListIds: draft.spellListIds } : {}),
+    _localMeta: draft._localMeta,
+  }
+}
+
+export default function FeatureEditor({ entry, onSave, onCancel }) {
+  const init = useMemo(() => initFeatureDraft(entry), [entry])
+  const [draft, setDraft] = useState(init)
 
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
   // Klassen datengetrieben (Union 5e + 5.5e); '' = klassenfrei bleibt vorn.
@@ -159,28 +191,21 @@ export default function FeatureEditor({ entry, onSave, onCancel }) {
   }, [])
   // Uses-Basis gewählt, aber noch kein Reset-Zeitpunkt → Long Rest als
   // sinnvoller Default (vorher wurde die Uses-Klausel stumm verworfen).
+  // Wer die Uses-Felder ändert, bekommt den erzeugten Nutzungs-Satz.
+  const setUses = (k, v) => setDraft(d => ({ ...d, [k]: v, usesInText: false }))
   const setUsesBasis = (v) => setDraft(d => ({
-    ...d, usesBasis: v,
+    ...d, usesBasis: v, usesInText: false,
     restType: (v !== 'none' && d.restType === 'none') ? 'long' : d.restType,
   }))
 
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = mergeEdited(entry, buildFeature(draft, entry), buildFeature(init, entry), MANAGED)
   function commit() {
     if (!String(draft.name || '').trim()) {
       alert('Bitte einen Feature-Namen eingeben.')
       return
     }
-    const entries = buildEntries(draft)
-    const out = {
-      name: draft.name.trim() || 'Unbenannt',
-      source: draft.source.trim() || 'HB',
-      level: parseInt(draft.level, 10) || 1,
-      // 5etools setzt className wenn das Feature an eine Klasse gebunden ist
-      ...(draft.classId ? { className: draft.classId, classSource: draft.source } : {}),
-      entries,
-      ...(draft.spellListIds?.length ? { spellListIds: draft.spellListIds } : {}),
-      _localMeta: draft._localMeta,
-    }
-    onSave(out)
+    onSave(built)
   }
 
   const previewEntries = buildEntries(draft)
@@ -233,12 +258,12 @@ export default function FeatureEditor({ entry, onSave, onCancel }) {
         {draft.usesBasis === 'fixed' && (
           <Field label="Anzahl Uses">
             <input type="number" min="1" value={draft.usesCount}
-              onChange={e => set('usesCount', parseInt(e.target.value, 10) || 1)} style={ed.input} />
+              onChange={e => setUses('usesCount', parseInt(e.target.value, 10) || 1)} style={ed.input} />
           </Field>
         )}
         {draft.usesBasis !== 'none' && (
           <Field label="Reset">
-            <select value={draft.restType} onChange={e => set('restType', e.target.value)} style={ed.input}>
+            <select value={draft.restType} onChange={e => setUses('restType', e.target.value)} style={ed.input}>
               {REST_OPTS.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}
             </select>
           </Field>
@@ -246,8 +271,8 @@ export default function FeatureEditor({ entry, onSave, onCancel }) {
       </div>
 
       <Field label="Beschreibung (Effekt)">
-        <textarea value={draft.description} onChange={e => set('description', e.target.value)}
-          rows={6} placeholder="Beschreibe was die Feature macht — Action-Prefix und Uses-Klausel werden automatisch angehängt."
+        <RulesText value={draft.description} onChange={v => set('description', v)}
+          rows={6} placeholder="Beschreibe, was das Feature macht. Absätze mit Leerzeile trennen. Action-Präfix und Nutzungs-Satz hängt das Programm aus den Feldern oben an."
           style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Field>
 
@@ -272,6 +297,7 @@ export default function FeatureEditor({ entry, onSave, onCancel }) {
         </div>
       </div>
 
+      <EditorExtras kind="features" entry={built} />
       <div style={ed.footer}>
         <button type="button" onClick={onCancel} style={ed.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ed.saveBtn}>Speichern</button>

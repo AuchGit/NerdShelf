@@ -11,6 +11,12 @@ import { useState, useEffect } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import { loadClassList } from '../../../character-builder/lib/dataLoader'
 import { tagSpell } from '../../lib/statblockTags'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+// Vergleichsschlüssel für den Höhere-Grade-Text: gespeichert werden nur
+// die Absätze, Leerzeilen beim Tippen bleiben trotzdem stehen.
+const paragraphKey = (t) => String(t || '').split(/\n\n+/).map(s => s.trim()).filter(Boolean).join('\n\n')
 
 const SCHOOLS = [
   { v: 'A', l: 'A — Abjuration' },
@@ -107,7 +113,10 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
     const has = saves.includes(s)
     set('savingThrow', has ? saves.filter(x => x !== s) : [...saves, s])
   }
-  const classes = draft.classes || []
+  // 5etools-Form ({ fromClassList: [{ name }] }) aus dem JSON-Editor tolerieren.
+  const classes = Array.isArray(draft.classes) ? draft.classes
+    : [...(draft.classes?.fromClassList || []), ...(draft.classes?.fromClassListVariant || [])]
+      .map(c => (typeof c === 'string' ? c : c?.name)).filter(Boolean)
   const toggleClass = (c) => {
     const has = classes.includes(c)
     set('classes', has ? classes.filter(x => x !== c) : [...classes, c])
@@ -150,19 +159,7 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
     set('entriesHigherLevel', [{ type: 'entries', name: 'Using a Higher-Level Spell Slot', entries: [txt] }])
   }
 
-  // Entries / entriesHigherLevel als Textarea (jeder Absatz = Eintrag)
-  const entriesText = Array.isArray(draft.entries)
-    ? draft.entries.map(e => typeof e === 'string' ? e : JSON.stringify(e)).join('\n\n')
-    : ''
-  const setEntriesText = (txt) => {
-    const arr = txt.split(/\n\n+/).map(s => s.trim()).filter(Boolean).map(s => {
-      if (s.startsWith('{') || s.startsWith('[')) {
-        try { return JSON.parse(s) } catch { return s }
-      }
-      return s
-    })
-    set('entries', arr)
-  }
+  // Text für höhere Grade (jeder Absatz = Eintrag)
   const higherText = Array.isArray(draft.entriesHigherLevel) && draft.entriesHigherLevel[0]?.entries
     ? draft.entriesHigherLevel[0].entries.filter(e => typeof e === 'string').join('\n\n')
     : ''
@@ -171,19 +168,20 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
     if (lines.length === 0) {
       const next = { ...draft }; delete next.entriesHigherLevel; setDraft(next)
     } else {
+      // Überschrift und weitere Felder des Originals (2014: „At Higher
+      // Levels") bleiben; Blöcke, die keine Texte sind, ebenso.
+      const prev = Array.isArray(draft.entriesHigherLevel) ? draft.entriesHigherLevel[0] : null
+      const keep = (prev?.entries || []).filter(e => typeof e !== 'string')
       set('entriesHigherLevel', [{
         type: 'entries',
         name: 'Using a Higher-Level Spell Slot',
-        entries: lines,
-      }])
+        ...(prev || {}),
+        entries: [...lines, ...keep],
+      }, ...(Array.isArray(draft.entriesHigherLevel) ? draft.entriesHigherLevel.slice(1) : [])])
     }
   }
 
-  function commit() {
-    if (!String(draft.name || '').trim()) {
-      alert('Bitte einen Spell-Namen eingeben.')
-      return
-    }
+  function buildSpell() {
     // Würfel im Text („3d6 fire damage") in 5etools-Schreibweise — dann ist
     // der Schaden beim Wirken würfelbar wie bei offiziellen Zaubern.
     const out = tagSpell({ ...draft })
@@ -194,7 +192,17 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
     if (!out.spellAttack?.length) delete out.spellAttack
     if (!out.scalingLevelDice) delete out.scalingLevelDice
     if (out.meta && Object.keys(out.meta).length === 0) delete out.meta
-    onSave(out)
+    return out
+  }
+
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const built = buildSpell()
+  function commit() {
+    if (!String(draft.name || '').trim()) {
+      alert('Bitte einen Spell-Namen eingeben.')
+      return
+    }
+    onSave(built)
   }
 
   return (
@@ -335,7 +343,7 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
       </div>
 
       <Field label="Beschreibung (jeder Absatz = ein Eintrag)">
-        <textarea value={entriesText} onChange={e => setEntriesText(e.target.value)}
+        <RulesText entries={draft.entries} onEntries={v => set('entries', v)}
           rows={8} style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
       </Field>
 
@@ -366,7 +374,7 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
               +1 Würfel pro Slot-Level generieren
             </button>
           </div>
-          <textarea value={higherText} onChange={e => setHigherText(e.target.value)}
+          <RulesText value={higherText} normalize={paragraphKey} onChange={v => setHigherText(v)}
             rows={3} placeholder="When you cast this spell using a spell slot of …"
             style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
         </Field>
@@ -385,6 +393,7 @@ export default function SpellEditor({ entry, onSave, onCancel }) {
         </Field>
       )}
 
+      <EditorExtras kind="spells" entry={built} />
       <div style={ed.footer}>
         <button type="button" onClick={onCancel} style={ed.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ed.saveBtn}>Speichern</button>

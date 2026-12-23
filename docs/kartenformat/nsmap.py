@@ -773,6 +773,17 @@ def validate_homebrew(hb, prefix=""):
                 feats = (e.get("classFeatures") if k == "class" else e.get("features")) or []
                 if any(isinstance(f, dict) and "classFeature" not in f and not str(f.get("name", "")).strip() for f in feats):
                     E.append("%s: ein Feature ohne name" % tag)
+                prog = e.get("casterProgression")
+                if prog is not None and prog not in ("full", "half", "1/3", "pact", "artificer"):
+                    W.append("%s: casterProgression full, half, 1/3, pact oder artificer" % tag)
+                if prog and not e.get("spellcastingAbility"):
+                    W.append("%s: spellcastingAbility fehlt (Standard: int)" % tag)
+                if e.get("spellcastingType") not in (None, "prepared", "known"):
+                    W.append("%s: spellcastingType prepared oder known" % tag)
+                for f in ("cantripProgression", "spellsKnownProgression", "preparedSpellsProgression"):
+                    v = e.get(f)
+                    if v is not None and not (isinstance(v, list) and len(v) == 20 and all(isinstance(x, int) for x in v)):
+                        W.append("%s: %s als Liste mit 20 Zahlen (Stufe 1-20)" % (tag, f))
             if k == "classFeature":
                 if not e.get("entries"):
                     E.append("%s: entries fehlt - ohne Regeltext passiert nichts" % tag)

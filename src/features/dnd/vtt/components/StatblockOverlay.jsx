@@ -352,7 +352,7 @@ function NpcBottomBar({ m, token }) {
 }
 
 // ── NPC: render the 5etools statblock compactly ──
-function NpcStatblock({ m, token }) {
+export function NpcStatblock({ m, token }) {
   const catalog = useSpellCatalog();
   // Quelle fürs Würfelprotokoll (wer würfelt): Token-Name + Token-Bild.
   const src = { name: token?.name || m?.name || 'NPC', portrait: token?.imageUrl || null };

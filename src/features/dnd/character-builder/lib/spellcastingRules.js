@@ -172,14 +172,110 @@ export const SPELLCASTING_RULES_5_5E = {
   },
 }
 
+// ── Eigene Zauberklassen (Homebrew) ────────────────────────────────────
+// Offizielle Klassen stehen oben fest. Eigene Klassen und Subklassen bringen
+// ihre Regeln in den Daten mit: 5etools-Felder cantripProgression,
+// spellsKnownProgression, preparedSpells (Formel) bzw.
+// preparedSpellsProgression, dazu die NerdShelf-Felder spellcastingType
+// ('prepared' | 'known'), spellListClass (wessen Zauberliste) und spellbook.
+// Was fehlt, kommt von der offiziellen Klasse mit derselben
+// Zauber-Progression. Der dataLoader registriert die Regeln, sobald er
+// eigene Klassen/Subklassen lädt.
+const PROGRESSION_TEMPLATE = {
+  full:      { prepared: 'Cleric',          known: 'Sorcerer' },
+  half:      { prepared: 'Paladin',         known: 'Ranger' },
+  '1/3':     { prepared: 'Eldritch Knight', known: 'Eldritch Knight' },
+  pact:      { prepared: 'Warlock',         known: 'Warlock' },
+  artificer: { prepared: 'Artificer',       known: 'Artificer' },
+}
+const HOMEBREW_RULES = new Map()
+const hbKey = (v) => String(v ?? '').split(/__|\|/)[0].trim().toLowerCase()
+
+// 5etools-Formel wie "<$level$> / 2 + <$wis_mod$>" → (level, mod) => Zahl.
+// Kleiner Rechner für + - * / und Klammern, abgerundet, mindestens 1.
+export function preparedFormulaFrom(str) {
+  const src = String(str || '')
+  return (level, mod) => {
+    const expr = src.replace(/<\$level\$>/g, String(level)).replace(/<\$\w+_mod\$>/g, `(${mod})`)
+    const tokens = expr.match(/\d+(?:\.\d+)?|[-+*/()]/g) || []
+    let i = 0
+    const peek = () => tokens[i]
+    const factor = () => {
+      const t = tokens[i++]
+      if (t === '(') { const v = sum(); i++; return v }
+      if (t === '-') return -factor()
+      return Number(t) || 0
+    }
+    const product = () => {
+      let v = factor()
+      while (peek() === '*' || peek() === '/') { const op = tokens[i++]; const r = factor(); v = op === '*' ? v * r : (r ? v / r : 0) }
+      return v
+    }
+    const sum = () => {
+      let v = product()
+      while (peek() === '+' || peek() === '-') { const op = tokens[i++]; const r = product(); v = op === '+' ? v + r : v - r }
+      return v
+    }
+    try { return Math.max(1, Math.floor(sum())) } catch { return 1 }
+  }
+}
+
+const arr20 = (a) => (Array.isArray(a) && a.length
+  ? Array.from({ length: 20 }, (_, i) => Number(a[Math.min(i, a.length - 1)]) || 0)
+  : null)
+
+/** Regeln aus den Daten einer eigenen Klasse/Subklasse (null = kein Zauberwirker). */
+export function homebrewSpellcastingRules(data, defaultListKey) {
+  if (!data) return null
+  const prog = data.casterProgression === '1/2' ? 'half' : data.casterProgression
+  if (!prog) return null
+  const declared = data.spellcastingType
+  const type = declared === 'known' || declared === 'prepared' ? declared
+    : (Array.isArray(data.spellsKnownProgression) || Array.isArray(data.spellsKnownProgressionFixed)) ? 'known'
+    : (prog === 'pact' || prog === '1/3') ? 'known' : 'prepared'
+  const tpl = SPELLCASTING_RULES[PROGRESSION_TEMPLATE[prog || 'full']?.[type]] || {}
+  const rules = {
+    type,
+    hasSpellbook: !!data.spellbook,
+    cantripsKnown: arr20(data.cantripProgression) || tpl.cantripsKnown || [],
+    spellListKey: data.spellListClass || defaultListKey || data.name,
+    spellcastingAbility: data.spellcastingAbility || tpl.spellcastingAbility || 'int',
+    ritualCasting: data.ritualCasting || null,
+    canSwapSpell: type === 'known' ? undefined : (data.canSwapSpell ?? false),
+    homebrew: true,
+  }
+  if (type === 'known') {
+    rules.spellsKnown = arr20(data.spellsKnownProgression) || tpl.spellsKnown || new Array(20).fill(0)
+  } else {
+    const table = arr20(data.preparedSpellsProgression)
+    if (table) rules.preparedTable = table
+    else if (typeof data.preparedSpells === 'string' && data.preparedSpells.trim()) rules.preparedFormula = preparedFormulaFrom(data.preparedSpells)
+    else if (tpl.preparedTable) rules.preparedTable = tpl.preparedTable
+    else rules.preparedFormula = tpl.preparedFormula || ((level, mod) => Math.max(1, mod + level))
+  }
+  return rules
+}
+
+/** Eigene Klasse/Subklasse unter einem oder mehreren Namen registrieren. */
+export function registerHomebrewSpellcasting(names, data, defaultListKey) {
+  const rules = homebrewSpellcastingRules(data, defaultListKey)
+  for (const n of [].concat(names)) {
+    const k = hbKey(n)
+    if (!k) continue
+    if (rules) HOMEBREW_RULES.set(k, rules)
+    else HOMEBREW_RULES.delete(k)
+  }
+}
+
 function pickRules(classId, edition, subclassId) {
   const is55e = edition === '5.5e'
   // 5.5e overlay first, then fall back to the shared base table.
   if (is55e && SPELLCASTING_RULES_5_5E[classId]) return SPELLCASTING_RULES_5_5E[classId]
   if (SPELLCASTING_RULES[classId]) return SPELLCASTING_RULES[classId]
+  if (HOMEBREW_RULES.has(hbKey(classId))) return HOMEBREW_RULES.get(hbKey(classId))
   if (subclassId) {
     if (is55e && SPELLCASTING_RULES_5_5E[subclassId]) return SPELLCASTING_RULES_5_5E[subclassId]
-    return SPELLCASTING_RULES[subclassId] || null
+    return SPELLCASTING_RULES[subclassId] || HOMEBREW_RULES.get(hbKey(subclassId)) || null
   }
   return null
 }

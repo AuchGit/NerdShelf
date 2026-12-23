@@ -14,10 +14,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Section, ek } from './editorKit'
 import { loadSpellList, loadClassList } from '../../../character-builder/lib/dataLoader'
+import { mergeEdited } from '../../lib/editMerge'
+import EditorExtras from '../EditorExtras'
+import RulesText from './RulesText'
+
+// Felder, die das Formular schreibt — alles andere am Eintrag bleibt.
+const MANAGED = ['name', 'source', 'spells', 'classes', 'entries']
 
 const LEVEL_LABEL = (l) => (l === 0 ? 'Cantrip' : `Grad ${l}`)
 
 export default function SpellListEditor({ entry, onSave, onCancel }) {
+  // Anfangszustand — zum Erkennen, was der Nutzer geändert hat.
+  const [init] = useState(() => ({
+    name: entry?.name || '',
+    source: entry?.source || 'HB',
+    description: Array.isArray(entry?.entries) ? entry.entries.filter(e => typeof e === 'string').join('\n\n') : '',
+    spells: (entry?.spells || []).map(String),
+    classes: (entry?.classes || []).map(String),
+  }))
   const [name, setName] = useState(entry?.name || '')
   const [source, setSource] = useState(entry?.source || 'HB')
   const [description, setDescription] = useState(
@@ -87,24 +101,21 @@ export default function SpellListEditor({ entry, onSave, onCancel }) {
     setClasses(cur => (cur.includes(c) ? cur.filter(x => x !== c) : [...cur, c]))
   }
 
+  // Fertiger Eintrag — für Prüfliste, Spiel-Vorschau und Speichern.
+  const build = (n, src, sp, cl, desc) => {
+      const out = { name: n.trim(), source: src.trim() || 'HB', spells: sp, _localMeta: entry?._localMeta || {} }
+      if (cl.length) out.classes = cl
+      // Absätze aus dem Textfeld; Blöcke, die keine Texte sind, bleiben.
+      const paragraphs = desc.split(/\n\n+/).map(x => x.trim()).filter(Boolean)
+      const blocks = (Array.isArray(entry?.entries) ? entry.entries : []).filter(e => typeof e !== 'string')
+      if (paragraphs.length || blocks.length) out.entries = [...paragraphs, ...blocks]
+      return out
+    }
+  const built = mergeEdited(entry, build(name, source, spells, classes, description),
+    build(init.name, init.source, init.spells, init.classes, init.description), MANAGED)
   function commit() {
     if (!name.trim()) { alert('Bitte einen Namen für die Liste eingeben.'); return }
-    const out = {
-      name: name.trim(),
-      source: source.trim() || 'HB',
-      spells,
-      _localMeta: entry?._localMeta || {},
-    }
-    if (classes.length) out.classes = classes
-    if (description.trim()) {
-      out.entries = description.split(/\n\n+/).map(s => s.trim()).filter(Boolean)
-    }
-    // spellListIds ergeben an einer Liste keinen Sinn, aber ein über den
-    // JSON-Editor gesetztes Feld soll nicht stillschweigend verloren gehen.
-    if (Array.isArray(entry?.spellListIds) && entry.spellListIds.length) {
-      out.spellListIds = entry.spellListIds
-    }
-    onSave(out)
+    onSave(built)
   }
 
   return (
@@ -205,11 +216,12 @@ export default function SpellListEditor({ entry, onSave, onCancel }) {
       </Section>
 
       <Section title="Beschreibung (optional)" accent="#9aa3b4">
-        <textarea value={description} onChange={e => setDescription(e.target.value)}
+        <RulesText value={description} onChange={v => setDescription(v)}
           rows={3} placeholder="Woher stammt diese Liste? (nur Fluff — keine Mechanik)"
           style={{ ...ek.input, resize: 'vertical' }} />
       </Section>
 
+      <EditorExtras kind="spelllists" entry={built} />
       <div style={ek.footer}>
         <button type="button" onClick={onCancel} style={ek.cancelBtn}>Abbrechen</button>
         <button type="button" onClick={commit} style={ek.saveBtn}>Speichern</button>

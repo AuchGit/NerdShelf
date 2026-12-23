@@ -782,7 +782,7 @@ export default function FeaturesTab({ character, computed, updateCharacter, appl
 // 5etools-style entries rendered to HTML. Used for class features and
 // species traits so the player can pull the rule text inline without
 // jumping to an external reference.
-function ExpandableEntryCard({
+export function ExpandableEntryCard({
   title, entries, badge, favKey, character, applyCharacter, fiveeLink, edition,
   expandKey, isExpanded, onToggle,
   classId, level,
