@@ -15,6 +15,7 @@ import { toast } from '../lib/toast';
 import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/mapStorage';
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { persistMapDurable } from '../lib/persistMap';
+import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge';
 
 export default function MapManager() {
   const isDM = useIsDM();
@@ -27,6 +28,8 @@ export default function MapManager() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [progress, setProgress] = useState(null);
+  // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App).
+  const claudeMaps = useClaudeInbox('.nsmap');
 
   const onPick = async (e) => {
     const file = e.target.files?.[0];
@@ -71,6 +74,33 @@ export default function MapManager() {
     }
   };
 
+  // .nsmap einspielen (Datei oder Eingang von Claude). true = importiert.
+  const runNsMapImport = async (data) => {
+    try {
+      const { warnings, counts } = await importNsMap(data, campaignId, setProgress);
+      toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
+      if (warnings.length) {
+        console.warn('[vtt] nsmap warnings', warnings);
+        setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);
+      }
+      return true;
+    } catch (e2) {
+      setErr('Import fehlgeschlagen:\n' + e2.message);
+      return false;
+    } finally {
+      setBusy(false); setProgress(null);
+    }
+  };
+
+  const importFromClaude = async (name) => {
+    setBusy(true); setErr(null);
+    let data;
+    try { data = JSON.parse(await readClaudeInbox(name)); }
+    catch (e2) { setErr(`${name} konnte nicht gelesen werden: ${e2?.message || e2}`); setBusy(false); return; }
+    if (!isNsMap(data)) { setErr(`${name} ist keine NerdShelf-Kartendatei.`); setBusy(false); return; }
+    if (await runNsMapImport(data)) await markClaudeInboxDone(name);
+  };
+
   const onPickUvtt = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -81,18 +111,7 @@ export default function MapManager() {
     catch { setErr('Kartendatei konnte nicht gelesen werden (kein gültiges JSON).'); setBusy(false); return; }
     // NerdShelf-Kartendatei: komplettes Setup inkl. Ebenen, Fenster, Übergänge.
     if (isNsMap(data)) {
-      try {
-        const { warnings, counts } = await importNsMap(data, campaignId, setProgress);
-        toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
-        if (warnings.length) {
-          console.warn('[vtt] nsmap warnings', warnings);
-          setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);
-        }
-      } catch (e2) {
-        setErr('Import fehlgeschlagen:\n' + e2.message);
-      } finally {
-        setBusy(false); setProgress(null);
-      }
+      await runNsMapImport(data);
       return;
     }
     try {
@@ -147,6 +166,18 @@ export default function MapManager() {
           + Kartendatei
         </Button>
       </div>
+      {claudeAvailable() && claudeMaps.length > 0 && (
+        <div style={S.claude}>
+          <div style={{ fontSize: 12, fontWeight: 600 }}>Von Claude</div>
+          {claudeMaps.map((f) => (
+            <div key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ ...S.name, flex: 1, minWidth: 0, fontSize: 12 }} title={f.name}>{f.name.replace(/\.nsmap$/i, '')}</span>
+              <Button size="sm" disabled={busy} onClick={() => importFromClaude(f.name)}
+                title="Karte mit allen Ebenen, Wänden, Lichtern und Markern in diese Kampagne übernehmen">Importieren</Button>
+            </div>
+          ))}
+        </div>
+      )}
       {err && <p style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)', whiteSpace: 'pre-line' }}>{err}</p>}
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
@@ -201,4 +232,5 @@ const S = {
   icon: { cursor: 'pointer', width: 18, height: 18, flexShrink: 0 },
   del: { cursor: 'pointer', color: 'var(--color-text-muted)', flexShrink: 0, padding: '0 2px', fontSize: 12 },
   rename: { cursor: 'pointer', color: 'var(--color-text-muted)', flexShrink: 0, padding: '0 2px', fontSize: 12 },
+  claude: { display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8, padding: '6px 8px', border: '1px solid var(--color-accent)', borderRadius: 'var(--radius-md)', background: 'var(--color-bg-sunken)' },
 };

@@ -21,6 +21,10 @@ _reference/
 # regenerable, large (~50MB) and noisy in diffs.
 vendor/
 
+# Claude-Kit und -Erweiterung: werden vor jedem Build aus claude-kit/ und
+# docs/ erzeugt (scripts/build-claude-kit.mjs).
+public/claude/
+
 # Tauri build artifacts
 src-tauri/target/
 

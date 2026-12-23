@@ -1,0 +1,39 @@
+{
+  "manifest_version": "0.3",
+  "name": "nerdshelf",
+  "display_name": "NerdShelf",
+  "version": "1.0.0",
+  "description": "Werkstatt für den NerdShelf-Spieltisch: Abenteuer planen, Karten und Homebrew bauen, prüfen und direkt an NerdShelf schicken.",
+  "long_description": "Verbindet Claude mit NerdShelf. Claude bekommt die aktuelle Arbeitsanweisung, die Formate für Karten (.nsmap) und Homebrew (.nsbrew) und die Prüfregeln von NerdShelf. Abenteuer-Bibeln werden auf deinem Rechner gespeichert, fertige Dateien landen im Eingang von NerdShelf. Die Inhalte aktualisiert NerdShelf bei jedem Start, die Erweiterung selbst muss dafür nicht neu installiert werden.",
+  "author": {
+    "name": "NerdShelf",
+    "url": "https://github.com/AuchGit/NerdShelf"
+  },
+  "homepage": "https://github.com/AuchGit/NerdShelf",
+  "icon": "icon.png",
+  "server": {
+    "type": "node",
+    "entry_point": "server/index.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/index.mjs", "${DOCUMENTS}"],
+      "env": {}
+    }
+  },
+  "tools": [
+    { "name": "nerdshelf_start", "description": "Anleitung und Überblick: Kit, Abenteuer, Bilder" },
+    { "name": "nerdshelf_datei", "description": "Formate, Vorlagen und Werkzeuge aus dem Kit lesen" },
+    { "name": "nerdshelf_pruefen", "description": "Karten und Homebrew prüfen wie NerdShelf beim Import" },
+    { "name": "nerdshelf_senden", "description": "Fertige Dateien in den Eingang von NerdShelf legen" },
+    { "name": "abenteuer_bibel_lesen", "description": "Gespeicherte Abenteuer-Bibel lesen" },
+    { "name": "abenteuer_bibel_speichern", "description": "Abenteuer-Bibel auf dem Rechner speichern" },
+    { "name": "nerdshelf_bild", "description": "Kartenbild aus dem Bilder-Ordner ansehen" }
+  ],
+  "tools_generated": true,
+  "prompts_generated": true,
+  "keywords": ["dnd", "d&d", "vtt", "homebrew", "nerdshelf"],
+  "compatibility": {
+    "platforms": ["win32", "darwin", "linux"],
+    "runtimes": { "node": ">=18.0.0" }
+  }
+}

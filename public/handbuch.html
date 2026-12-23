@@ -364,6 +364,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-vtt-technik">VTT — Einstellungen &amp; Verbindung</a>
     <a href="#dnd-homebrew">Homebrew</a>
     <a href="#dnd-import">Import &amp; Export</a>
+    <a href="#dnd-claude">Mit Claude erstellen</a>
   </div>
   <div class="nav-group" data-c="mtg">
     <div class="gh"><i></i>Magic: The Gathering</div>
@@ -435,7 +436,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Variante</th><th>Was du davon hast</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Desktop-App</b><br><span class="muted">Windows</span></td><td>Der volle Umfang. Nur hier gibt es eigene Fenster (Charakterbogen-Popout, angeheftete Erklärungen), den Ordner-Dialog für den Foundry-Export, den 5e.tools-Browser im zweiten Fenster und automatische Updates.</td></tr>
+      <tr><td class="k"><b>Desktop-App</b><br><span class="muted">Windows</span></td><td>Der volle Umfang. Nur hier gibt es eigene Fenster (Charakterbogen-Popout, angeheftete Erklärungen), den Ordner-Dialog für den Foundry-Export, den 5e.tools-Browser im zweiten Fenster, die Verbindung zu Claude Desktop und automatische Updates.</td></tr>
       <tr><td class="k"><b>Web / PWA</b><br><span class="muted">Handy, Tablet</span></td><td>Dieselben Daten im Browser. Wenn du sie zum Startbildschirm hinzufügst, bekommst du eine untere Tab-Leiste, Vollbild und Schlaf-Sperre für die Spiel-Ansichten.</td></tr>
     </tbody>
   </table></div>
@@ -563,7 +564,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>General</b></td><td>Auf Updates prüfen und die letzten Versionen mit ihren Änderungen ansehen.</td></tr>
       <tr><td class="k"><b>Account</b></td><td>E-Mail (nur Anzeige), Player-Name ändern, Passwort-Reset anfordern.</td></tr>
       <tr><td class="k"><b>Theme</b></td><td><b>System</b>, <b>Hell</b>, <b>Dunkel</b> oder <b>Benutzerdefiniert</b> mit eigenen Farben — pro Gerät gespeichert, mit <span class="ui">Zurücksetzen</span>.</td></tr>
-      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
+      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Verbindung zu <a href="#dnd-claude">Claude</a> (nur Desktop-App) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
       <tr><td class="k"><b>MTG</b></td><td><b>Sprache der Karten</b> — in welcher Sprache Kartenbilder in Vorschau und Vollbild gezeigt werden · <b>Neue Decks mit allen teilen</b> — ob neue Decks gleich für alle sichtbar starten · <b>Farbe im Match HUD</b> — deine Startfarbe in Matches · Preis-Warnschwellen: ab welchem Betrag eine <b>einzelne Karte</b> und ab welchem Betrag ein <b>ganzes Deck</b> markiert wird (in EUR).</td></tr>
     </tbody>
   </table></div>
@@ -851,7 +852,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <h3>Karten</h3>
   <ol class="steps">
-    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit.</li>
+    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit. Karten, die Claude für dich gebaut hat, stehen in der Desktop-App darunter unter <span class="ui">Von Claude</span> — siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</li>
     <li><b>Aktivieren.</b> Die aktive Karte ist die, auf der gespielt wird — sie erscheint bei allen.</li>
     <li><b>Sichtbar machen.</b> Zusätzlich kannst du einzelne Karten für die Spieler freigeben. Sie bekommen dann oben eine Auswahl und dürfen selbst zwischen den freigegebenen Karten blättern; die aktive ist mit <span class="ui">● aktiv</span> markiert.</li>
     <li><b>Geteilte Karten.</b> Im selben Panel kannst du die aktive Karte unter einem Namen hochladen und Karten anderer Spielleiter als eigene Kopie in deine Kampagne laden.</li>
@@ -1192,6 +1193,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>5etools-Homebrew</b></td><td>Fertige Homebrew-Dateien aus dem 5etools-Umfeld (.json), auch mit Klassen und Subklassen.</td></tr>
       <tr><td class="k"><b>Foundry VTT</b></td><td>Exportierte NPCs und Items (im Kontextmenü <b>Export Data</b> bzw. <b>Daten exportieren</b>) oder Kompendium-Dateien älterer Foundry-Versionen (.db). Angriffe werden aus den Werten berechnet, Zauber zu einem Zauberblock zusammengefasst. Spielercharaktere werden übersprungen.</td></tr>
       <tr><td class="k"><b>Statblock-Text</b></td><td>Statblöcke und magische Items, kopiert aus PDF, Website, D&amp;D Beyond oder Homebrewery — englisch oder deutsch, im Stil von 2014 oder 2024, auch mehrere hintereinander.</td></tr>
+      <tr><td class="k"><b>Von Claude</b></td><td>Was Claude geschickt hat, steht oben im Fenster im Kasten <span class="ui">Von Claude</span>; <span class="ui">Übernehmen</span> bzw. <span class="ui">Alle übernehmen</span> holt es in die Liste. Nur in der Desktop-App, siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</td></tr>
     </tbody>
   </table></div>
   <div class="note tip"><span class="lbl">Tipp</span>
@@ -1227,6 +1229,62 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Export nach FoundryVTT</h3>
   <p class="path"><b>Charakterbogen</b> <i>›</i> <b>Export</b> <i>›</i> <b>FoundryVTT (.json)</b></p>
   <p>Erzeugt eine Foundry-taugliche JSON-Datei mit Werten, Gegenständen, Zaubern und Merkmalen. In der Desktop-App legst du den Zielordner einmal unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> fest. Die Spielleitung kann in der Kampagne mit <span class="ui">Alle exportieren</span> die gesamte Gruppe auf einmal ausgeben.</p>
+</section>
+
+<section id="dnd-claude" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons</div>
+  <h2>Mit Claude erstellen</h2>
+  <p class="path"><b>⚙ Einstellungen</b> <i>›</i> <b>DnD</b> <i>›</i> <b>Claude</b></p>
+  <p class="lede">Claude Desktop wird zur Werkstatt für dein Abenteuer: Du erzählst Welt, Story, NPCs und Gegenstände, Claude baut daraus Karten und Homebrew im NerdShelf-Format, prüft sie mit denselben Regeln wie das Programm und schickt sie direkt hierher. Das geht auch mit dem kostenlosen Claude-Plan.</p>
+
+  <h3>Einmal verbinden</h3>
+  <ol class="steps">
+    <li>Claude Desktop installieren und dich dort anmelden.</li>
+    <li>In der Desktop-App von NerdShelf unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> <span class="mono">›</span> <b>Claude</b> auf <span class="ui">Mit Claude Desktop verbinden</span> klicken.</li>
+    <li>Claude Desktop fragt, ob es die Erweiterung „NerdShelf“ installieren soll — bestätigen. Öffnet sich nichts, steht unter dem Knopf, wo du die Erweiterung in Claude Desktop von Hand installierst und welche Datei du dafür wählst.</li>
+    <li>Ab dem nächsten Chat ist NerdShelf in Claude dabei. Sobald Claude die Erweiterung einmal gestartet hat, zeigt der Kasten in den Einstellungen <span class="ui">Verbunden.</span></li>
+  </ol>
+  <div class="note tip"><span class="lbl">Immer aktuell</span>
+    <p>Anleitung, Dateiformate und Prüfregeln bringt NerdShelf bei jedem Start auf den neuesten Stand. Nach einem Update arbeitet Claude also automatisch mit den neuen Möglichkeiten — die Erweiterung installierst du nur einmal. Nur falls ein Update eine neuere Erweiterung mitbringt, sagt dir das der Kasten; dann einmal <span class="ui">Erweiterung neu installieren</span>.</p></div>
+
+  <h3>Was du Claude sagen kannst</h3>
+  <p>Schreib einfach, was du vorhast — Claude holt sich die Anleitung selbst und fragt nach, wenn etwas fehlt.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Wunsch</th><th>Was passiert</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>Abenteuer planen</b></td><td>Ihr baut das Abenteuer im Gespräch: Claude schlägt vor, zeigt Lücken auf und hält alles in einer <span class="term">Abenteuer-Bibel</span> fest — Welt, Story, Orte, NPCs, Gegenstände, Geheimnisse. Daraus entsteht am Ende alles zusammenpassend auf einmal oder Stück für Stück.</td></tr>
+      <tr><td class="k"><b>Abenteuer fortsetzen</b></td><td>In einem neuen Chat den Namen des Abenteuers nennen. Claude liest die Bibel und macht dort weiter. Mehrere Abenteuer nebeneinander gehen.</td></tr>
+      <tr><td class="k"><b>Einzelnes Homebrew</b></td><td>„Mach mir einen Dolch, der …“ — Claude baut genau diesen Eintrag als <a href="#dnd-homebrew">Homebrew-Datei</a>. Geht für alles, was es im Homebrew gibt: NPCs, Monster, Items, Zauber, Klassen, Handouts und mehr.</td></tr>
+      <tr><td class="k"><b>Karte bauen</b></td><td>Beschreib die Karte. Claude zeichnet sie und richtet Ebenen, Wände, Türen, Fenster, Lichter, Treppen und auf Wunsch <a href="#dnd-vtt-marker">DM-Marker</a> ein. Dafür braucht Claude die Code-Ausführung, die du in den Einstellungen von Claude einschaltest.</td></tr>
+      <tr><td class="k"><b>Eigenes Kartenbild</b></td><td>Bild mit <span class="ui">Bilder-Ordner</span> in den Ordner legen und Claude sagen, welches. Claude sieht es sich an und richtet Raster, Wände, Türen und Licht dazu ein — das geht auch ohne Code-Ausführung.</td></tr>
+      <tr><td class="k"><b>Umwandeln</b></td><td>Statblock-Text, Foundry- oder Universal-VTT-Daten einfügen; Claude macht NerdShelf-Dateien daraus.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span> und <span class="ui">Umwandeln</span>.</p>
+
+  <h3>Was Claude schickt</h3>
+  <p>Fertige Dateien kommen ohne Herunterladen bei dir an. Unten rechts erscheint dann <span class="ui">Von Claude angekommen</span> mit der Liste.</p>
+  <ul>
+    <li><b>Homebrew:</b> <span class="ui">Homebrew importieren</span> im Hinweis öffnet das <a href="#dnd-homebrew">Import-Fenster</a> mit allem von Claude schon ausgewählt — prüfen und <span class="ui">Übernehmen</span>. Später findest du die Dateien im Homebrew unter <span class="ui">Importieren</span> im Kasten <span class="ui">Von Claude</span>; der Knopf zeigt, wie viele warten.</li>
+    <li><b>Karten:</b> übernimmt die Spielleitung im Spieltisch im Panel <span class="ui">🗺 Karten</span> unter <span class="ui">Von Claude</span> mit <span class="ui">Importieren</span> — samt Ebenen, Wänden, Lichtern und DM-Markern.</li>
+    <li>Übernommenes räumt NerdShelf selbst beiseite. <span class="ui">Ausblenden</span> blendet nur den Hinweis aus; die Dateien bleiben im Homebrew und im Spieltisch abrufbar.</li>
+  </ul>
+
+  <h3>Der Arbeitsordner</h3>
+  <p><span class="ui">Ordner öffnen</span> zeigt den Ordner, in dem Claude und NerdShelf zusammenarbeiten: <b>Dokumente</b> <span class="mono">›</span> <b>NerdShelf</b> <span class="mono">›</span> <b>Claude</b>.</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Ordner</th><th>Was drin liegt</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>Abenteuer</b></td><td>Eine Bibel pro Abenteuer. Die letzten 20 Stände liegen als Sicherung im Unterordner „frueher“.</td></tr>
+      <tr><td class="k"><b>Bilder</b></td><td>Deine eigenen Kartenbilder für Claude.</td></tr>
+      <tr><td class="k"><b>Eingang</b></td><td>Was Claude geschickt hat. Übernommene Dateien wandern nach „erledigt“.</td></tr>
+      <tr><td class="k"><b>Kit</b></td><td>Anleitung und Formate für Claude. NerdShelf schreibt den Ordner bei jedem Start neu — hier nichts von Hand ändern.</td></tr>
+    </tbody>
+  </table></div>
+
+  <div class="note"><span class="lbl">Gut zu wissen</span>
+    <p>Claude sieht nur diesen Ordner und euren Chat — nicht deine Kampagnen, Charaktere oder dein Homebrew in NerdShelf. Soll Claude etwas davon kennen, beschreib es oder füge es ein.</p>
+    <p>Verbinden geht nur aus der Desktop-App. In der Web-Version gibt es an derselben Stelle einen Download der Erweiterung: Sie bringt den Stand dieser Version mit, aktualisiert sich aber nicht selbst, und was Claude schickt, importierst du von Hand aus dem Eingang-Ordner. Für das Handy gibt es Claude Desktop nicht.</p></div>
 </section>
 <section id="mtg" data-c="mtg">
   <div class="eyebrow">Magic: The Gathering</div>
@@ -1669,6 +1727,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Konzentration</b></td><td>Markierung, dass ein Zauber aufrechterhalten wird. Sinken die Trefferpunkte, fragt das Programm selbst nach dem Rettungswurf; misslingt er, endet die Konzentration.</td></tr>
       <tr><td class="k"><b>Aktionsökonomie</b></td><td>Was dir in deinem Zug zur Verfügung steht: Aktion, Bonusaktion, Reaktion — auf Bogen und Spieltisch als Marker sichtbar.</td></tr>
       <tr><td class="k"><b>Zusatzeffekt</b></td><td>Schaden, der beim Treffen dazukommt (Sneak Attack, Smite, Manöver). Im Wurf-Fenster ankreuzbar und im selben Wurf enthalten.</td></tr>
+      <tr><td class="k"><b>Abenteuer-Bibel</b></td><td>Das Gedächtnis eines Abenteuers, das du mit Claude planst: Welt, Story, Orte, NPCs, Gegenstände und Geheimnisse an einem Ort. Claude liest sie in jedem neuen Chat und hält alles, was entsteht, daran ausgerichtet.</td></tr>
       <tr><td class="k"><b>Trefferwürfel</b></td><td>Der Vorrat, aus dem du bei einer kurzen Rast Trefferpunkte zurückholst. Eine lange Rast gibt die Hälfte davon wieder.</td></tr>
       <tr><td class="k"><b>Gebundenes Token</b></td><td>Ein Token, das zu einem echten Charakter gehört. Trefferpunkte und Zustände sind dieselben wie auf dem Bogen — überall.</td></tr>
       <tr><td class="k"><b>Nebel des Krieges</b></td><td>Verdeckte Kartenbereiche. <em>Manuell</em> deckt die Spielleitung selbst auf, <em>dynamisch</em> berechnet die Sichtlinie jedes Tokens.</td></tr>

@@ -48,6 +48,8 @@ export default defineConfig(async ({ mode }) => {
           // so an update downloads less before it can switch over.
           globIgnores: [
             '**/data/**',
+            // Claude-Kit und -Erweiterung: nur für die Desktop-App bzw. zum Herunterladen.
+            '**/claude/**',
             '**/three.module-*.js',
             '**/cannon-es-*.js',
             '**/server.browser-*.js',

@@ -1,5 +1,5 @@
 // Homebrew importieren — ein Fenster für alles: Datei reinziehen oder wählen,
-// oder Text einfügen. Das Format wird erkannt (NerdShelf-Homebrew .nsbrew,
+// Text einfügen oder Dateien übernehmen, die Claude geschickt hat. Das Format wird erkannt (NerdShelf-Homebrew .nsbrew,
 // 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text), die Einträge
 // erscheinen als Liste mit Häkchen und landen nach „Übernehmen" im eigenen
 // Homebrew — gleiche Namen + Quelle werden aktualisiert statt verdoppelt.
@@ -11,6 +11,7 @@ import { listOwnHomebrew } from '../lib/homebrewStore'
 import { KIND_LABELS } from '../lib/homebrewFile'
 import { untagText } from '../lib/statblockTags'
 import { loadBaseItems } from '../../character-builder/lib/dataLoader'
+import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge'
 
 const SIZE_NAMES = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' }
 const ITEM_TYPE_NAMES = { M: 'Nahkampfwaffe', R: 'Fernkampfwaffe', LA: 'Leichte Rüstung', MA: 'Mittlere Rüstung', HA: 'Schwere Rüstung',
@@ -64,15 +65,17 @@ function previewLine(kind, e) {
   return null
 }
 
-export default function HomebrewImportDialog({ open, onClose, onImported, edition = '5e' }) {
+export default function HomebrewImportDialog({ open, onClose, onImported, edition = '5e', fromClaude = false }) {
   const [text, setText] = useState('')
-  const [files, setFiles] = useState([]) // [{ name, res }]
+  const [files, setFiles] = useState([]) // [{ name, res, claude? }] — claude: Dateiname im Eingang
   const [off, setOff] = useState(() => new Set()) // abgewählte Einträge
   const [source, setSource] = useState('')
   const [existing, setExisting] = useState(null)
   const [busy, setBusy] = useState(null)
   const [drag, setDrag] = useState(false)
   const fileRef = useRef(null)
+  const claudeFiles = useClaudeInbox('.nsbrew')
+  const claudeOpen = claudeFiles.filter((c) => !files.some((f) => f.claude === c.name))
 
   const textRes = useMemo(() => (text.trim() ? tryConvert(text) : null), [text])
   const sources = useMemo(() => [
@@ -97,6 +100,26 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
   const reset = () => { setText(''); setFiles([]); setOff(new Set()); setSource(''); setBusy(null) }
   const close = () => { if (busy) return; reset(); onClose?.() }
 
+  async function addClaude(list) {
+    const read = await Promise.all(list.map(async (c) => {
+      try { return { name: c.name, claude: c.name, res: tryConvert(await readClaudeInbox(c.name)) } } catch (e) {
+        return { name: c.name, claude: c.name, res: { error: [e?.message || String(e)] } }
+      }
+    }))
+    setFiles((prev) => [...prev.filter((f) => !read.some((r) => r.claude === f.claude)), ...read])
+    setOff(new Set())
+  }
+
+  // Aus dem Hinweis „Von Claude" geöffnet: alles von Claude gleich übernehmen.
+  const autoAdded = useRef(false)
+  useEffect(() => {
+    if (!open) { autoAdded.current = false; return }
+    if (fromClaude && !autoAdded.current && claudeOpen.length) {
+      autoAdded.current = true
+      addClaude(claudeOpen)
+    }
+  }, [open, fromClaude, claudeOpen.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
   async function addFiles(list) {
     const arr = [...(list || [])]
     if (!arr.length) return
@@ -114,6 +137,8 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
       let hints = []
       if (entries.some((e) => e.entry._base)) hints = applyBaseItems(entries, await loadBaseItems(edition).catch(() => []))
       const res = await importHomebrewEntries({ entries }, { onProgress: setBusy })
+      // Dateien von Claude sind erledigt (landen in Eingang\erledigt).
+      if (res.created || res.updated) await Promise.all(files.filter((f) => f.claude && f.res.ok).map((f) => markClaudeInboxDone(f.claude)))
       const parts = []
       if (res.created) parts.push(`${res.created} neu`)
       if (res.updated) parts.push(`${res.updated} aktualisiert`)
@@ -142,6 +167,22 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
         <Button variant="secondary" onClick={close} disabled={!!busy}>Abbrechen</Button>
         <Button onClick={doImport} disabled={!!busy || !chosen.length}>{busy || `Übernehmen${chosen.length ? ` (${chosen.length})` : ''}`}</Button>
       </>}>
+      {claudeAvailable() && claudeOpen.length > 0 && (
+        <div style={S.claude}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <b>Von Claude</b>
+            {claudeOpen.length > 1 && <Button size="sm" variant="secondary" onClick={() => addClaude(claudeOpen)}>Alle übernehmen</Button>}
+          </div>
+          {claudeOpen.map((c) => (
+            <div key={c.name} style={S.claudeRow}>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
+              <span style={S.muted}>{new Date(c.modified).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+              <Button size="sm" onClick={() => addClaude([c])}>Übernehmen</Button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div
         onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
         onDragLeave={() => setDrag(false)}
@@ -160,7 +201,7 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
       {files.length > 0 && (
         <div style={S.fileRow}>
           {files.map((f, i) => (
-            <span key={i} style={S.chip}>{f.name}
+            <span key={i} style={S.chip}>{f.claude ? `Von Claude: ${f.name}` : f.name}
               <button type="button" style={S.chipX} title="Entfernen" onClick={() => { setFiles((p) => p.filter((_, j) => j !== i)); setOff(new Set()) }}>✕</button>
             </span>
           ))}
@@ -223,6 +264,9 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
 
 const S = {
   drop: { border: '2px dashed var(--color-border-strong)', borderRadius: 'var(--radius-lg)', padding: '16px 12px', textAlign: 'center', background: 'var(--color-bg-sunken)' },
+  claude: { display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12, padding: '10px 12px', borderRadius: 'var(--radius-lg)',
+    border: '1px solid var(--color-accent)', background: 'var(--color-bg-sunken)' },
+  claudeRow: { display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--fs-sm)' },
   dropOn: { borderColor: 'var(--color-accent)', background: 'var(--color-surface-hover)' },
   text: { width: '100%', marginTop: 12, boxSizing: 'border-box', resize: 'vertical', fontFamily: 'var(--font-mono, monospace)', fontSize: 12,
     background: 'var(--color-bg-sunken)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', padding: 10 },

@@ -1,3 +1,4 @@
+mod claude;
 mod relay;
 
 /// Sign-in from AuchLauncher: started from there, the app gets a one-time code
@@ -37,7 +38,20 @@ pub fn run() {
     .plugin(tauri_plugin_deep_link::init())
     // Embedded VTT relay: hosted by the GM's app, auto-started on session start.
     .manage(relay::RelayState::default())
-    .invoke_handler(tauri::generate_handler![relay::start_relay, relay::stop_relay, relay::list_local_ips, take_handoff]);
+    .invoke_handler(tauri::generate_handler![
+      relay::start_relay,
+      relay::stop_relay,
+      relay::list_local_ips,
+      take_handoff,
+      // Claude-Desktop-Erweiterung: Kit-Ordner, Installation, Eingang.
+      claude::claude_info,
+      claude::claude_sync_kit,
+      claude::claude_open_extension,
+      claude::claude_open_folder,
+      claude::claude_inbox,
+      claude::claude_inbox_read,
+      claude::claude_inbox_done
+    ]);
 
   // Setup (log plugin nur im Debug)
   builder = builder.setup(|app| {

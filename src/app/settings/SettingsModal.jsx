@@ -22,6 +22,7 @@ import {
   DEFAULT_PILL_COLORS, PILL_COLOR_GROUPS,
   getAllPillColors, setPillColor, resetPillColors,
 } from '../../features/dnd/character-builder/lib/pillColors';
+import ClaudeSettings from '../../shared/claude/ClaudeSettings';
 
 const TABS = [
   { id: 'general', label: 'General' },
@@ -391,6 +392,11 @@ function DndSettings() {
             Diese Einstellung ist nur in der Desktop-App verfügbar.
           </div>
         )}
+      </Field>
+
+      {/* ── Claude Desktop: Werkstatt für Abenteuer, Karten, Homebrew ── */}
+      <Field label="Claude">
+        <ClaudeSettings />
       </Field>
 
       {/* ── Spielleiter — session overview defaults ───────────────────── */}

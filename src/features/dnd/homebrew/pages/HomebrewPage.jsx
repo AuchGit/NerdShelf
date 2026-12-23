@@ -48,6 +48,7 @@ import HomebrewImportDialog from '../components/HomebrewImportDialog'
 import PasteBox from '../components/PasteBox'
 import { useAuth } from '../../../../core/auth/AuthContext'
 import { sharedSourceLabel } from '../lib/homebrewStore'
+import { useClaudeInbox, useClaudeHomebrewImportRequest } from '../../../../shared/claude/claudeBridge'
 
 const KIND_LABELS = {
   items:       'Items',
@@ -98,6 +99,10 @@ export default function HomebrewPage() {
   const [templatePicker, setTemplatePicker] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
+  // Aus dem Hinweis „Von Claude" geöffnet → Dateien von Claude gleich übernehmen.
+  const [importFromClaude, setImportFromClaude] = useState(false)
+  const claudeWaiting = useClaudeInbox('.nsbrew').length
+  useClaudeHomebrewImportRequest(useCallback(() => { setImportFromClaude(true); setImportOpen(true) }, [setImportFromClaude, setImportOpen]))
   const [search, setSearch] = useState('')
   // Zähler pro Tab (aus dem Store-Cache — nach Mutationen neu geladen).
   const [counts, setCounts] = useState({})
@@ -321,8 +326,8 @@ export default function HomebrewPage() {
               >Token importieren</button>
               <button type="button" style={S.secondaryBtn}
                 title="Homebrew importieren: Datei reinziehen oder Text einfügen — NerdShelf-Homebrew (.nsbrew), 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text"
-                onClick={() => setImportOpen(true)}
-              >Importieren</button>
+                onClick={() => { setImportFromClaude(false); setImportOpen(true) }}
+              >{claudeWaiting ? `Importieren · ${claudeWaiting} von Claude` : 'Importieren'}</button>
               <button type="button" style={S.secondaryBtn}
                 title="Dein ganzes Homebrew als eine Datei (.nsbrew) speichern — zum Sichern oder Weitergeben"
                 onClick={async () => {
@@ -409,7 +414,8 @@ export default function HomebrewPage() {
           />
         )}
 
-        <HomebrewImportDialog open={importOpen} onClose={() => setImportOpen(false)}
+        <HomebrewImportDialog open={importOpen} onClose={() => { setImportOpen(false); setImportFromClaude(false) }}
+          fromClaude={importFromClaude}
           onImported={async (res) => { await reload(); alert(res.text) }} />
 
         {libraryOpen && (

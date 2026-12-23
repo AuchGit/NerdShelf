@@ -6,6 +6,8 @@ import useCalendarNotification from './calendar/useCalendarNotification';
 import { BottomNav } from '../shared/ui';
 import useSidebarMode, { nextSidebarPref } from '../shared/hooks/useSidebarMode';
 import usePwaMobile from '../shared/hooks/usePwaMobile';
+import ClaudeInboxNotice from '../shared/claude/ClaudeInboxNotice';
+import { syncClaudeKit } from '../shared/claude/claudeBridge';
 
 // Lazy-load the three pop-up modals — they're rendered on every page but
 // only mounted when the user actually opens them. Their JS chunks load
@@ -38,6 +40,10 @@ export default function Layout() {
   const calendarNotif = useCalendarNotification(calendarReloadKey);
   const { userPref, setUserPref, effective, overlay } = useSidebarMode();
   const { isPwaMobile, isPopout } = usePwaMobile();
+
+  // Claude-Kit im Arbeitsordner auf den Stand dieser Version bringen
+  // (Desktop-App, einmal pro Start; tut nichts, wenn es schon passt).
+  useEffect(() => { if (!isPopout) syncClaudeKit(); }, [isPopout]);
 
   // ESC schließt den Overlay-Drawer wenn aufgeklappt.
   useEffect(() => {
@@ -150,6 +156,7 @@ export default function Layout() {
         {bugOpen      && <BugReportModal open onClose={() => setBugOpen(false)} />}
         {calendarOpen && <CalendarModal open onClose={closeCalendar} />}
       </Suspense>
+      <ClaudeInboxNotice />
     </div>
   );
 }
