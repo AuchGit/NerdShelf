@@ -1,0 +1,266 @@
+{
+  "format": "nerdshelf-homebrew",
+  "version": 2,
+  "name": "Vorlage: Der alte Laden",
+  "_meta": {"sources": [{"json": "ALTERLADEN", "abbreviation": "AL", "full": "Der alte Laden", "authors": ["DM"]}]},
+  "monster": [
+    {
+      "name": "Wärter Grimm",
+      "size": ["M"],
+      "type": "humanoid",
+      "alignment": ["L", "E"],
+      "ac": [{"ac": 13, "from": ["leather armor"]}],
+      "hp": {"average": 27, "formula": "5d8 + 5"},
+      "speed": {"walk": 30},
+      "str": 15,
+      "dex": 12,
+      "con": 13,
+      "int": 10,
+      "wis": 11,
+      "cha": 8,
+      "skill": {"intimidation": "+3", "perception": "+2"},
+      "passive": 12,
+      "languages": ["Common"],
+      "cr": "1",
+      "trait": [
+        {
+          "name": "Schlüsselbund",
+          "entries": ["Grimm trägt die Schlüssel zu allen Zellen. Wer ihn überwältigt, findet sie am Gürtel."]
+        }
+      ],
+      "action": [
+        {"name": "Multiattack", "entries": ["Grimm macht zwei Angriffe mit der Keule."]},
+        {
+          "name": "Keule",
+          "entries": [
+            "{@atk mw} {@hit 4} to hit, reach 5 ft., one target. {@h}5 ({@damage 1d6 + 2}) bludgeoning damage."
+          ]
+        },
+        {
+          "name": "Peitsche",
+          "entries": ["{@atk mw} {@hit 3} to hit, reach 10 ft., one target. {@h}3 ({@damage 1d4 + 1}) slashing damage."]
+        }
+      ],
+      "disposition": "hostile"
+    },
+    {
+      "name": "Mira die Händlerin",
+      "size": ["M"],
+      "type": "humanoid",
+      "alignment": ["C", "G"],
+      "ac": [12],
+      "hp": {"average": 9, "formula": "2d8"},
+      "speed": {"walk": 30},
+      "str": 9,
+      "dex": 14,
+      "con": 10,
+      "int": 13,
+      "wis": 12,
+      "cha": 15,
+      "skill": {"insight": "+3", "persuasion": "+4"},
+      "passive": 11,
+      "languages": ["Common", "Elvish"],
+      "cr": "1/8",
+      "action": [
+        {
+          "name": "Dolch",
+          "entries": [
+            "{@atk mw,rw} {@hit 4} to hit, reach 5 ft. or range 20/60 ft., one target. {@h}4 ({@damage 1d4 + 2}) piercing damage."
+          ]
+        }
+      ],
+      "disposition": "friendly"
+    }
+  ],
+  "item": [
+    {
+      "name": "Rostiger Zellenschlüssel",
+      "type": "G",
+      "rarity": "none",
+      "weight": 0.1,
+      "entries": ["Öffnet die Zellen im Folterkeller. In den Bart ist ein kleines W geritzt."]
+    },
+    {
+      "name": "Grimms Peitsche",
+      "type": "M",
+      "rarity": "uncommon",
+      "weight": 3,
+      "weaponCategory": "martial",
+      "property": ["F", "R"],
+      "dmg1": "1d4",
+      "dmgType": "S",
+      "bonusWeapon": "+1",
+      "entries": [
+        "Die Riemen sind mit Eisenstücken beschwert. Du erhältst +1 auf Angriffs- und Schadenswürfe mit dieser magischen Waffe."
+      ]
+    },
+    {
+      "name": "Heiltrank der Händlerin",
+      "type": "P",
+      "rarity": "common",
+      "weight": 0.5,
+      "entries": ["Du erhältst {@dice 2d4 + 2} Trefferpunkte zurück, wenn du diesen Trank trinkst."]
+    },
+    {
+      "name": "Grimoire des Wärters",
+      "type": "W",
+      "wondrous": true,
+      "rarity": "uncommon",
+      "weight": 3,
+      "reqAttune": true,
+      "spellLists": ["Grimoire des Wärters"],
+      "entries": [
+        "Ein in Leder gebundenes Notizbuch voller Zauberformeln. Solange du es ausgerüstet hast, kannst du die Zauber seiner Liste lernen bzw. vorbereiten, als stünden sie auf deiner Klassenliste."
+      ]
+    }
+  ],
+  "spell": [
+    {
+      "name": "Flüsternde Wände",
+      "level": 1,
+      "school": "D",
+      "time": [{"number": 1, "unit": "action"}],
+      "range": {"type": "point", "distance": {"type": "touch"}},
+      "components": {"v": true, "s": true},
+      "duration": [{"type": "timed", "duration": {"type": "minute", "amount": 10}, "concentration": true}],
+      "classes": ["Wizard", "Bard"],
+      "entries": [
+        "Du berührst eine Wand. Solange der Zauber wirkt, hörst du alles, was innerhalb von 30 ft. auf der anderen Seite gesprochen wird."
+      ]
+    }
+  ],
+  "spellList": [
+    {
+      "name": "Grimoire des Wärters",
+      "spells": ["Flüsternde Wände", "Alarm", "Hold Person", "Silence"],
+      "entries": ["Zauber aus Grimms Notizbuch. Gilt für jede Zauberklasse dessen, der das Grimoire trägt."]
+    }
+  ],
+  "background": [
+    {
+      "name": "Ehemaliger Gefangener",
+      "skillProficiencies": [{"stealth": true, "survival": true}],
+      "toolProficiencies": [{"thieves' tools": true}],
+      "languageProficiencies": [{"anyStandard": 1}],
+      "feats": [{"zellenbrecher|alterladen": true}],
+      "entries": ["Du hast Monate in Grimms Zellen verbracht und kennst jeden Riss in den Mauern."]
+    }
+  ],
+  "race": [
+    {
+      "name": "Aschekind",
+      "size": ["M"],
+      "speed": {"walk": 30},
+      "ability": [{"con": 1, "wis": 2}],
+      "darkvision": 60,
+      "resist": ["fire"],
+      "languageProficiencies": [{"common": true, "primordial": true}],
+      "entries": [
+        {
+          "type": "entries",
+          "name": "Darkvision",
+          "entries": ["Du siehst 60 ft. weit im Dämmerlicht wie bei hellem Licht und in Dunkelheit wie im Dämmerlicht."]
+        },
+        {"type": "entries", "name": "Glutblut", "entries": ["Du hast Resistenz gegen Feuerschaden."]}
+      ]
+    }
+  ],
+  "class": [
+    {
+      "name": "Kerkermeister",
+      "hd": {"faces": 10},
+      "proficiency": ["str", "con"],
+      "startingProficiencies": {
+        "armor": ["light", "medium", "shield"],
+        "weapons": ["simple", "martial"],
+        "tools": [],
+        "skills": [{"choose": {"from": ["athletics", "intimidation", "insight", "perception"], "count": 2}}]
+      },
+      "subclassTitle": "Schule",
+      "subclassLevel": 3,
+      "classFeatures": [
+        {
+          "name": "Fesselgriff",
+          "level": 1,
+          "entries": ["As a bonus action, you can attempt to grapple a creature within 5 feet of you."]
+        },
+        {
+          "name": "Ketten der Pflicht",
+          "level": 2,
+          "entries": [
+            "When a creature you are grappling hits you, you can use your reaction to deal {@damage 1d6} bludgeoning damage to it.",
+            "You can use this feature a number of times equal to your proficiency bonus, and you regain expended uses when you finish a long rest."
+          ]
+        }
+      ],
+      "subclasses": [
+        {
+          "name": "Schule der Peitsche",
+          "shortName": "Peitsche",
+          "features": [{"name": "Peitschenknall", "level": 3, "entries": ["Your reach with whips increases by 5 feet."]}]
+        }
+      ],
+      "entries": ["Wärter, Gefängniswächter und Kopfgeldjäger, die Gegner lieber festhalten als niederstrecken."]
+    }
+  ],
+  "subclass": [
+    {
+      "name": "Way of the Iron Chain",
+      "shortName": "Iron Chain",
+      "className": "Monk",
+      "features": [
+        {"name": "Chain Strike", "level": 3, "entries": ["Your unarmed strikes have a reach of 10 feet."]},
+        {
+          "name": "Binding Flurry",
+          "level": 6,
+          "entries": [
+            "When you hit a creature with Flurry of Blows, it must succeed on a {@dc 13} Strength saving throw or be {@condition grappled} by you."
+          ]
+        }
+      ],
+      "entries": ["Mönche, die Ketten als Verlängerung ihres Körpers führen."]
+    }
+  ],
+  "classFeature": [
+    {
+      "name": "Kerkerkunde",
+      "className": "Rogue",
+      "level": 3,
+      "entries": ["You have advantage on checks to pick locks and to find secret doors in dungeons."]
+    }
+  ],
+  "feat": [
+    {
+      "name": "Zellenbrecher",
+      "category": "O",
+      "toolProficiencies": [{"thieves' tools": true}],
+      "entries": [
+        "You gain proficiency with thieves' tools.",
+        "You have advantage on checks to escape a grapple or manacles."
+      ]
+    }
+  ],
+  "optionalfeature": [
+    {
+      "name": "Kettenruf",
+      "featureType": ["EI"],
+      "prerequisite": [{"level": {"level": 5, "class": {"name": "Warlock"}}}],
+      "entries": [
+        "You can cast {@spell hold person} once using a warlock spell slot. You can't do so again until you finish a long rest."
+      ]
+    }
+  ],
+  "handout": [
+    {
+      "name": "Brief des Wärters",
+      "body": "**An Grimm,**\n\ndie Lieferung kommt um Mitternacht durch den Laden. Niemand darf die Treppe sehen.\n\n*— M.*",
+      "notes": "Liegt in Grimms Schreibtisch (Raum 3). Verrät, dass Mira mit drinsteckt."
+    },
+    {
+      "name": "Inschrift an der Zellentür",
+      "body": "Wer hier eintritt, gehört dem Keller.",
+      "language": "infernal",
+      "notes": "Nur Charaktere mit Infernal können sie lesen."
+    }
+  ]
+}

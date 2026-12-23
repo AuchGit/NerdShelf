@@ -11,10 +11,7 @@
 // Die Auswertung selbst liegt in characterSpellLists.js (rein + getestet).
 import { useEffect, useMemo, useState } from 'react'
 import { listHomebrew } from '../../homebrew/lib/homebrewStore'
-import { extraSpellNamesFor } from './characterSpellLists'
-
-// Kinds, an denen eine Spell-Liste hängen kann (plus die Listen selbst).
-const CARRIER_KINDS = ['spelllists', 'races', 'backgrounds', 'features', 'items']
+import { extraSpellNamesFor, SPELL_LIST_CARRIER_KINDS as CARRIER_KINDS } from './characterSpellLists'
 
 const EMPTY = new Set()
 

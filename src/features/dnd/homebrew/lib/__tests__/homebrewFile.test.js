@@ -28,7 +28,7 @@ describe('parseHomebrewFile', () => {
     ],
     item: [{ name: 'Brecheisen', source: 'PHB', type: 'G' }, { name: 'Kopie', _copy: { name: 'Rope' } }],
     spell: 'kaputt',
-    class: [{ name: 'Henker' }],
+    deity: [{ name: 'Henker-Gott' }],
   }
   const res = parseHomebrewFile(file)
 
@@ -49,7 +49,7 @@ describe('parseHomebrewFile', () => {
     expect(w).toMatch(/ohne Namen/)
     expect(w).toMatch(/_copy/)
     expect(w).toMatch(/„spell" ist keine Liste/)
-    expect(w).toMatch(/Nicht importiert.*class/)
+    expect(w).toMatch(/Nicht importiert.*deity/)
   })
 
   it('leere Datei ist ein Fehler', () => {
@@ -71,7 +71,7 @@ describe('Zauber-Klassen', () => {
 describe('buildHomebrewFile', () => {
   it('ohne interne Felder, nur belegte Listen, wieder einlesbar', () => {
     const f = buildHomebrewFile({ creatures: [{ name: 'A', source: 'HB', _localMeta: { id: 1 } }], items: [] }, { name: 'X' })
-    expect(f).toEqual({ format: 'nerdshelf-homebrew', version: 1, name: 'X', monster: [{ name: 'A', source: 'HB' }] })
+    expect(f).toEqual({ format: 'nerdshelf-homebrew', version: 2, name: 'X', monster: [{ name: 'A', source: 'HB' }] })
     expect(parseHomebrewFile(f).entries).toHaveLength(1)
   })
 })
@@ -86,12 +86,14 @@ describe('findByRef', () => {
   })
 })
 
-describe('docs/homebrew-format/vorlage.homebrew.json', () => {
-  it('ist eine gültige Homebrew-Datei ohne Hinweise', () => {
-    const raw = readFileSync(fileURLToPath(new URL('../../../../../../docs/homebrew-format/vorlage.homebrew.json', import.meta.url)), 'utf8')
+describe('docs/homebrew-format/vorlage.nsbrew', () => {
+  it('ist eine gültige Homebrew-Datei ohne Hinweise und zeigt jede Art', () => {
+    const raw = readFileSync(fileURLToPath(new URL('../../../../../../docs/homebrew-format/vorlage.nsbrew', import.meta.url)), 'utf8')
     const res = parseHomebrewFile(JSON.parse(raw))
     expect(res.warnings).toEqual([])
-    expect(res.counts.creatures).toBeGreaterThan(0)
-    expect(res.counts.items).toBeGreaterThan(0)
+    for (const k of ['creatures', 'items', 'spells', 'spelllists', 'backgrounds', 'races', 'classes', 'subclasses',
+      'features', 'feats', 'optionalfeatures', 'handouts']) {
+      expect(res.counts[k], k).toBeGreaterThan(0)
+    }
   })
 })

@@ -19,7 +19,8 @@ const TABLE = 'dnd_homebrew'
 // Hinweis: die kind-Spalte hat eine CHECK-Constraint in der DB. Neue Kinds
 // brauchen die Migration scripts/dnd-homebrew-kinds.sql, sonst schlägt der
 // Upsert mit einer Constraint-Verletzung fehl.
-const KINDS = ['items', 'spells', 'spelllists', 'backgrounds', 'races', 'classes', 'creatures', 'features']
+const KINDS = ['items', 'spells', 'spelllists', 'backgrounds', 'races', 'classes', 'subclasses',
+  'features', 'feats', 'optionalfeatures', 'creatures', 'handouts']
 
 const ROOT_KEY = {
   items:       'item',
@@ -30,6 +31,10 @@ const ROOT_KEY = {
   classes:     'class',
   creatures:   'monster',
   features:    'classFeature',
+  subclasses:  'subclass',
+  feats:       'feat',
+  optionalfeatures: 'optionalfeature',
+  handouts:    'handout',
 }
 
 export const HOMEBREW_KINDS = KINDS
@@ -136,9 +141,19 @@ export async function saveHomebrew(kind, entry) {
     .upsert(row, { onConflict: 'user_id,kind,local_id' })
     .select()
     .single()
-  if (error) throw error
+  if (error) throw kindCheckError(error)
   invalidate(kind)
   return rowToEntry(data)
+}
+
+// Neue Arten scheitern an der kind-CHECK-Constraint, solange die Migration
+// fehlt — dann eine verständliche Meldung statt des Datenbank-Texts.
+function kindCheckError(error) {
+  const msg = String(error?.message || '')
+  if (error?.code === '23514' || /dnd_homebrew_kind_check/.test(msg)) {
+    return new Error('Diese Homebrew-Art kann die Datenbank noch nicht speichern — das Datenbank-Update für neue Homebrew-Arten fehlt noch.')
+  }
+  return error
 }
 
 /** Löscht einen Eintrag. */

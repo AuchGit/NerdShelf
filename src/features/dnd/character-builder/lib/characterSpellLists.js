@@ -7,8 +7,9 @@
 //
 // Eine Liste kommt auf zwei Wegen an einen Charakter:
 //   1. Sie hängt an einem ANDEREN Homebrew-Eintrag (Rasse, Background,
-//      Feature, Item) über dessen `spellListIds`. Hat der Charakter diesen
-//      Eintrag, gilt die Liste automatisch.
+//      Klasse, Subklasse, Feature, Talent, optionales Feature, Item) über
+//      dessen `spellListIds`. Hat der Charakter diesen Eintrag, gilt die
+//      Liste automatisch.
 //   2. Sie ist dem Charakter direkt zugeordnet
 //      (character.homebrewSpellLists) — für spontane DM-Vergaben.
 //
@@ -48,6 +49,27 @@ function activeHomebrewEntries(character, byKind = {}) {
   for (const e of (byKind.backgrounds || [])) {
     if (matchesRef(e, character?.background?.backgroundId)) hits.push(e)
   }
+  // Klassen und Subklassen: über die Klassen des Charakters.
+  const classes = character?.classes || []
+  for (const e of (byKind.classes || [])) {
+    if (classes.some(c => matchesRef(e, c?.classId))) hits.push(e)
+  }
+  for (const e of (byKind.subclasses || [])) {
+    const hit = classes.some((c) => {
+      if (!c?.subclassId || norm(c.classId) !== norm(e.className)) return false
+      const sub = norm(String(c.subclassId).split(/__|\|/)[0])
+      return sub === norm(e.name) || sub === norm(e.shortName) || matchesRef(e, c.subclassId)
+    })
+    if (hit) hits.push(e)
+  }
+  // Talente: gewählte (Builder) und frei hinzugefügte (Custom).
+  const featNames = new Set([
+    ...(character?.feats || []).map(f => norm(f?.featId || f?.name)),
+    ...(character?.custom?.feats || []).map(f => norm(f?.name)),
+  ])
+  for (const e of (byKind.feats || [])) {
+    if (featNames.has(norm(e.name))) hits.push(e)
+  }
   // Features: alles was die Hydration aktiviert hat (Homebrew-Features
   // landen dort über __homebrewFeatures) — Fallback auf die Rohliste,
   // falls noch nicht hydriert.
@@ -56,6 +78,11 @@ function activeHomebrewEntries(character, byKind = {}) {
     ...(character?.__homebrewFeatures || []).map(f => norm(f?.name)),
   ])
   for (const e of (byKind.features || [])) {
+    if (featureNames.has(norm(e.name))) hits.push(e)
+  }
+  // Optionale Features (Invocations, Maneuvers …) landen nach der Wahl
+  // ebenfalls unter den aktiven Features.
+  for (const e of (byKind.optionalfeatures || [])) {
     if (featureNames.has(norm(e.name))) hits.push(e)
   }
   // Items: nur ausgerüstete zählen (ein Grimoire im Rucksack lehrt nichts).
@@ -69,10 +96,15 @@ function activeHomebrewEntries(character, byKind = {}) {
   return hits
 }
 
+/** Homebrew-Arten, an denen eine Spell-Liste hängen kann (plus die Listen selbst). */
+export const SPELL_LIST_CARRIER_KINDS = ['spelllists', 'races', 'backgrounds', 'classes', 'subclasses',
+  'features', 'feats', 'optionalfeatures', 'items']
+
 /**
  * Alle für den Charakter geltenden Spell-Listen.
- * `byKind` = { spelllists, races, backgrounds, features, items } — jeweils
- * die vollständigen Homebrew-Einträge des Nutzers.
+ * `byKind` = { spelllists, races, backgrounds, classes, subclasses, features,
+ * feats, optionalfeatures, items } — jeweils die vollständigen
+ * Homebrew-Einträge des Nutzers.
  */
 export function assignedSpellLists(character, byKind = {}) {
   const all = byKind.spelllists || []

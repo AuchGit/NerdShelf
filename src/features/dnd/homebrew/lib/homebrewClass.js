@@ -25,11 +25,31 @@
 //     entries: [...]
 //   }
 //
-// Beide Konverter sind rein — keine IO, damit sie testbar bleiben.
+// Eigene SUBKLASSEN (Homebrew-Art 'subclasses') hängen an einer offiziellen
+// oder eigenen Klasse:
+//
+//   { name, shortName, className, classSource?, source, entries,
+//     features: [{ name, level, entries }],
+//     spellcastingAbility?, casterProgression?, additionalSpells?, … }
+//
+// subclassToListEntry / subclassToClassData bringen sie in dieselben Shapes
+// wie offizielle Subklassen; der dataLoader hängt sie an die passende Klasse.
+//
+// Alle Konverter sind rein — keine IO, damit sie testbar bleiben.
 
 const num = (v, dflt) => {
   const n = parseInt(v, 10)
   return Number.isFinite(n) ? n : dflt
+}
+
+// Felder offizieller Klassen-/Subklassen-Daten, die die Zauber-Logik liest.
+// Nur durchreichen, wenn gesetzt — fehlend bleibt fehlend.
+const SPELL_EXTRAS = ['cantripProgression', 'spellsKnownProgression', 'spellsKnownProgressionFixed',
+  'preparedSpells', 'preparedSpellsProgression', 'additionalSpells']
+function extras(src) {
+  const out = {}
+  for (const k of SPELL_EXTRAS) if (src?.[k] != null) out[k] = src[k]
+  return out
 }
 
 /** Flache Feature-Liste → { [level]: [{name, entries}] } */
@@ -71,6 +91,7 @@ export function homebrewClassToListEntry(hb) {
       spellcastingAbility: s.spellcastingAbility || null,
       casterProgression: s.casterProgression === '1/2' ? 'half' : (s.casterProgression || null),
       optionalfeatureProgression: s.optionalfeatureProgression || [],
+      ...extras(s),
     })),
     startingProficiencies: hb.startingProficiencies || {},
     startingEquipment: hb.startingEquipment || {},
@@ -78,6 +99,7 @@ export function homebrewClassToListEntry(hb) {
     featProgression: hb.featProgression || [],
     classTableGroups: hb.classTableGroups || [],
     multiclassing: hb.multiclassing || null,
+    ...extras(hb),
     _isHomebrew: true,
   }
 }
@@ -128,9 +150,80 @@ export function homebrewClassToClassData(hb) {
         className: hb.name,
         subclassShortName: s.shortName || s.name,
       })),
+      ...extras(s),
     })),
+    ...(hb.multiclassing ? { multiclassing: hb.multiclassing } : {}),
+    ...extras(hb),
     _isHomebrew: true,
   }
+}
+
+const lower = (v) => String(v ?? '').trim().toLowerCase()
+
+/** Gehört die Homebrew-Subklasse zu dieser Klasse? (Name, Groß-/Kleinschreibung egal) */
+export function subclassBelongsTo(sc, className) {
+  return !!sc?.name && !!className && lower(sc.className) === lower(className)
+}
+
+/** Homebrew-Subklasse → Subklassen-Eintrag im Format von loadClassList. */
+export function subclassToListEntry(sc) {
+  if (!sc?.name) return null
+  return {
+    name: sc.name,
+    source: sc.source || 'HB',
+    shortName: sc.shortName || sc.name,
+    entries: sc.entries || [],
+    featuresPerLevel: perLevel(sc.features),
+    spellcastingAbility: sc.spellcastingAbility || null,
+    casterProgression: sc.casterProgression === '1/2' ? 'half' : (sc.casterProgression || null),
+    optionalfeatureProgression: sc.optionalfeatureProgression || [],
+    ...extras(sc),
+    _isHomebrew: true,
+  }
+}
+
+/** Homebrew-Subklasse → Subklassen-Eintrag im Format von loadClassData. */
+export function subclassToClassData(sc, className) {
+  if (!sc?.name) return null
+  const src = sc.source || 'HB'
+  const shortName = sc.shortName || sc.name
+  return {
+    id: sc.name,
+    name: sc.name,
+    source: src,
+    shortName,
+    entries: sc.entries || [],
+    spellcastingAbility: sc.spellcastingAbility || null,
+    casterProgression: sc.casterProgression === '1/2' ? 'half' : (sc.casterProgression || null),
+    optionalfeatureProgression: sc.optionalfeatureProgression || [],
+    features: (sc.features || []).filter(f => f?.name).map(f => ({
+      name: f.name,
+      level: num(f.level, 1),
+      entries: f.entries || [],
+      source: src,
+      className,
+      subclassShortName: shortName,
+    })),
+    ...extras(sc),
+    _isHomebrew: true,
+  }
+}
+
+/**
+ * Homebrew-Subklassen an eine Liste vorhandener Subklassen anhängen.
+ * Gleicher Name wie eine vorhandene → die vorhandene bleibt (kein Doppel).
+ */
+export function withHomebrewSubclasses(existing, homebrew, className, toEntry) {
+  const out = [...(existing || [])]
+  const names = new Set(out.map(s => lower(s?.name)))
+  for (const sc of (homebrew || [])) {
+    if (!subclassBelongsTo(sc, className) || names.has(lower(sc.name))) continue
+    const e = toEntry(sc, className)
+    if (!e) continue
+    names.add(lower(sc.name))
+    out.push(e)
+  }
+  return out
 }
 
 /** Leergerüst für einen neuen Eintrag. */
@@ -149,4 +242,9 @@ export function blankHomebrewClass(source = 'HB') {
     subclasses: [],
     entries: [],
   }
+}
+
+/** Leergerüst für eine neue Subklasse. */
+export function blankHomebrewSubclass(source = 'HB') {
+  return { name: 'Neue Subklasse', shortName: '', className: '', source, entries: [], features: [] }
 }

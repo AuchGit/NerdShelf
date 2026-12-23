@@ -75,7 +75,7 @@ In diesem Ordner:
 | `settings`    | nein    | Licht und Nebel (Abschnitt 4)                   |
 | `levels`      | ja      | Ebenen, mindestens eine mit Bild (Abschnitt 5)  |
 | `transitions` | nein    | Treppen, Leitern, Portale (Abschnitt 10)        |
-| `homebrew`    | nein    | mitgelieferte NPCs und Items (Abschnitt 11)     |
+| `homebrew`    | nein    | mitgeliefertes Homebrew (Abschnitt 11)          |
 
 Unbekannte Felder werden ignoriert.
 
@@ -434,7 +434,7 @@ Einträge (`type`):
 | `note`     | `text`                                                                                   | Stichpunkt zum Abhaken                         |
 | `text`     | `title`, `text`                                                                          | Beschreibung, Vorlesetext                      |
 | `roll`     | `skill` (z. B. `"Perception"`) **oder** `mode: "save"` + `ability` **oder** `formula`; dazu `dc`, `label` | Wurf bei Spielern anfordern bzw. würfeln. `label` sehen nur DMs |
-| `handout`  | `title`, `body` (Markdown oder HTML), `language` (Ingame-Sprache), `image` (data:-Bild oder https) | Brief/Bild, geheim bis „Zeigen"         |
+| `handout`  | `title`, `body` (Markdown oder HTML), `language` (Ingame-Sprache), `image` (data:-Bild oder https) **oder** `ref` (Name eines vorbereiteten Handouts) | Brief/Bild, geheim bis „Zeigen"         |
 | `item`     | `ref` (Name) **oder** `item` (5etools-Item), `note`                                      | Karte mit „Nehmen" für Spieler oder direkt geben |
 | `creature` | `ref` (Name) **oder** `statblock` (5etools-Monster), `count`, `note`                     | Token setzen                                   |
 
@@ -452,10 +452,13 @@ gesucht: im `homebrew` der Datei, im eigenen Homebrew, im Kompendium. Mit
 Quelle eindeutig machen: `"Goblin|XMM"`. Was nicht gefunden wird, wird als
 Stichpunkt angelegt und beim Import gemeldet.
 
+Ein `handout` mit `ref` übernimmt Titel, Text, Sprache und Bild eines
+vorbereiteten Handouts, gesucht im `homebrew` der Datei und im Homebrew des DM.
+
 **`homebrew`** hat denselben Aufbau wie eine
-[Homebrew-Datei](../homebrew-format/README.md) (`monster`, `item`, …, `format`
-darf fehlen). Die Einträge landen beim Import im Homebrew des DM und stehen
-danach auch im Kompendium bereit.
+[Homebrew-Datei (.nsbrew)](../homebrew-format/README.md) (`monster`, `item`,
+`handout`, `class`, `feat` …, `format` darf fehlen). Die Einträge landen beim
+Import im Homebrew des DM und stehen danach auch im Kompendium bereit.
 
 ---
 

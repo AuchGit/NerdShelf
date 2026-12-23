@@ -3,15 +3,19 @@
 // Erkannte Homebrew-Einträge (convert/, Import-Fenster) in die eigene Sammlung übernehmen
 // und die Sammlung als Datei speichern. Gleicher Name + gleiche Quelle wie ein
 // vorhandener Eintrag → der Eintrag wird aktualisiert statt verdoppelt.
-// Token-Bilder als data:-URL werden hochgeladen (öffentlicher Link, Name aus
-// dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
+// Token- und Handout-Bilder als data:-URL werden hochgeladen (öffentlicher
+// Link, Name aus dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
 import { supabase } from '../../character-builder/lib/supabase'
 import { listHomebrew, saveHomebrew } from './homebrewStore'
 import { FILE_KINDS, buildHomebrewFile } from './homebrewFile'
 
 const BUCKET = 'vtt-maps'
-const sameEntry = (a, b) => String(a?.name || '').toLowerCase() === String(b?.name || '').toLowerCase()
-  && String(a?.source || '').toLowerCase() === String(b?.source || '').toLowerCase()
+const low = (v) => String(v ?? '').toLowerCase()
+// Gleicher Eintrag = gleicher Name + gleiche Quelle; Subklassen und Features
+// zusätzlich an derselben Klasse (Features auch auf derselben Stufe).
+export const sameEntry = (kind, a, b) => low(a?.name) === low(b?.name) && low(a?.source) === low(b?.source)
+  && (kind !== 'subclasses' && kind !== 'features' ? true : low(a?.className) === low(b?.className))
+  && (kind !== 'features' ? true : Number(a?.level || 1) === Number(b?.level || 1))
 
 /**
  * @param parsed     Ergebnis von parseHomebrewFile
@@ -30,13 +34,18 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
     onProgress?.(`${i + 1}/${n}: ${entry.name}`)
     try {
       existing[kind] ||= await listHomebrew(kind)
-      const prev = existing[kind].find((e) => sameEntry(e, entry))
+      const prev = existing[kind].find((e) => sameEntry(kind, e, entry))
       const e = { ...entry }
       delete e._base
       if (kind === 'creatures' && e.token) {
         try { e.tokenUrl = await uploadTokenImage(e.token) }
         catch (err) { warnings.push(`${entry.name}: Token-Bild nicht hochgeladen (${err?.message || err}).`) }
         delete e.token
+      }
+      if (kind === 'handouts' && e.image) {
+        try { e.imageUrl = await uploadTokenImage(e.image, 'handouts') }
+        catch (err) { warnings.push(`${entry.name}: Bild nicht hochgeladen (${err?.message || err}).`) }
+        delete e.image
       }
       if (prev?._localMeta) e._localMeta = { ...prev._localMeta }
       const res = await saveHomebrew(kind, e)
@@ -51,14 +60,14 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
 }
 
 /** data:image/…-URL hochladen → öffentlicher Link; https-Links bleiben. */
-export async function uploadTokenImage(src) {
+export async function uploadTokenImage(src, folder = 'tokens') {
   if (/^https?:\/\//i.test(src)) return src
   const blob = dataUrlToBlob(src)
   const buf = await blob.arrayBuffer()
   const digest = await crypto.subtle.digest('SHA-1', buf)
   const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
   const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace('svg+xml', 'svg')
-  const path = `homebrew/tokens/${hash}.${ext}`
+  const path = `homebrew/${folder}/${hash}.${ext}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/png', upsert: true })
   if (error && !/exists/i.test(error.message)) throw error
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
@@ -76,15 +85,18 @@ function dataUrlToBlob(s) {
   return new Blob([arr], { type })
 }
 
-/** Die ganze eigene Sammlung (nur Arten, die das Dateiformat kennt) als Datei-Objekt. */
+/** Die ganze eigene Sammlung als Datei-Objekt (.nsbrew). */
 export async function buildOwnHomebrewFile(name = 'Mein Homebrew') {
   const byKind = {}
-  for (const kind of Object.values(FILE_KINDS)) byKind[kind] = await listHomebrew(kind)
+  for (const kind of new Set(Object.values(FILE_KINDS))) byKind[kind] = await listHomebrew(kind).catch(() => [])
   return buildHomebrewFile(byKind, { name })
 }
 
-/** JSON speichern: in der Desktop-App per Speichern-Dialog, im Browser als Download. */
-export async function saveJsonFile(obj, filename, title = 'Datei speichern') {
+/**
+ * JSON speichern: in der Desktop-App per Speichern-Dialog, im Browser als Download.
+ * @param filter optional { name, extensions } für den Speichern-Dialog
+ */
+export async function saveJsonFile(obj, filename, title = 'Datei speichern', filter = { name: 'JSON', extensions: ['json'] }) {
   const json = JSON.stringify(obj, null, 2)
   if (window.__TAURI_INTERNALS__) {
     const { save } = await import('@tauri-apps/plugin-dialog')
@@ -95,7 +107,7 @@ export async function saveJsonFile(obj, filename, title = 'Datei speichern') {
     const target = await save({
       title,
       defaultPath: baseDir ? `${baseDir.replace(/[\\/]+$/, '')}/${filename}` : filename,
-      filters: [{ name: 'JSON', extensions: ['json'] }],
+      filters: [filter],
     })
     if (!target) return null
     await writeTextFile(target, json)

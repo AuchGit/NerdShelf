@@ -66,6 +66,31 @@ describe('Zuordnung über andere Homebrew-Einträge', () => {
     const worn = { inventory: { items: [{ name: 'Buch der Sterne', equipped: true }] } }
     expect(allExtraSpellNames(worn, kind).size).toBe(2)
   })
+  it('eigene Klasse zählt über classId', () => {
+    const cls = { name: 'Sternenwächter', spellListIds: ['list-a'], _localMeta: { id: 'c-1' } }
+    const ch = { classes: [{ classId: 'Sternenwächter', level: 1 }] }
+    expect(allExtraSpellNames(ch, byKind({ classes: [cls] })).size).toBe(2)
+    expect(allExtraSpellNames({ classes: [{ classId: 'Wizard' }] }, byKind({ classes: [cls] })).size).toBe(0)
+  })
+  it('eigene Subklasse zählt nur an ihrer Klasse', () => {
+    const sub = { name: 'Way of Stars', shortName: 'Stars', className: 'Monk', spellListIds: ['list-a'] }
+    const kind = byKind({ subclasses: [sub] })
+    expect(allExtraSpellNames({ classes: [{ classId: 'Monk', subclassId: 'Way of Stars' }] }, kind).size).toBe(2)
+    expect(allExtraSpellNames({ classes: [{ classId: 'Monk', subclassId: 'Stars__HB' }] }, kind).size).toBe(2)
+    expect(allExtraSpellNames({ classes: [{ classId: 'Fighter', subclassId: 'Way of Stars' }] }, kind).size).toBe(0)
+  })
+  it('Talent zählt, ob gewählt oder frei hinzugefügt', () => {
+    const feat = { name: 'Sternenblick', spellListIds: ['Sternenmagie'] }
+    const kind = byKind({ feats: [feat] })
+    expect(allExtraSpellNames({ feats: [{ featId: 'Sternenblick' }] }, kind).size).toBe(2)
+    expect(allExtraSpellNames({ custom: { feats: [{ name: 'Sternenblick' }] } }, kind).size).toBe(2)
+    expect(allExtraSpellNames({ feats: [{ featId: 'Alert' }] }, kind).size).toBe(0)
+  })
+  it('gewähltes optionales Feature zählt', () => {
+    const inv = { name: 'Sternenpakt', featureType: ['EI'], spellListIds: ['list-a'] }
+    const ch = { __activeFeatures: [{ name: 'Sternenpakt' }] }
+    expect(allExtraSpellNames(ch, byKind({ optionalfeatures: [inv] })).size).toBe(2)
+  })
 })
 
 describe('Klassen-Beschränkung', () => {

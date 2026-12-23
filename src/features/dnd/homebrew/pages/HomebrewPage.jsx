@@ -1,7 +1,8 @@
 // HomebrewPage.jsx
 //
-// Local-first Homebrew-Editor. Tab pro Kind (Items, Spells,
-// Backgrounds, Creatures, Features). Pro Tab eine Liste der eigenen
+// Homebrew-Editor. Tab pro Kind (Items, Spells, Spell-Listen, Backgrounds,
+// Races, Klassen, Subklassen, Features, Talente, Optionale Features,
+// Creatures, Handouts). Pro Tab eine Liste der eigenen
 // Einträge + "Neu anlegen" + "Aus Template laden". Edit öffnet eine
 // strukturierte Form (5etools-Shape) damit der Eintrag direkt vom
 // Programm konsumiert werden kann.
@@ -21,12 +22,17 @@ import {
   loadRaceList,
   loadOptionalFeatureList,
   loadCreatureList,
+  loadFeatList,
 } from '../../character-builder/lib/dataLoader'
 import ItemEditor from '../components/editors/ItemEditor'
 import SpellEditor from '../components/editors/SpellEditor'
 import SpellListEditor from '../components/editors/SpellListEditor'
 import ClassEditor from '../components/editors/ClassEditor'
-import { blankHomebrewClass } from '../lib/homebrewClass'
+import { blankHomebrewClass, blankHomebrewSubclass } from '../lib/homebrewClass'
+import SubclassEditor from '../components/editors/SubclassEditor'
+import FeatEditor from '../components/editors/FeatEditor'
+import OptionalFeatureEditor from '../components/editors/OptionalFeatureEditor'
+import HandoutEditor from '../components/editors/HandoutEditor'
 import FeatureEditor from '../components/editors/FeatureEditor'
 import RaceEditor from '../components/editors/RaceEditor'
 import BackgroundEditor from '../components/editors/BackgroundEditor'
@@ -37,6 +43,7 @@ import { listPublic, importPublic } from '../lib/homebrewSync'
 import { setHomebrewPublic, ensureShareToken, revokeShareToken, importByToken } from '../lib/homebrewStore'
 import { validationCounts } from '../lib/homebrewValidate'
 import { buildOwnHomebrewFile, saveJsonFile } from '../lib/homebrewImport'
+import { HOMEBREW_FILE_EXT } from '../lib/homebrewFile'
 import HomebrewImportDialog from '../components/HomebrewImportDialog'
 
 const KIND_LABELS = {
@@ -46,8 +53,12 @@ const KIND_LABELS = {
   backgrounds: 'Backgrounds',
   races:       'Races',
   classes:     'Klassen',
+  subclasses:  'Subklassen',
   creatures:   'Creatures',
   features:    'Features',
+  feats:       'Talente',
+  optionalfeatures: 'Optionale Features',
+  handouts:    'Handouts',
 }
 
 const KIND_DESC = {
@@ -59,6 +70,10 @@ const KIND_DESC = {
   classes:     'Eigene Klassen mit Hit Die, Proficiencies, Zauber-Progression, Features pro Stufe und Subclasses — wählbar bei Erstellung, Multiclass und Level-Up',
   creatures:   'Eigene Monster / NPCs — im VTT-Monster-Panel als Statblock und Token nutzbar',
   features:    'Eigene Class- / Subclass- / Race-Features — aktiv auf Sheet und im VTT (Aktionen, Rider, Ressourcen)',
+  subclasses:  'Eigene Subklassen für offizielle oder eigene Klassen — wählbar bei Erstellung und Level-Up neben den offiziellen',
+  feats:       'Eigene Talente — wählbar überall, wo der Charakter-Builder Talente anbietet, und auf dem Sheet aktiv',
+  optionalfeatures: 'Eigene Invocations, Maneuvers, Kampfstile, Metamagic u. ä. — in derselben Auswahl wie die offiziellen',
+  handouts:    'Vorbereitete Briefe, Notizen und Bilder — nur für dich, bis du sie im Spieltisch über das Journal zeigst',
 }
 
 const DEFAULT_KIND = 'items'
@@ -152,6 +167,10 @@ export default function HomebrewPage({ session }) {
     if (kind === 'backgrounds') return { name: 'Neuer Background', source, skillProficiencies: [], languageProficiencies: [], entries: [''] }
     if (kind === 'races') return { name: 'Neue Rasse', source, size: ['M'], speed: { walk: 30 } }
     if (kind === 'creatures') return { name: 'Neue Kreatur', source, size: ['M'], type: 'humanoid', alignment: ['N'], ac: [10], hp: { average: 10, formula: '1d8 + 2' }, speed: { walk: 30 }, str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, cr: '1/4', entries: [''] }
+    if (kind === 'subclasses') return { ...blankHomebrewSubclass(source), name: 'Neue Subklasse' }
+    if (kind === 'feats') return { name: 'Neues Talent', source, entries: [] }
+    if (kind === 'optionalfeatures') return { name: 'Neues optionales Feature', source, featureType: [], entries: [] }
+    if (kind === 'handouts') return { name: 'Neues Handout', source, body: '' }
     return { name: 'Neues Feature', source, level: 1, entries: [''] }
   }
 
@@ -173,6 +192,8 @@ export default function HomebrewPage({ session }) {
     clone.name = `${tmpl.name} (Custom)`
     delete clone._localMeta
     delete clone._isHomebrew
+    // Talente kommen aus loadFeatList mit abgeleiteten Hilfsfeldern.
+    if (kind === 'feats') { delete clone.id; delete clone.abilityChoices; delete clone._versions }
     setEditing(clone)
   }
 
@@ -186,6 +207,10 @@ export default function HomebrewPage({ session }) {
     if (kind === 'races') return RaceEditor
     if (kind === 'backgrounds') return BackgroundEditor
     if (kind === 'creatures') return CreatureEditor
+    if (kind === 'subclasses') return SubclassEditor
+    if (kind === 'feats') return FeatEditor
+    if (kind === 'optionalfeatures') return OptionalFeatureEditor
+    if (kind === 'handouts') return HandoutEditor
     return GenericJsonEditor
   }, [kind, editingJson])
 
@@ -204,11 +229,11 @@ export default function HomebrewPage({ session }) {
       <div style={{ maxWidth: 1100, margin: '0 auto', padding: '24px 20px' }}>
         <h1 style={S.h1}>Homebrew</h1>
         <p style={S.subtitle}>
-          Eigene Items, Spells, Backgrounds, Rassen, Creatures und Features im
-          5etools-Format — in der Cloud gespeichert und direkt vom Programm
-          konsumiert: sie tauchen in den Pickern des Charakter-Builders, auf dem
-          Sheet und im VTT auf. Über „Aus Vorlage laden" startest du mit einem
-          offiziellen Eintrag als Basis.
+          Eigene Items, Spells, Backgrounds, Rassen, Klassen, Subklassen, Talente,
+          Features, Creatures und Handouts im 5etools-Format — in der Cloud
+          gespeichert und direkt vom Programm konsumiert: sie tauchen in den
+          Pickern des Charakter-Builders, auf dem Sheet und im VTT auf. Über
+          „Aus Vorlage laden" startest du mit einem offiziellen Eintrag als Basis.
         </p>
 
         {/* Kind-Tabs */}
@@ -236,7 +261,7 @@ export default function HomebrewPage({ session }) {
           <>
             <div style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
               <button type="button" onClick={startNew} style={S.primaryBtn}>+ Neu anlegen</button>
-              {(kind === 'items' || kind === 'spells' || kind === 'backgrounds' || kind === 'races' || kind === 'features' || kind === 'creatures') && (
+              {['items', 'spells', 'backgrounds', 'races', 'features', 'creatures', 'feats', 'optionalfeatures'].includes(kind) && (
                 <button type="button" onClick={openTemplatePicker} style={S.secondaryBtn}>
                   Aus Vorlage laden …
                 </button>
@@ -257,15 +282,16 @@ export default function HomebrewPage({ session }) {
                 }}
               >Token importieren</button>
               <button type="button" style={S.secondaryBtn}
-                title="Homebrew importieren: Datei reinziehen oder Text einfügen — NerdShelf- und 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text"
+                title="Homebrew importieren: Datei reinziehen oder Text einfügen — NerdShelf-Homebrew (.nsbrew), 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text"
                 onClick={() => setImportOpen(true)}
               >Importieren</button>
               <button type="button" style={S.secondaryBtn}
-                title="Dein ganzes Homebrew (NPCs/Monster, Items, Zauber, Hintergründe, Völker) als eine Datei speichern"
+                title="Dein ganzes Homebrew als eine Datei (.nsbrew) speichern — zum Sichern oder Weitergeben"
                 onClick={async () => {
                   try {
                     const file = await buildOwnHomebrewFile()
-                    await saveJsonFile(file, 'homebrew.json', 'Homebrew speichern')
+                    await saveJsonFile(file, `homebrew.${HOMEBREW_FILE_EXT}`, 'Homebrew speichern',
+                      { name: 'NerdShelf-Homebrew', extensions: [HOMEBREW_FILE_EXT, 'json'] })
                   } catch (e) {
                     alert('Speichern fehlgeschlagen: ' + (e?.message || e))
                   }
@@ -401,6 +427,20 @@ function summarize(kind, entry) {
     parts.push(`${n} Zauber`)
     const cls = Array.isArray(entry.classes) ? entry.classes : []
     parts.push(cls.length ? cls.join(', ') : 'alle Klassen')
+  } else if (kind === 'subclasses') {
+    parts.push(entry.className || 'keine Klasse')
+    parts.push(`${(entry.features || []).length} Features`)
+  } else if (kind === 'feats') {
+    if (entry.category) parts.push(entry.category)
+    const lvl = entry.prerequisite?.[0]?.level
+    if (lvl) parts.push(`ab Stufe ${typeof lvl === 'object' ? lvl.level : lvl}`)
+    if (entry.ability?.length) parts.push('Attributserhöhung')
+  } else if (kind === 'optionalfeatures') {
+    parts.push((entry.featureType || []).join(', ') || 'keine Art')
+  } else if (kind === 'handouts') {
+    if (entry.body) parts.push('Text')
+    if (entry.imageUrl) parts.push('Bild')
+    if (entry.language) parts.push(entry.language)
   }
   return parts.filter(Boolean).join(' · ')
 }
@@ -600,6 +640,8 @@ function TemplatePickerModal({ kind, onCancel, onPick }) {
       : kind === 'races' ? loadRaceList
       : kind === 'features' ? loadOptionalFeatureList
       : kind === 'creatures' ? loadCreatureList
+      : kind === 'feats' ? loadFeatList
+      : kind === 'optionalfeatures' ? loadOptionalFeatureList
       : null
     if (!loader) { setItems([]); setLoading(false); return }
     loader(edition).then(list => {

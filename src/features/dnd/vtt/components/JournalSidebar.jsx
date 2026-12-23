@@ -13,6 +13,7 @@ import { toast } from '../lib/toast';
 import { sanitizeHtml } from '../lib/sanitizeHtml';
 import RichTextEditor from './RichTextEditor';
 import HandoutOverlay from './HandoutOverlay';
+import PreparedHandouts from './PreparedHandouts';
 
 export default function JournalSidebar() {
   const isDM = useIsDM();
@@ -88,6 +89,8 @@ export default function JournalSidebar() {
           <button style={S.addBtn} disabled={busy} onClick={add}>{busy ? 'Lädt…' : '+ Eintrag'}</button>
         </div>
       )}
+
+      {isDM && <PreparedHandouts />}
 
       {journal.length === 0 ? (
         <div style={S.muted}>Noch keine Handouts.</div>

@@ -116,6 +116,40 @@ const CHECKS = {
     if (entry.cr == null) out.push({ level: 'warn', msg: 'Keine CR — Encounter-Bewertung und Sortierung fehlen.' })
     if (entry.hp == null) out.push({ level: 'warn', msg: 'Keine HP — der Token startet ohne Trefferpunkte.' })
   },
+  subclasses(entry, out) {
+    if (!isNonEmptyStr(entry.className)) {
+      out.push({ level: 'error', msg: 'Keine Klasse gewählt — die Subklasse taucht bei keiner Klasse auf.' })
+    }
+    const feats = Array.isArray(entry.features) ? entry.features : []
+    if (feats.length === 0) {
+      out.push({ level: 'warn', msg: 'Keine Features — die Subklasse gewährt auf keiner Stufe etwas.' })
+    }
+    if (feats.some(f => !f?.name)) {
+      out.push({ level: 'error', msg: 'Ein Feature hat keinen Namen.' })
+    }
+  },
+  feats(entry, out) {
+    if (!hasEntries(entry)) {
+      out.push({ level: 'warn', msg: 'Keine Beschreibung — auf dem Bogen bleibt der Text leer.' })
+    }
+  },
+  optionalfeatures(entry, out) {
+    const types = Array.isArray(entry.featureType) ? entry.featureType : []
+    if (types.length === 0) {
+      out.push({
+        level: 'error',
+        msg: 'Keine Art gewählt (Invocation, Maneuver, Kampfstil …) — das Feature erscheint in keiner Auswahl.',
+      })
+    }
+    if (!hasEntries(entry)) {
+      out.push({ level: 'warn', msg: 'Keine Beschreibung — auf dem Bogen bleibt der Text leer.' })
+    }
+  },
+  handouts(entry, out) {
+    if (!isNonEmptyStr(entry.body) && !entry.imageUrl && !entry.image) {
+      out.push({ level: 'warn', msg: 'Weder Text noch Bild — beim Zeigen sehen die Spieler nur den Titel.' })
+    }
+  },
   features(entry, out) {
     if (!hasEntries(entry)) {
       out.push({

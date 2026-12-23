@@ -10,6 +10,7 @@ import { sanitizeHtml } from './sanitizeHtml';
 import { getState } from '../state/store';
 import { findByRef } from '../../homebrew/lib/homebrewFile';
 import { importHomebrewEntries } from '../../homebrew/lib/homebrewImport';
+import { listHomebrew } from '../../homebrew/lib/homebrewStore';
 import { loadItemIndex, loadCreatureList } from '../../character-builder/lib/dataLoader';
 import { persistMapDurable } from './persistMap';
 import * as A from '../state/actions';
@@ -120,8 +121,14 @@ export async function importNsMap(data, campaignId, onProgress) {
 // und Kompendium (Listen nur bei Bedarf laden).
 function makeResolver(hb, edition) {
   const fileList = (kind) => (hb?.entries || []).filter((x) => x.kind === kind).map((x) => x.entry);
-  let items = null; let creatures = null;
+  let items = null; let creatures = null; let handouts = null;
   return {
+    async handout(ref) {
+      const own = findByRef(ref, fileList('handouts'));
+      if (own) return own;
+      handouts ||= await listHomebrew('handouts').catch(() => []);
+      return findByRef(ref, handouts);
+    },
     async item(ref) {
       const own = findByRef(ref, fileList('items'));
       if (own) return own;
@@ -162,12 +169,23 @@ async function resolveEntry(raw, resolver, campaignId, markerTitle, warnings) {
   }
   if (e.type === 'handout') {
     const out = { ...e };
+    let img = image;
+    // Verweis auf ein vorbereitetes Handout (Datei oder eigenes Homebrew).
+    if (ref && !out.body && !img) {
+      const h = await resolver.handout(ref);
+      if (h) {
+        if (!out.title) out.title = h.name;
+        out.body = h.body || '';
+        if (h.language && !out.language) out.language = h.language;
+        img = h.imageUrl || h.image;
+      } else warnings.push(`${where}: Handout „${ref}" nicht gefunden.`);
+    }
     // Text: HTML bleibt (bereinigt), sonst Markdown/Klartext umwandeln.
     if (typeof out.body === 'string' && out.body) out.body = /<[a-z][\s\S]*>/i.test(out.body) ? sanitizeHtml(out.body) : sanitizeHtml(renderMarkdown(out.body));
-    if (typeof image === 'string' && /^https?:\/\//i.test(image)) out.imageUrl = image;
-    else if (typeof image === 'string' && /^data:image\//i.test(image)) {
+    if (typeof img === 'string' && /^https?:\/\//i.test(img)) out.imageUrl = img;
+    else if (typeof img === 'string' && /^data:image\//i.test(img)) {
       try {
-        const blob = dataUrlToBlob(image);
+        const blob = dataUrlToBlob(img);
         const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
         Object.assign(out, await uploadHandoutImage(campaignId, new File([blob], `handout.${ext}`, { type: blob.type })));
       } catch (err) { warnings.push(`${where}: Bild für „${e.title || 'Handout'}" nicht hochgeladen (${err?.message || err}).`); }

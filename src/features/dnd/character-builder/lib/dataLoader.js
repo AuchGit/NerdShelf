@@ -1,7 +1,10 @@
 import { parseTags } from './tagParser'
 import { applyHomebrewToData, listHomebrew } from '../../homebrew/lib/homebrewStore'
 import { tagCreature, tagEntries } from '../../homebrew/lib/statblockTags'
-import { homebrewClassToListEntry, homebrewClassToClassData } from '../../homebrew/lib/homebrewClass'
+import {
+  homebrewClassToListEntry, homebrewClassToClassData,
+  withHomebrewSubclasses, subclassToListEntry, subclassToClassData,
+} from '../../homebrew/lib/homebrewClass'
 
 const SOURCES = {
   '5e':   '/data/5e',
@@ -171,6 +174,8 @@ export async function loadClassList(edition) {
   const classes = []
   const seen = new Set()
   const is55e = edition === '5.5e'
+  // Eigene Subklassen hängen an offiziellen wie an eigenen Klassen.
+  const hbSubclasses = await listHomebrew('subclasses').catch(() => [])
 
   for (const name of classNames) {
     const data = await fetchData(edition, `class/class-${name}.json`)
@@ -271,7 +276,7 @@ export async function loadClassList(edition) {
       entries: cls.entries || [],
       classFeatures: cls.classFeatures || [],
       featuresPerLevel,
-      subclasses,
+      subclasses: withHomebrewSubclasses(subclasses, hbSubclasses, cls.name, subclassToListEntry),
       startingProficiencies: cls.startingProficiencies || {},
       startingEquipment: cls.startingEquipment || {},
       optionalfeatureProgression: cls.optionalfeatureProgression || [],
@@ -292,6 +297,7 @@ export async function loadClassList(edition) {
     const entry = homebrewClassToListEntry(hb)
     if (!entry || seen.has(entry.name)) continue
     seen.add(entry.name)
+    entry.subclasses = withHomebrewSubclasses(entry.subclasses, hbSubclasses, entry.name, subclassToListEntry)
     classes.push(entry)
   }
 
@@ -338,7 +344,12 @@ export async function loadClassData(edition, classId) {
   const hbClass = (await listHomebrew('classes')).find(
     c => c?.name && c.name.toLowerCase() === String(classId).toLowerCase(),
   )
-  if (hbClass) return homebrewClassToClassData(hbClass)
+  const hbSubclasses = await listHomebrew('subclasses').catch(() => [])
+  if (hbClass) {
+    const out = homebrewClassToClassData(hbClass)
+    out.subclasses = withHomebrewSubclasses(out.subclasses, hbSubclasses, hbClass.name, subclassToClassData)
+    return out
+  }
 
   const fileName = classId.toLowerCase()
   const data = await fetchData(edition, `class/class-${fileName}.json`)
@@ -454,18 +465,19 @@ export async function loadClassData(edition, classId) {
     )
   }
 
+  const officialSubclasses = subclasses.map(sub => ({
+    id: sub.name,
+    name: sub.name,
+    source: sub.source,
+    shortName: sub.shortName || sub.name,
+    entries: sub.entries || [],
+    features: subclassFeatures.filter(
+      f => f.subclassShortName === sub.shortName && f.className === classId
+    ),
+  }))
   return {
     ...cls,
-    subclasses: subclasses.map(sub => ({
-      id: sub.name,
-      name: sub.name,
-      source: sub.source,
-      shortName: sub.shortName || sub.name,
-      entries: sub.entries || [],
-      features: subclassFeatures.filter(
-        f => f.subclassShortName === sub.shortName && f.className === classId
-      ),
-    })),
+    subclasses: withHomebrewSubclasses(officialSubclasses, hbSubclasses, cls?.name || classId, subclassToClassData),
     features: classFeatures,
   }
 }
@@ -567,18 +579,21 @@ export async function loadOptionalFeatureList(edition) {
   // (Fighting Styles, Maneuvers, Invocations, Metamagic der 2024-
   // Edition); 5e behält PHB / TCE / XGE.
   const all = raw.filter(f => isEditionMatch(f.source, edition))
-  if (edition === '5.5e') return deduplicateByName(all)
-  return all
+  const deduped = edition === '5.5e' ? deduplicateByName(all) : all
+  // Eigene optionale Features (Homebrew, 5etools-Shape) in beiden Editionen.
+  const homebrew = (await listHomebrew('optionalfeatures').catch(() => [])).filter(f => f?.name)
+  return homebrew.length ? [...deduped, ...homebrew] : deduped
 }
 
 // ── FEATS ──────────────────────────────────────────────────
 
 export async function loadFeatList(edition) {
   const data = await fetchData(edition, 'feats.json')
-  if (!data) return []
+  // Eigene Talente (Homebrew, 5etools-Shape) in beiden Editionen.
+  const homebrew = (await listHomebrew('feats').catch(() => [])).filter(f => f?.name)
+  if (!data && !homebrew.length) return []
 
-  const all = (data.feat || [])
-    .filter(f => isEditionMatch(f.source, edition))
+  const all = [...(data?.feat || []).filter(f => isEditionMatch(f.source, edition)), ...homebrew]
     .map(f => ({
       id: `${f.name}__${f.source}`,
       name: f.name,

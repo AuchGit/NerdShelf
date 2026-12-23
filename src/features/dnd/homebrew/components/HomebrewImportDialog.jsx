@@ -1,6 +1,6 @@
 // Homebrew importieren — ein Fenster für alles: Datei reinziehen oder wählen,
-// oder Text einfügen. Das Format wird erkannt (NerdShelf- und 5etools-
-// Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text), die Einträge
+// oder Text einfügen. Das Format wird erkannt (NerdShelf-Homebrew .nsbrew,
+// 5etools-Homebrew, Foundry-VTT-Export, Statblock- oder Item-Text), die Einträge
 // erscheinen als Liste mit Häkchen und landen nach „Übernehmen" im eigenen
 // Homebrew — gleiche Namen + Quelle werden aktualisiert statt verdoppelt.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -18,7 +18,12 @@ const ITEM_TYPE_NAMES = { M: 'Nahkampfwaffe', R: 'Fernkampfwaffe', LA: 'Leichte 
   G: 'Ausrüstung', $: 'Schatz', A: 'Munition', T: 'Werkzeug' }
 const ROLL_LISTS = ['action', 'bonus', 'reaction', 'legendary', 'trait']
 
-const keyOf = (kind, e) => `${kind}|${String(e.name || '').toLowerCase()}|${String(e.source || '').toLowerCase()}`
+// Wie sameEntry in homebrewImport: Subklassen/Features zusätzlich je Klasse (und Stufe).
+const keyOf = (kind, e) => [kind, e.name, e.source,
+  kind === 'subclasses' || kind === 'features' ? e.className : '',
+  kind === 'features' ? Number(e.level || 1) : ''].map((v) => String(v ?? '').toLowerCase()).join('|')
+const FEAT_CATEGORIES = { O: 'Origin', G: 'General', FS: 'Fighting Style', EB: 'Epic Boon' }
+const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : '')
 
 function tryConvert(input) {
   try { return { ok: convertHomebrewInput(input) } } catch (e) { return { error: e?.problems || [e?.message || String(e)] } }
@@ -38,6 +43,14 @@ function summary(kind, e) {
   }
   if (kind === 'items') return [ITEM_TYPE_NAMES[e.type] || e.type, e.rarity && e.rarity !== 'none' && e.rarity, e.dmg1, e.ac && `AC ${e.ac}`, e.reqAttune && 'Einstimmung'].filter(Boolean).join(' · ')
   if (kind === 'spells') return [e.level === 0 ? 'Cantrip' : `Level ${e.level}`, Array.isArray(e.classes) && e.classes.join(', ')].filter(Boolean).join(' · ')
+  if (kind === 'classes') return [`d${e.hd?.faces || 8}`, count((e.classFeatures || []).length, 'Feature', 'Features'),
+    count((e.subclasses || []).length, 'Subklasse', 'Subklassen'), e.casterProgression && 'Zauberwirker'].filter(Boolean).join(' · ')
+  if (kind === 'subclasses') return [`für ${e.className}`, count((e.features || []).length, 'Feature', 'Features')].filter(Boolean).join(' · ')
+  if (kind === 'features') return [e.className || 'ohne Klasse', `Stufe ${e.level || 1}`].join(' · ')
+  if (kind === 'feats') return [FEAT_CATEGORIES[e.category] || e.category, e.ability?.length && 'Attributserhöhung'].filter(Boolean).join(' · ')
+  if (kind === 'optionalfeatures') return (e.featureType || []).join(', ')
+  if (kind === 'spelllists') return count((e.spells || []).length, 'Zauber', 'Zauber')
+  if (kind === 'handouts') return [e.body && 'Text', e.image && 'Bild', e.language, 'geheim, bis du es zeigst'].filter(Boolean).join(' · ')
   return ''
 }
 
@@ -105,7 +118,11 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
       if (res.created) parts.push(`${res.created} neu`)
       if (res.updated) parts.push(`${res.updated} aktualisiert`)
       const lines = [`Homebrew importiert: ${parts.join(', ') || 'nichts'}.`]
-      if (res.failed.length) lines.push(`Fehlgeschlagen: ${res.failed.join('; ')}`)
+      if (res.failed.length) {
+        // Gleiche Ursache (z. B. fehlendes Datenbank-Update) nur einmal nennen.
+        const why = [...new Set(res.failed.map((f) => f.replace(/^[^:]*: /, '')))]
+        lines.push(`Fehlgeschlagen (${res.failed.length}): ${why.slice(0, 3).join(' ')}`)
+      }
       const notes = [...hints, ...res.warnings]
       if (notes.length) lines.push(notes.slice(0, 4).join(' '))
       reset()
@@ -131,8 +148,8 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
         onDrop={(e) => { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer?.files) }}
         style={{ ...S.drop, ...(drag ? S.dropOn : null) }}>
         <div style={{ fontWeight: 600 }}>Datei hierher ziehen</div>
-        <div style={S.muted}>NerdShelf- oder 5etools-Homebrew (.json), Foundry-VTT-Export (Actor oder Item, auch Kompendium-Datei)</div>
-        <input ref={fileRef} type="file" multiple hidden accept=".json,.db,.txt,.md,application/json,text/plain"
+        <div style={S.muted}>NerdShelf-Homebrew (.nsbrew), 5etools-Homebrew (.json), Foundry-VTT-Export (Actor oder Item, auch Kompendium-Datei)</div>
+        <input ref={fileRef} type="file" multiple hidden accept=".nsbrew,.json,.db,.txt,.md,application/json,text/plain"
           onChange={(e) => { addFiles(e.target.files); e.target.value = '' }} />
         <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()} style={{ marginTop: 8 }}>Datei wählen…</Button>
       </div>

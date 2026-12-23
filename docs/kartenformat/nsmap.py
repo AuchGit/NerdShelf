@@ -6,7 +6,7 @@ Nur Standardbibliothek; Pillow (pip install pillow) wird fuer `preview`
 und fuer Bilder als PIL.Image gebraucht.
 
 Kommandozeile:
-  python nsmap.py check   karte.nsmap       (auch Homebrew-Dateien: python nsmap.py check npcs.homebrew.json)
+  python nsmap.py check   karte.nsmap       (auch Homebrew-Dateien: python nsmap.py check abenteuer.nsbrew)
   python nsmap.py preview karte.nsmap [-o vorschau.png]
   python nsmap.py from-uvtt eg.dd2vtt [og.dd2vtt ...] [--names "Erdgeschoss,Obergeschoss"]
                            [--floors "0,1"] [--name "Karte"] -o karte.nsmap
@@ -33,6 +33,7 @@ DM-Marker (nur der DM sieht sie) und mitgelieferte NPCs/Items:
       creature("Waerter Grimm", note="redet nur gegen Gold"),
       item("Rostiger Schluessel"),
       handout("Brief", "**Morgen um Mitternacht.**", language="elvish"),
+      handout(ref="Brief des Waerters"),                         # vorbereitetes Handout
   ])
 
 Rundungen und frei platzierte Formen (Kommazahlen ueberall erlaubt):
@@ -71,7 +72,8 @@ SKILLS = ("Acrobatics", "Animal Handling", "Arcana", "Athletics", "Deception", "
 LANGUAGES = ("common", "dwarvish", "elvish", "giant", "gnomish", "goblin", "halfling", "orc", "abyssal",
              "celestial", "draconic", "deepspeech", "infernal", "primordial", "sylvan", "undercommon",
              "druidic", "thievescant")
-HOMEBREW_KEYS = ("monster", "item", "spell", "background", "race")
+HOMEBREW_KEYS = ("monster", "item", "spell", "spellList", "background", "race", "class", "subclass",
+                 "classFeature", "subclassFeature", "feat", "optionalfeature", "handout")
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
 
@@ -336,8 +338,14 @@ def roll(skill=None, dc=None, label="", ability=None, save=False, formula=None):
     return r
 
 
-def handout(title, body="", language=None, image=None):
-    """Brief/Bild, geheim bis der DM ihn zeigt. body: Markdown. image: Pfad, Bytes oder PIL.Image."""
+def handout(title="", body="", language=None, image=None, ref=None):
+    """Brief/Bild, geheim bis der DM ihn zeigt. body: Markdown. image: Pfad, Bytes oder PIL.Image.
+    ref: Name eines vorbereiteten Handouts (homebrew der Datei oder Homebrew des DM) statt Text/Bild."""
+    if ref:
+        h = {"type": "handout", "ref": ref}
+        if title:
+            h["title"] = title
+        return h
     h = {"type": "handout", "title": title, "body": body}
     if language:
         h["language"] = language
@@ -385,7 +393,7 @@ class NsMap:
         raise KeyError(id)
 
     def homebrew(self, **lists):
-        """Mitgelieferte NPCs/Items: homebrew(monster=[...], item=[...]) im 5etools-Aufbau.
+        """Mitgeliefertes Homebrew: homebrew(monster=[...], item=[...], handout=[...]) im Aufbau einer .nsbrew.
         Fuer Token-Bilder: monster["token"] = to_data_url("grimm.png")."""
         hb = self.d.setdefault("homebrew", {})
         for k, v in lists.items():
@@ -643,10 +651,10 @@ def validate(d):
                     W.append('%s: Item braucht "ref" oder "item"' % et)
                 if t == "creature" and not e.get("ref") and not isinstance(e.get("statblock"), dict):
                     W.append('%s: NPC braucht "ref" oder "statblock"' % et)
-                if t in ("item", "creature") and e.get("ref"):
-                    key = "item" if t == "item" else "monster"
+                if t in ("item", "creature", "handout") and e.get("ref"):
+                    key = {"item": "item", "creature": "monster", "handout": "handout"}[t]
                     name = str(e["ref"]).split("|")[0].strip().lower()
-                    own = [str(x.get("name", "")).lower() for x in (d.get("homebrew") or {}).get(key) or []]
+                    own = [str(x.get("name") or x.get("title") or "").lower() for x in (d.get("homebrew") or {}).get(key) or []]
                     if name not in own:
                         W.append('%s: "%s" steht nicht im homebrew der Datei - muss beim DM im Homebrew '
                                  'oder Kompendium stehen' % (et, e["ref"]))
@@ -715,12 +723,17 @@ def validate_homebrew(hb, prefix=""):
             W.append("%s%s ist keine Liste" % (prefix, k))
             continue
         for j, e in enumerate(lst):
-            tag = '%s%s[%d] "%s"' % (prefix, k, j, (e or {}).get("name", "") if isinstance(e, dict) else "")
-            if not isinstance(e, dict) or not str(e.get("name", "")).strip():
+            nm = ((e.get("name") or (e.get("title") if k == "handout" else "")) or "") if isinstance(e, dict) else ""
+            tag = '%s%s[%d] "%s"' % (prefix, k, j, nm)
+            if not isinstance(e, dict) or not str(nm).strip():
                 W.append("%s: ohne Namen - wird uebersprungen" % tag)
                 continue
+            if k == "subclassFeature":
+                continue
             total += 1
-            key = (k, e["name"].strip().lower(), str(e.get("source", "")).lower())
+            key = (k, str(nm).strip().lower(), str(e.get("source", "")).lower(),
+                   str(e.get("className", "")).lower() if k in ("subclass", "classFeature") else "",
+                   str(e.get("level", "")) if k == "classFeature" else "")
             if key in names:
                 W.append("%s: doppelt (gleicher Name und Quelle)" % tag)
             names.add(key)
@@ -748,8 +761,35 @@ def validate_homebrew(hb, prefix=""):
                     E.append("%s: level 0 bis 9" % tag)
                 if e.get("classes") is not None and not isinstance(e.get("classes"), (list, dict)):
                     W.append('%s: classes als Liste ["Wizard", ...]' % tag)
+            if k == "spellList" and not e.get("spells"):
+                W.append("%s: spells fehlt - die Liste erweitert nichts" % tag)
+            if k == "subclass" and not str(e.get("className", "")).strip():
+                W.append("%s: className fehlt (Klasse der Subklasse) - wird uebersprungen" % tag)
+            if k == "subclass" and not e.get("features") and not e.get("subclassFeatures"):
+                W.append("%s: keine features" % tag)
+            if k == "class" and not e.get("classFeatures"):
+                W.append("%s: keine classFeatures" % tag)
+            if k in ("class", "subclass"):
+                feats = (e.get("classFeatures") if k == "class" else e.get("features")) or []
+                if any(isinstance(f, dict) and "classFeature" not in f and not str(f.get("name", "")).strip() for f in feats):
+                    E.append("%s: ein Feature ohne name" % tag)
+            if k == "classFeature":
+                if not e.get("entries"):
+                    E.append("%s: entries fehlt - ohne Regeltext passiert nichts" % tag)
+                if not str(e.get("className", "")).strip():
+                    W.append("%s: ohne className gilt das Feature fuer JEDEN Charakter" % tag)
+            if k == "optionalfeature" and not e.get("featureType"):
+                W.append('%s: featureType fehlt (z. B. "EI", "MV:B", "FS:F") - erscheint in keiner Auswahl' % tag)
+            if k == "handout":
+                if e.get("image") and not str(e["image"]).startswith(("data:image/", "http://", "https://")):
+                    W.append("%s: image muss data:image-URL oder https-Adresse sein" % tag)
+                lang = re.sub(r"[\s'\u2019-]", "", str(e.get("language") or "")).lower()
+                if lang and lang != "common" and lang not in LANGUAGES:
+                    W.append("%s: language %r unbekannt" % (tag, e["language"]))
+                if not (e.get("body") or e.get("text") or e.get("image")):
+                    W.append("%s: weder body noch image" % tag)
     if not total and not prefix:
-        E.append("keine importierbaren Eintraege (monster, item, spell, background, race)")
+        E.append("keine importierbaren Eintraege (%s)" % ", ".join(HOMEBREW_KEYS))
     return E, W
 
 

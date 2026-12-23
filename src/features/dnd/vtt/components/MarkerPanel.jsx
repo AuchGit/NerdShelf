@@ -24,6 +24,9 @@ import { loadItemIndex, loadCreatureList } from '../../character-builder/lib/dat
 import { applyImport, enrichLegendaryGroup } from '../../character-builder/lib/fiveeImporter';
 import RichTextEditor from './RichTextEditor';
 import HandoutOverlay from './HandoutOverlay';
+import { listHomebrew } from '../../homebrew/lib/homebrewStore';
+import { renderMarkdown } from '../lib/miniMarkdown';
+import { sanitizeHtml } from '../lib/sanitizeHtml';
 
 const floorLabel = (f) => (f === 0 ? 'EG' : f > 0 ? `OG ${f}` : `UG ${-f}`);
 // 5etools-Tags ({@damage 2d6}, {@item Rope|PHB}) für Kurztexte entfernen.
@@ -282,6 +285,19 @@ function HandoutEntry({ m, e, upd }) {
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(false);
   const showing = inJournal && presented === e.journalId;
+  // Vorbereitete Handouts aus dem eigenen Homebrew als Vorlage.
+  const [prepared, setPrepared] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    listHomebrew('handouts').then((l) => { if (alive) setPrepared(l || []); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const fromHomebrew = (id) => {
+    const h = prepared.find((x) => x._localMeta?.id === id);
+    if (!h) return;
+    const body = h.body ? (/<[a-z][\s\S]*>/i.test(h.body) ? sanitizeHtml(h.body) : sanitizeHtml(renderMarkdown(h.body))) : '';
+    upd({ title: h.name || '', body, language: h.language || null, imageUrl: h.imageUrl || null, imagePath: null, imageUrlFull: null, imageFullName: null });
+  };
 
   const upload = async (file) => {
     if (!file) return;
@@ -302,6 +318,13 @@ function HandoutEntry({ m, e, upd }) {
 
   return (
     <>
+      {prepared.length > 0 && (
+        <select value="" onChange={(ev) => fromHomebrew(ev.target.value)} style={{ ...S.sel, width: '100%', marginBottom: 4 }}
+          title="Titel, Text, Sprache und Bild aus einem vorbereiteten Handout deines Homebrews übernehmen">
+          <option value="">Aus Homebrew übernehmen…</option>
+          {prepared.map((h) => <option key={h._localMeta?.id} value={h._localMeta?.id}>{h.name}</option>)}
+        </select>
+      )}
       <input value={e.title} onChange={(ev) => upd({ title: ev.target.value })} placeholder="Titel (z. B. Brief an den Wärter)" style={S.input} />
       <RichTextEditor value={e.body} onChange={(body) => upd({ body })} minHeight={90} placeholder="Text des Briefs…" />
       <div style={{ ...S.row, marginTop: 6 }}>

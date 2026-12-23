@@ -18,26 +18,22 @@ import { FavoriteToggle } from './OverviewTab'
 import { parseFeatureEffect } from '../../lib/featureEffectParser'
 import { DAMAGE_TYPE_COLOR } from '../../lib/spellEffectParser'
 import { listHomebrew } from '../../../homebrew/lib/homebrewStore'
-import { assignedSpellLists, setSpellListAssigned } from '../../lib/characterSpellLists'
+import { assignedSpellLists, setSpellListAssigned, SPELL_LIST_CARRIER_KINDS } from '../../lib/characterSpellLists'
 
 // Homebrew-Spell-Listen: zeigt alle vorhandenen Listen mit Checkbox für die
 // DIREKTE Zuordnung an diesen Charakter, und markiert die Listen, die
-// ohnehin schon über Rasse / Background / Feature / Item gelten.
+// ohnehin schon über Rasse / Background / Klasse / Talent / Feature / Item gelten.
 function HomebrewSpellListSection({ character, updateCharacter }) {
   const [lists, setLists] = useState(null)
   const [carriers, setCarriers] = useState(null)
   useEffect(() => {
     let cancelled = false
-    Promise.all([
-      listHomebrew('spelllists').catch(() => []),
-      listHomebrew('races').catch(() => []),
-      listHomebrew('backgrounds').catch(() => []),
-      listHomebrew('features').catch(() => []),
-      listHomebrew('items').catch(() => []),
-    ]).then(([spelllists, races, backgrounds, features, items]) => {
+    Promise.all(SPELL_LIST_CARRIER_KINDS.map(k => listHomebrew(k).catch(() => []))).then((all) => {
       if (cancelled) return
-      setLists(spelllists)
-      setCarriers({ spelllists, races, backgrounds, features, items })
+      const byKind = {}
+      SPELL_LIST_CARRIER_KINDS.forEach((k, i) => { byKind[k] = all[i] || [] })
+      setLists(byKind.spelllists)
+      setCarriers(byKind)
     })
     return () => { cancelled = true }
   }, [])
@@ -57,9 +53,9 @@ function HomebrewSpellListSection({ character, updateCharacter }) {
     <Section title="Homebrew-Spell-Listen">
       <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '0 0 8px' }}>
         Erweitern die wählbaren Zauber: vorbereitende Zauberwirker finden sie im
-        Vorbereiten-Dialog, lernende beim Level-Up. Listen, die an einer Rasse,
-        einem Background, Feature oder ausgerüsteten Item hängen, gelten
-        automatisch — hier kannst du zusätzlich von Hand zuordnen.
+        Vorbereiten-Dialog, lernende beim Level-Up. Listen, die an Rasse,
+        Background, Klasse, Subklasse, Talent, Feature oder einem ausgerüsteten
+        Item hängen, gelten automatisch — hier kannst du zusätzlich von Hand zuordnen.
       </p>
       {lists.map(l => {
         const id = String(l?._localMeta?.id || '')

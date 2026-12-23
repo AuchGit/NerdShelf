@@ -1,13 +1,24 @@
-# NerdShelf-Homebrew-Datei
+# NerdShelf-Homebrew-Datei (.nsbrew)
 
-Eine Homebrew-Datei bringt **eigene NPCs, Monster, Items, Zauber,
-Hintergründe und Völker** in einer einzigen JSON-Datei nach NerdShelf.
-Nach dem Import stehen sie im Character-Builder und im Spieltisch (VTT) zur
-Verfügung, genau wie Einträge, die du im Homebrew-Editor anlegst:
+Eine `.nsbrew`-Datei bringt **dein ganzes Homebrew** in einer einzigen Datei
+nach NerdShelf: NPCs und Monster, Items, Zauber, Spell-Listen, Hintergründe,
+Völker, Klassen, Subklassen, Klassen-Features, Talente (Feats), optionale
+Features und Handouts. Nach dem Import stehen die Einträge im
+Character-Builder und am Spieltisch (VTT) bereit, genau wie Einträge aus dem
+Homebrew-Editor. Sie fügen sich zwischen die offiziellen Inhalte ein:
 
 - NPCs/Monster im **Kompendium** des Spieltischs, als Token mit Statblock,
 - Items zum **Geben** an Spieler und in **DM-Markern** (Karte mit „Nehmen"),
-- Zauber, Hintergründe und Völker im Character-Builder.
+- Zauber, Hintergründe, Völker, Klassen, Subklassen und Talente im
+  Character-Builder und beim Stufenaufstieg,
+- optionale Features (Eldritch Invocations, Manöver, Kampfstile …) dort, wo
+  die Klasse sie wählen lässt,
+- Spell-Listen erweitern, aus welchen Zaubern ein Charakter wählen darf
+  (Abschnitt 5),
+- Handouts in deiner **geheimen DM-Sammlung**, bis du sie am Spieltisch
+  zeigst (Abschnitt 10).
+
+Die Datei ist JSON. Statt `.nsbrew` darf sie auch `.json` heißen.
 
 Import:
 
@@ -16,66 +27,81 @@ Import:
 - in einer Kartendatei (`.nsmap`) unter `homebrew` mitgeliefert, siehe
   [Kartenformat](../kartenformat/README.md), Abschnitt „DM-Marker".
 
-Das Import-Fenster nimmt außerdem Foundry-VTT-Exporte und eingefügten
-Statblock-Text an und wandelt sie in dieses Format um (Abschnitt 6).
+Das Import-Fenster nimmt außerdem 5etools-Homebrew, Foundry-VTT-Exporte und
+eingefügten Statblock-Text an (Abschnitt 12).
 
 Ein Eintrag mit **gleichem Namen und gleicher Quelle** wie ein vorhandener
-wird aktualisiert, nicht verdoppelt. Du kannst eine Datei also verbessern und
-erneut importieren.
+wird aktualisiert, nicht verdoppelt (bei Subklassen und Klassen-Features
+zählt zusätzlich die Klasse, bei Features die Stufe). Du kannst eine Datei
+also verbessern und erneut importieren.
 
 In diesem Ordner:
 
-| Datei                   | Inhalt                                                        |
-|-------------------------|---------------------------------------------------------------|
-| `README.md`             | diese Beschreibung                                            |
-| `vorlage.homebrew.json` | gültige Beispieldatei mit NPCs, Items und einem Zauber        |
+| Datei            | Inhalt                                                             |
+|------------------|--------------------------------------------------------------------|
+| `README.md`      | diese Beschreibung                                                 |
+| `vorlage.nsbrew` | gültige Beispieldatei, enthält von jeder Art mindestens einen Eintrag |
 
 ---
 
 ## 1. Aufbau
 
-Die Datei ist JSON (UTF-8). Der Aufbau folgt einer **5etools-Homebrew-Datei**:
-Listen mit den Wurzelschlüsseln `monster`, `item`, `spell`, `background` und
-`race`. Fertige 5etools-Homebrew-Dateien lassen sich deshalb direkt
-importieren.
+Der Aufbau folgt einer **5etools-Homebrew-Datei**: Listen unter festen
+Wurzelschlüsseln. Fertige 5etools-Homebrew-Dateien lassen sich deshalb direkt
+importieren, auch solche mit Klassen und Subklassen.
 
 ```json
 {
   "format": "nerdshelf-homebrew",
-  "version": 1,
+  "version": 2,
   "name": "Der alte Laden",
   "_meta": { "sources": [{ "json": "ALTERLADEN", "full": "Der alte Laden" }] },
   "monster": [ … ],
   "item": [ … ],
   "spell": [ … ],
+  "spellList": [ … ],
   "background": [ … ],
-  "race": [ … ]
+  "race": [ … ],
+  "class": [ … ],
+  "subclass": [ … ],
+  "classFeature": [ … ],
+  "feat": [ … ],
+  "optionalfeature": [ … ],
+  "handout": [ … ]
 }
 ```
 
-| Feld         | Pflicht | Bedeutung                                                              |
-|--------------|---------|------------------------------------------------------------------------|
-| `format`     | nein*   | `"nerdshelf-homebrew"`                                                 |
-| `version`    | nein    | `1`                                                                    |
-| `name`       | nein    | Anzeigename beim Import                                                |
-| `_meta`      | nein    | `sources[0].json` ist die Quelle für Einträge ohne eigenes `source`    |
-| `monster`    | nein    | NPCs und Monster (Abschnitt 2)                                         |
-| `item`       | nein    | Gegenstände (Abschnitt 3)                                              |
-| `spell`      | nein    | Zauber (Abschnitt 4)                                                   |
-| `background` | nein    | Hintergründe                                                           |
-| `race`       | nein    | Völker                                                                 |
+| Feld              | Bedeutung                                                         |
+|-------------------|-------------------------------------------------------------------|
+| `format`          | `"nerdshelf-homebrew"`*                                           |
+| `version`         | `2` (Dateien mit `1` werden weiter gelesen)                       |
+| `name`            | Anzeigename beim Import                                           |
+| `_meta`           | `sources[0].json` ist die Quelle für Einträge ohne eigenes `source` |
+| `monster`         | NPCs und Monster (Abschnitt 2)                                    |
+| `item`            | Gegenstände (Abschnitt 3)                                         |
+| `spell`           | Zauber (Abschnitt 4)                                              |
+| `spellList`       | erweiterte Spell-Listen (Abschnitt 5)                             |
+| `background`      | Hintergründe (Abschnitt 6)                                        |
+| `race`            | Völker (Abschnitt 6)                                              |
+| `class`           | Klassen (Abschnitt 7)                                             |
+| `subclass`        | Subklassen, auch für offizielle Klassen (Abschnitt 7)             |
+| `classFeature`    | einzelne Klassen-Features (Abschnitt 7)                           |
+| `subclassFeature` | nur in 5etools-Form, als Teil einer Subklasse (Abschnitt 7)       |
+| `feat`            | Talente (Abschnitt 8)                                             |
+| `optionalfeature` | optionale Features (Abschnitt 9)                                  |
+| `handout`         | Handouts für den Spieltisch (Abschnitt 10)                        |
 
-\* Ohne `format` wird die Datei erkannt, sobald sie mindestens eine der Listen
-enthält.
+Alle Felder sind optional. \* Ohne `format` wird die Datei erkannt, sobald
+sie mindestens eine der Listen enthält.
 
 Jeder Eintrag braucht einen `name`. `source` ist optional, Standard ist
 `_meta.sources[0].json`, sonst `HB`. Unbekannte Felder werden übernommen und
-stören nicht.
+stören nicht. Beschreibungen (`entries`) dürfen die üblichen 5etools-Tags
+enthalten (`{@spell hold person}`, `{@condition grappled}`, `{@dice 2d4}` …).
 
-**Nicht importiert** werden Klassen, Unterklassen, Feats und andere
-5etools-Listen; der Import nennt sie. Klassen legst du im Homebrew-Editor an.
-Einträge mit `_copy` (Kopie eines anderen Eintrags) werden übersprungen,
-schreib sie aus.
+**Nicht importiert** werden 5etools-Listen ohne Gegenstück in NerdShelf
+(etwa `deity`, `vehicle`, `trap`); der Import nennt sie. Einträge mit `_copy`
+(Kopie eines anderen Eintrags) werden übersprungen, schreib sie aus.
 
 ---
 
@@ -178,26 +204,247 @@ Klassen-Liste, du kannst ihn aber einem Charakter direkt geben.
 
 ---
 
-## 5. Prüfen
+## 5. `spellList`: erweiterte Spell-Listen
+
+Eine Spell-Liste ist eine benannte Sammlung von Zaubern. Hängt sie an etwas,
+das ein Charakter hat, darf er die Zauber **zusätzlich zu seiner
+Klassenliste** wählen:
+
+- Casters, die vorbereiten (Cleric, Druid, Wizard …), sehen die Zauber beim
+  Vorbereiten,
+- Casters, die lernen (Bard, Sorcerer, Warlock …), können sie beim Erstellen
+  und beim Stufenaufstieg lernen.
+
+Der Grad bleibt begrenzt: Ein Charakter wählt nur Zauber, deren Grad er
+wirken kann.
+
+```json
+"spellList": [
+  { "name": "Grimoire des Wärters",
+    "spells": ["Flüsternde Wände", "Alarm", "Hold Person", "Silence"],
+    "entries": ["Zauber aus Grimms Notizbuch."] }
+]
+```
+
+| Feld      | Bedeutung                                                              |
+|-----------|------------------------------------------------------------------------|
+| `name`    | Pflicht; über diesen Namen verweisen andere Einträge auf die Liste      |
+| `spells`  | Zaubernamen, offiziell oder eigen; `"Name\|Quelle"` geht auch          |
+| `entries` | Beschreibung (optional)                                                |
+
+**Wer eine Liste freischaltet:** jeder Eintrag mit `spellLists`, einer Liste
+von Spell-Listen-Namen:
+
+```json
+{ "name": "Grimoire des Wärters", "type": "W", "reqAttune": true,
+  "spellLists": ["Grimoire des Wärters"], "entries": [ … ] }
+```
+
+`spellLists` wirkt bei Items (solange ausgerüstet), Völkern,
+Hintergründen, Klassen, Subklassen, Klassen-Features (ab ihrer Stufe),
+Talenten und optionalen Features. Die Liste darf in derselben Datei stehen
+oder schon in deinem Homebrew sein. Auf dem Sheet steht unter **Features**,
+welche Listen ein Charakter hat und woher.
+
+---
+
+## 6. `background` und `race`: Hintergründe und Völker
+
+5etools-Form, wie in offiziellen Daten: `skillProficiencies`,
+`toolProficiencies`, `languageProficiencies`, `feats` (Hintergrund-Talent,
+z. B. `[{ "zellenbrecher|alterladen": true }]`), `ability`, `size`, `speed`,
+`darkvision`, `resist`, `entries`. Beispiele stehen in `vorlage.nsbrew`.
+
+---
+
+## 7. `class`, `subclass`, `classFeature`: Klassen
+
+### Eigene Klasse
+
+```json
+"class": [{
+  "name": "Kerkermeister",
+  "hd": { "faces": 10 },
+  "proficiency": ["str", "con"],
+  "startingProficiencies": {
+    "armor": ["light", "medium", "shield"], "weapons": ["simple", "martial"],
+    "skills": [{ "choose": { "from": ["athletics", "insight"], "count": 2 } }]
+  },
+  "subclassTitle": "Schule",
+  "subclassLevel": 3,
+  "classFeatures": [
+    { "name": "Fesselgriff", "level": 1, "entries": ["As a bonus action, …"] }
+  ],
+  "subclasses": [
+    { "name": "Schule der Peitsche", "shortName": "Peitsche",
+      "features": [{ "name": "Peitschenknall", "level": 3, "entries": ["…"] }] }
+  ],
+  "entries": ["Beschreibung der Klasse"]
+}]
+```
+
+| Feld                    | Bedeutung                                                          |
+|-------------------------|--------------------------------------------------------------------|
+| `hd`                    | Trefferwürfel, `{ "faces": 10 }` oder einfach `10`                 |
+| `proficiency`           | Rettungswürfe                                                      |
+| `startingProficiencies` | Rüstung, Waffen, Werkzeug, Fertigkeiten zur Wahl                   |
+| `spellcastingAbility`   | `int`, `wis`, `cha` … (nur Zauberklassen)                          |
+| `casterProgression`     | `full`, `half`, `1/3`, `pact`, `artificer`                         |
+| `cantripProgression`, `spellsKnownProgression`, `preparedSpells` | wie in 5etools, für die Zahl der Zauber |
+| `subclassTitle`, `subclassLevel` | Name und Stufe der Subklassen-Wahl                        |
+| `classFeatures`         | `[{ name, level, entries }]`                                       |
+| `subclasses`            | `[{ name, shortName, features: [{ name, level, entries }] }]`      |
+
+Zauber für eine eigene Klasse: In `spell` bei `classes` den Klassennamen
+eintragen, oder eine Spell-Liste über `spellLists` an die Klasse hängen.
+
+### Subklasse für eine vorhandene Klasse
+
+`subclass` hängt eine neue Subklasse an eine offizielle oder eigene Klasse.
+`className` ist Pflicht.
+
+```json
+"subclass": [{
+  "name": "Way of the Iron Chain", "shortName": "Iron Chain", "className": "Monk",
+  "features": [
+    { "name": "Chain Strike", "level": 3, "entries": ["…"] },
+    { "name": "Binding Flurry", "level": 6, "entries": ["…"] }
+  ]
+}]
+```
+
+Optional: `spellcastingAbility` und `casterProgression` (Subklassen wie
+Eldritch Knight), `additionalSpells` wie in 5etools, `spellLists`.
+
+### Einzelnes Klassen-Feature
+
+`classFeature` gibt einer Klasse ein zusätzliches Feature ab einer Stufe:
+
+```json
+"classFeature": [
+  { "name": "Kerkerkunde", "className": "Rogue", "level": 3, "entries": ["…"] }
+]
+```
+
+Ohne `className` erhält **jeder** Charakter das Feature ab der Stufe.
+
+### 5etools-Klassen
+
+Klassen und Subklassen in 5etools-Form (Feature-Verweise wie
+`"Fesselgriff|Kerkermeister||1"` in `classFeatures`, `subclassFeatures`,
+Features in eigenen Listen `classFeature` und `subclassFeature`) setzt der
+Import selbst zusammen. Fehlt ein verwiesenes Feature, steht das unter
+„Hinweise".
+
+---
+
+## 8. `feat`: Talente
+
+```json
+"feat": [{
+  "name": "Zellenbrecher",
+  "category": "O",
+  "toolProficiencies": [{ "thieves' tools": true }],
+  "entries": ["You gain proficiency with thieves' tools.", "…"]
+}]
+```
+
+| Feld                | Beispiel                                           | Bedeutung                     |
+|---------------------|----------------------------------------------------|-------------------------------|
+| `category`          | `O` Origin, `G` General, `FS` Fighting Style, `EB` Epic Boon | Art (2024-Regeln)  |
+| `prerequisite`      | `[{ "level": 4 }]`, `[{ "ability": [{ "str": 13 }] }]` | Voraussetzung             |
+| `ability`           | `[{ "str": 1 }]` oder `[{ "choose": { "from": ["str", "dex"] } }]` | Attributserhöhung |
+| `repeatable`        | `true`                                             | mehrfach wählbar              |
+| `skillProficiencies`, `toolProficiencies`, `languageProficiencies` | wie in 5etools | Übungen |
+| `additionalSpells`  | wie in 5etools                                     | feste oder wählbare Zauber    |
+| `spellLists`        | `["Grimoire des Wärters"]`                         | Spell-Liste freischalten       |
+
+Talente erscheinen bei der Talent-Wahl (Hintergrund, Attributserhöhung) in
+beiden Regel-Ausgaben.
+
+---
+
+## 9. `optionalfeature`: optionale Features
+
+Eldritch Invocations, Manöver, Metamagie, Kampfstile und Ähnliches.
+`featureType` ist Pflicht und entscheidet, wo das Feature zur Wahl steht:
+
+| Code   | Art                        | Code   | Art                          |
+|--------|----------------------------|--------|------------------------------|
+| `EI`   | Eldritch Invocation        | `FS:F` | Fighting Style (Fighter)     |
+| `PB`   | Pact Boon                  | `FS:P` | Fighting Style (Paladin)     |
+| `MV:B` | Maneuver (Battle Master)   | `FS:R` | Fighting Style (Ranger)      |
+| `MM`   | Metamagic                  | `FS:B` | Fighting Style (Bard)        |
+| `AI`   | Artificer Infusion         | `AS`   | Arcane Shot                  |
+| `ED`   | Elemental Discipline       | `RN`   | Rune (Rune Knight)           |
+
+```json
+"optionalfeature": [{
+  "name": "Kettenruf",
+  "featureType": ["EI"],
+  "prerequisite": [{ "level": { "level": 5, "class": { "name": "Warlock" } } }],
+  "entries": ["You can cast {@spell hold person} once using a warlock spell slot. …"]
+}]
+```
+
+`prerequisite` kann auch Freitext tragen:
+`[{ "otherSummary": { "entry": "Pact of the Chain" } }]`.
+
+---
+
+## 10. `handout`: Handouts
+
+Briefe, Inschriften, Karten, Bilder: alles, was die Spieler am Spieltisch zu
+sehen bekommen sollen. Handouts landen in deiner **geheimen DM-Sammlung**.
+Spieler sehen sie erst, wenn du sie im Journal des Spieltischs unter
+„Vorbereitet" zeigst oder an einen DM-Marker hängst.
+
+```json
+"handout": [
+  { "name": "Brief des Wärters",
+    "body": "**An Grimm,**\n\ndie Lieferung kommt um Mitternacht.\n\n*— M.*",
+    "notes": "Liegt in Grimms Schreibtisch (Raum 3)." },
+  { "name": "Inschrift an der Zellentür",
+    "body": "Wer hier eintritt, gehört dem Keller.",
+    "language": "infernal" }
+]
+```
+
+| Feld       | Bedeutung                                                                 |
+|------------|---------------------------------------------------------------------------|
+| `name`     | Titel, Pflicht (`title` geht auch)                                        |
+| `body`     | Text in Markdown (`text` geht auch)                                       |
+| `image`    | Bild als `data:image/…;base64,…` oder `https://…`; ein data:-Bild wird beim Import hochgeladen |
+| `language` | Sprache, in der das Handout geschrieben ist: `dwarvish`, `elvish`, `giant`, `gnomish`, `goblin`, `halfling`, `orc`, `abyssal`, `celestial`, `draconic`, `deepspeech`, `infernal`, `primordial`, `sylvan`, `undercommon`, `druidic`, `thievescant`. Wer sie nicht spricht, sieht Fantasieschrift. |
+| `notes`    | Notiz nur für dich (wo es liegt, was es verrät)                           |
+
+Ein Handout braucht `body` oder `image`. In einer Kartendatei verweist ein
+DM-Marker mit `"ref": "Brief des Wärters"` auf ein Handout aus dieser Datei
+oder deinem Homebrew.
+
+---
+
+## 11. Prüfen
 
 Der Import zeigt vor dem Übernehmen, was er gefunden hat, und listet
-Probleme: fehlende Namen, doppelte Einträge, unbekannte Werte bei `token` oder
-`disposition`, Listen, die nicht unterstützt werden. Nichts wird gespeichert,
-bevor du bestätigst.
+Probleme: fehlende Namen, doppelte Einträge, Subklassen ohne Klasse,
+optionale Features ohne `featureType`, unbekannte Werte bei `token`,
+`disposition` oder `language`, Listen, die nicht unterstützt werden. Nichts
+wird gespeichert, bevor du bestätigst.
 
 Ohne App prüft das Hilfsskript aus dem Ordner `kartenformat` eine Datei mit
 denselben Regeln und meldet zusätzlich Angriffe ohne würfelbare Tags:
-`python nsmap.py check meine.homebrew.json`.
+`python nsmap.py check abenteuer.nsbrew`.
 
 Im Homebrew-Editor zeigt jeder Eintrag zusätzlich Hinweise, wenn etwas fehlt,
 das Sheet oder Spieltisch brauchen (zum Beispiel HP oder CR bei Monstern).
 
-**Datei speichern** auf der Homebrew-Seite schreibt dein ganzes Homebrew in
-eine Datei in diesem Format, zum Sichern oder Weitergeben.
+**Datei speichern** auf der Homebrew-Seite schreibt dein ganzes Homebrew als
+`homebrew.nsbrew`, zum Sichern oder Weitergeben.
 
 ---
 
-## 6. Andere Formate umwandeln
+## 12. Andere Formate umwandeln
 
 Das Import-Fenster erkennt das Format selbst. Neben dieser Datei und
 5etools-Homebrew nimmt es:

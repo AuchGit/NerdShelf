@@ -927,7 +927,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ul>
     <li><b>Spieler-Tokens:</b> im Panel <span class="ui">👤 Tokens</span> gezielt für ein Mitglied oder für alle auf einmal. Sie sind fest mit dem Charakter verbunden.</li>
     <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter Monster suchen und anklicken — Name, Trefferpunkte und Größe kommen aus dem Statblock. Danach klickst du auf das Feld, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Alternativ eine 5e.tools-Bestiary-Adresse einfügen.</li>
-    <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew importieren</span> im selben Panel übernimmt NPCs, Monster, Items und Zauber in dein Homebrew — aus einer <a href="#dnd-homebrew">Homebrew-Datei</a>, einem Foundry-Export oder einem eingefügten Statblock-Text; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
+    <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew importieren</span> im selben Panel übernimmt NPCs, Monster, Items, Zauber, Handouts und alles andere, was es im Homebrew gibt — aus einer <a href="#dnd-homebrew">Homebrew-Datei</a>, einem Foundry-Export oder einem eingefügten Statblock-Text; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
     <li><b>Gegenstände und Zauber verschenken:</b> in denselben Panel-Reitern suchen und einem Charakter zuweisen — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
     <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen.</li>
     <li><b>Doppelklick</b> auf ein Monster-Token öffnet dessen Statblock als schwebendes Fenster — mehrere gleichzeitig möglich. Auch die Zauber im Statblock werden mit vollen Daten angezeigt, nicht nur als Namensliste.</li>
@@ -957,7 +957,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Stichpunkt</b></td><td>Eine Zeile zum Abhaken: „Geruch nach Rauch erwähnen“.</td></tr>
       <tr><td class="k"><b>Beschreibung</b></td><td>Überschrift und Vorlesetext für dich.</td></tr>
       <tr><td class="k"><b>Wurf</b></td><td><span class="ui">Fertigkeit</span>, <span class="ui">Attribut-Check</span>, <span class="ui">Save</span> (jeweils mit DC) oder freie <span class="ui">Würfel</span>. <span class="ui">Anfordern</span> schickt die Aufforderung an alle am Tisch oder an einen Charakter, gewürfelt wird mit dem richtigen Bonus des Charakters. Das Feld „Wofür?“ siehst nur du, die Spieler sehen nur die Probe. <span class="ui">Würfeln</span> wirft freie Würfel, etwa Fallenschaden.</td></tr>
-      <tr><td class="k"><b>Brief / Bild</b></td><td>Text mit Formatierung, Ingame-Sprache und Bild. Er bleibt geheim, bis du <span class="ui">Zeigen</span> drückst: Dann erscheint er bei allen und landet im Journal, wo die Spieler ihn später nachlesen. <span class="ui">Ansehen</span> öffnet ihn nur für dich.</td></tr>
+      <tr><td class="k"><b>Brief / Bild</b></td><td>Text mit Formatierung, Ingame-Sprache und Bild. Er bleibt geheim, bis du <span class="ui">Zeigen</span> drückst: Dann erscheint er bei allen und landet im Journal, wo die Spieler ihn später nachlesen. <span class="ui">Ansehen</span> öffnet ihn nur für dich. Einen vorbereiteten Handout aus deinem Homebrew holst du über <span class="ui">Aus Homebrew übernehmen…</span>.</td></tr>
       <tr><td class="k"><b>Journal-Eintrag</b></td><td>Verweist auf einen vorhandenen Journal-Eintrag; <span class="ui">Zeigen</span> blendet ihn bei allen ein.</td></tr>
       <tr><td class="k"><b>Item</b></td><td>Ein Item aus Kompendium oder Homebrew. <span class="ui">Zeigen</span> blendet bei den Spielern eine Karte mit <span class="ui">Nehmen</span> ein: als <span class="ui">Einzelstück</span> bekommt es, wer zuerst nimmt, bei <span class="ui">Jeder einmal</span> jeder Charakter eins. <span class="ui">Geben an…</span> legt es direkt ins Inventar eines Charakters.</td></tr>
       <tr><td class="k"><b>NPC / Monster</b></td><td>Ein Statblock aus Kompendium oder Homebrew, mit Anzahl und Notiz. <span class="ui">Token setzen</span>, dann auf ein Feld klicken; für mehrere einfach wiederholen.</td></tr>
@@ -1061,7 +1061,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Journal &amp; Handouts</h3>
   <ul>
     <li><b>Spielleitung:</b> Bild hochladen, Titel und Notizen dazu, dann <span class="ui">Allen zeigen</span> — es erscheint bei allen als großes, verschiebbares Fenster. Der Eintrag bleibt danach im Journal.</li>
-    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe, die erst später auftauchen, legst du in einen <a href="#dnd-vtt-marker">DM-Marker</a>; beim Zeigen kommen sie ins Journal.</li>
+    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe und Bilder, die erst später auftauchen, legst du als <b>Handout</b> in dein <a href="#dnd-homebrew">Homebrew</a> (oder bringst sie per Homebrew-Datei mit). Sie stehen nur bei dir im Journal unter <span class="ui">Vorbereitet</span>: <span class="ui">Ansehen</span> öffnet sie nur für dich, <span class="ui">Zeigen</span> blendet sie bei allen ein und legt sie ins Journal, <span class="ui">Ins Journal</span> legt sie ab, ohne sie einzublenden. Nach Änderungen im Homebrew lädt <span class="ui">↻</span> die Liste neu.</li>
+    <li><b>An einen Ort binden:</b> Soll ein Brief erst auftauchen, wenn jemand die Schublade öffnet, legst du ihn in einen <a href="#dnd-vtt-marker">DM-Marker</a>; <span class="ui">Aus Homebrew übernehmen…</span> füllt das Handout dort aus deiner Sammlung. Beim Zeigen kommt es ins Journal.</li>
     <li><b>Spieler:</b> können frühere Handouts jederzeit über <span class="ui">Ansehen</span> für sich öffnen. Schließen blendet nur bei ihnen aus; die Spielleitung beendet es mit <span class="ui">Für alle beenden</span> für alle.</li>
     <li><b>Text mit Formatierung:</b> Fett, kursiv, Überschriften, Listen, Zitate und Links über eine Werkzeugleiste — keine Sonderzeichen-Syntax nötig.</li>
     <li><b>Ingame-Sprachen:</b> Mit dem 🗣-Menü markierst du eine Textstelle als Passage in einer Sprache. Spieler, deren Charakter diese Sprache nicht beherrscht, sehen dort <span class="term" data-def="Der Text wird für Unkundige in eine unleserliche Fantasieschrift verwandelt — die Länge bleibt erhalten, der Inhalt nicht lesbar.">Fantasieschrift</span>. Die Spielleitung liest immer alles.</li>
@@ -1115,12 +1116,16 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <tbody>
       <tr><td class="k"><b>Items</b></td><td>Waffen, Rüstung, magische Gegenstände — in den Item-Auswahllisten und im Inventar.</td></tr>
       <tr><td class="k"><b>Spells</b></td><td>Zauber aller Grade — in den Zauber-Auswahllisten der zugewiesenen Klassen.</td></tr>
-      <tr><td class="k"><b>Spell-Listen</b></td><td>Zauber-Sammlungen, die die wählbaren Zauber erweitern — direkt einem Charakter zugeordnet oder an ein Volk, einen Hintergrund, ein Feature oder ein Item gehängt.</td></tr>
+      <tr><td class="k"><b>Spell-Listen</b></td><td>Zauber-Sammlungen, die die wählbaren Zauber erweitern: Wer vorbereitet, sieht sie beim Vorbereiten, wer lernt, kann sie beim Erstellen und Aufstieg lernen. Direkt einem Charakter zugeordnet oder an ein Volk, einen Hintergrund, eine Klasse, eine Subklasse, ein Feature, ein Talent, ein optionales Feature oder ein Item gehängt (Items wirken, solange sie ausgerüstet sind).</td></tr>
       <tr><td class="k"><b>Backgrounds</b></td><td>Hintergründe samt Fertigkeiten, Werkzeugen und Sprachen.</td></tr>
       <tr><td class="k"><b>Races</b></td><td>Völker mit Attributsboni, Bewegungsrate, Übungen, gewährten Zaubern und Merkmalen.</td></tr>
       <tr><td class="k"><b>Klassen</b></td><td>Eigene Klassen mit Trefferwürfel, Übungen, Zauber-Progression, Features pro Stufe und Subklassen — wählbar bei Erstellung, Multiclass und Aufstieg.</td></tr>
+      <tr><td class="k"><b>Subklassen</b></td><td>Neue Subklassen für offizielle oder eigene Klassen, mit Features pro Stufe — erscheinen bei der Subklassen-Wahl der Klasse.</td></tr>
       <tr><td class="k"><b>Creatures</b></td><td>Monster und NPCs — im VTT als Statblock und als Token nutzbar.</td></tr>
       <tr><td class="k"><b>Features</b></td><td>Klassen-, Subklassen- und Volks-Merkmale — wirken auf Bogen und Spieltisch (Aktionen, Zusatzeffekte, Ressourcen).</td></tr>
+      <tr><td class="k"><b>Talente</b></td><td>Eigene Feats mit Kategorie, Voraussetzungen und Attributserhöhung — bei der Talent-Wahl für Hintergrund und Aufstieg.</td></tr>
+      <tr><td class="k"><b>Optionale Features</b></td><td>Eldritch Invocations, Manöver, Metamagie, Kampfstile und Ähnliches — dort zur Wahl, wo die Klasse solche Features wählen lässt.</td></tr>
+      <tr><td class="k"><b>Handouts</b></td><td>Briefe, Inschriften und Bilder für den Spieltisch, auf Wunsch in einer Ingame-Sprache. Sie bleiben geheim, bis du sie im <a href="#dnd-vtt-wuerfel">Journal</a> zeigst.</td></tr>
     </tbody>
   </table></div>
 
@@ -1150,8 +1155,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Quelle</th><th>Was übernommen wird</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>NerdShelf-Homebrew-Datei</b></td><td>NPCs, Monster, Items, Zauber, Hintergründe und Völker, samt Token-Bildern und Haltung.</td></tr>
-      <tr><td class="k"><b>5etools-Homebrew</b></td><td>Fertige Homebrew-Dateien aus dem 5etools-Umfeld (.json).</td></tr>
+      <tr><td class="k"><b>NerdShelf-Homebrew-Datei</b></td><td>Alles, was es im Homebrew gibt (.nsbrew): NPCs und Monster samt Token-Bildern und Haltung, Items, Zauber, Spell-Listen, Hintergründe, Völker, Klassen, Subklassen, Klassen-Features, Talente, optionale Features und Handouts.</td></tr>
+      <tr><td class="k"><b>5etools-Homebrew</b></td><td>Fertige Homebrew-Dateien aus dem 5etools-Umfeld (.json), auch mit Klassen und Subklassen.</td></tr>
       <tr><td class="k"><b>Foundry VTT</b></td><td>Exportierte NPCs und Items (im Kontextmenü <b>Export Data</b> bzw. <b>Daten exportieren</b>) oder Kompendium-Dateien älterer Foundry-Versionen (.db). Angriffe werden aus den Werten berechnet, Zauber zu einem Zauberblock zusammengefasst. Spielercharaktere werden übersprungen.</td></tr>
       <tr><td class="k"><b>Statblock-Text</b></td><td>Statblöcke und magische Items, kopiert aus PDF, Website, D&amp;D Beyond oder Homebrewery — englisch oder deutsch, im Stil von 2014 oder 2024, auch mehrere hintereinander.</td></tr>
     </tbody>
@@ -1165,7 +1170,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Ein Eintrag lässt sich auf <b>öffentlich</b> stellen; dann finden ihn andere über <span class="ui">Library</span>.</li>
     <li><span class="ui">Widerrufen</span> nimmt einen Token zurück — bisherige Empfänger verlieren den Zugriff auf Aktualisierungen.</li>
     <li><span class="ui">Duplizieren</span> legt eine Kopie an, praktisch für Varianten.</li>
-    <li><span class="ui">Datei speichern</span> schreibt dein Homebrew in eine <span class="term" data-def="JSON-Datei im Aufbau einer 5etools-Homebrew-Datei (Listen monster, item, spell, background, race), optional mit Token-Bildern und Haltung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span>, zum Sichern oder Weitergeben; einlesen kannst du sie über <span class="ui">Importieren</span>. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
+    <li><span class="ui">Datei speichern</span> schreibt dein ganzes Homebrew in eine <span class="term" data-def="NerdShelf-Homebrew-Datei (.nsbrew): JSON im Aufbau einer 5etools-Homebrew-Datei mit Listen für jede Homebrew-Art (monster, item, spell, spellList, background, race, class, subclass, classFeature, feat, optionalfeature, handout), optional mit Token-Bildern und Haltung für NPCs. Fertige 5etools-Homebrew-Dateien passen ebenfalls.">Homebrew-Datei</span> (.nsbrew), zum Sichern oder Weitergeben; einlesen kannst du sie über <span class="ui">Importieren</span>. Das Format mit Vorlage beschreibt der Ordner „homebrew-format“ im Quellcode-Repository.</li>
   </ul>
 
   <div class="note"><span class="lbl">Für Bastler</span>

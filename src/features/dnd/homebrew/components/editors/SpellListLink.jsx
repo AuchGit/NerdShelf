@@ -3,7 +3,8 @@
 // Wiederverwendbarer Block für JEDEN Homebrew-Editor (Rasse, Background,
 // Feature, Item): welche Homebrew-Spell-Listen hängen an diesem Eintrag?
 //
-// Gespeichert wird als `spellListIds: [<local_id>]`. Wer den Eintrag hat
+// Gespeichert wird als `spellListIds: [<local_id>]` — aus Dateien importierte
+// Einträge nennen die Liste per Namen, das zählt genauso. Wer den Eintrag hat
 // (Rasse gewählt, Background gewählt, Feature aktiv, Item ausgerüstet),
 // bekommt die Zauber der verknüpften Listen zusätzlich zur Auswahl —
 // siehe character-builder/lib/characterSpellLists.js.
@@ -23,10 +24,12 @@ export default function SpellListLink({ value, onChange, whatHasIt = 'diesen Ein
   }, [])
 
   const selected = Array.isArray(value) ? value.map(String) : []
-  const toggle = (id) => {
-    const key = String(id)
-    onChange(selected.includes(key)
-      ? selected.filter(x => x !== key)
+  const low = (v) => String(v ?? '').trim().toLowerCase()
+  const isOn = (l) => selected.some(x => x === String(l?._localMeta?.id) || low(x) === low(l?.name))
+  const toggle = (l) => {
+    const key = String(l?._localMeta?.id)
+    onChange(isOn(l)
+      ? selected.filter(x => x !== key && low(x) !== low(l?.name))
       : [...selected, key])
   }
 
@@ -44,9 +47,9 @@ export default function SpellListLink({ value, onChange, whatHasIt = 'diesen Ein
           {lists.map(l => {
             const id = String(l?._localMeta?.id || '')
             if (!id) return null
-            const on = selected.includes(id)
+            const on = isOn(l)
             return (
-              <button key={id} type="button" onClick={() => toggle(id)}
+              <button key={id} type="button" onClick={() => toggle(l)}
                 title={`${(l.spells || []).length} Zauber`}
                 style={on ? ek.chipOn : ek.chip}>
                 {l.name} ({(l.spells || []).length})
