@@ -32,6 +32,7 @@ import { WALL_TYPES, wallPeekFt, fogModeOf } from '../lib/constants';
 import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, getLevelOverview, VTT_PREFS_EVENT } from '../lib/vttPrefs';
 import { relayFullUrl } from '../lib/mapStorage';
 import { carveOpenings } from '../lib/wallCarve';
+import { DRAG_MIME, takeDragPayload } from '../lib/dragPayload';
 import { fiveEDistanceFt, rulerMoveFt, climbMapFor, climbStepFt, darkenColor, loopWallIds, planarFaces, seeThroughCentroids, sameSideOfSeg, terrainHeightAt, projectOnSeg, distPointToSeg, perpDistance, offsetSightWall } from '../lib/wallGeometry';
 import { computeCharacter } from '../../character-builder/lib/rulesEngine';
 
@@ -1363,6 +1364,28 @@ export class VttRenderer {
     const onCtx = (e) => e.preventDefault(); // suppress native menu; we use our own
     canvas.addEventListener('wheel', onWheel, { passive: false });
     canvas.addEventListener('contextmenu', onCtx);
+    // Monster aus dem Kompendium auf die Karte ziehen (nur Spielleitung). Auf
+    // dem Eltern-Element, damit Overlays über dem Canvas das Loslassen nicht
+    // schlucken; die Position wird auf den Canvas umgerechnet.
+    const dropHost = canvas.parentElement || canvas;
+    const isOurDrag = (e) => Array.from(e.dataTransfer?.types || []).includes(DRAG_MIME) && getState().session.role === 'dm';
+    const onDragOver = (e) => {
+      if (!isOurDrag(e)) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+    };
+    const onDrop = (e) => {
+      if (!isOurDrag(e)) return;
+      e.preventDefault();
+      const monster = takeDragPayload();
+      if (!monster) return;
+      const r = canvas.getBoundingClientRect();
+      const pos = this.viewport.toMap(e.clientX - r.left, e.clientY - r.top);
+      A.placeTokenFromStatblock(monster, pos.x, pos.y);
+      this._dirty = true;
+    };
+    dropHost.addEventListener('dragover', onDragOver);
+    dropHost.addEventListener('drop', onDrop);
     // Jede Zeiger-Aktion auf der Karte kann etwas Sichtbares ändern (Hover,
     // Vorschauen, Pinsel, Drag) → neu zeichnen. In Ruhe bleibt der Canvas still.
     const onAny = () => { this._dirty = true; };
@@ -1432,6 +1455,8 @@ export class VttRenderer {
     this.removeInput = () => {
       canvas.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onCtx);
+      dropHost.removeEventListener('dragover', onDragOver);
+      dropHost.removeEventListener('drop', onDrop);
       for (const ev of ['pointermove', 'pointerdown', 'pointerup', 'pointerleave']) canvas.removeEventListener(ev, onAny);
       window.removeEventListener('keydown', kd);
       window.removeEventListener('keyup', ku);

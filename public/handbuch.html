@@ -359,6 +359,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-vtt">VTT — Einstieg</a>
     <a href="#dnd-vtt-dm">VTT — Karten &amp; Werkzeuge</a>
     <a href="#dnd-vtt-marker">VTT — DM-Marker</a>
+    <a href="#dnd-vtt-kompendium">VTT — Kompendium</a>
     <a href="#dnd-vtt-spieler">VTT — Am Tisch spielen</a>
     <a href="#dnd-vtt-wuerfel">VTT — Würfel, Initiative, Journal</a>
     <a href="#dnd-vtt-technik">VTT — Einstellungen &amp; Verbindung</a>
@@ -828,7 +829,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k">⚙ <b>Grid · Fog · Licht</b></td><td>SL</td><td>Raster, Nebel des Krieges, Beleuchtung der aktiven Karte</td></tr>
       <tr><td class="k">🪜 <b>Ebenen</b></td><td>SL</td><td>Stockwerke und deren Verbindungen</td></tr>
       <tr><td class="k">👤 <b>Tokens</b></td><td>SL</td><td>Token setzen — für einzelne Mitglieder oder alle</td></tr>
-      <tr><td class="k">🐉 <b>Kompendium</b></td><td>SL</td><td>Monster, Gegenstände und Zauber suchen, setzen oder verschenken</td></tr>
+      <tr><td class="k">🐉 <b>Kompendium</b></td><td>SL</td><td>Monster, Items, Spells, Handouts und Regeln nachschlagen; Monster setzen, Items und Spells verschenken, Handouts zeigen — siehe <a href="#dnd-vtt-kompendium">Kompendium</a></td></tr>
       <tr><td class="k">⚔ <b>Initiative</b></td><td>SL</td><td>Kampfreihenfolge aufbauen und Züge weiterschalten</td></tr>
       <tr><td class="k">📜 <b>Charakter</b></td><td>Spieler</td><td>Kampfwerte des eigenen Charakters</td></tr>
       <tr><td class="k">✦ <b>Zauber</b></td><td>Spieler</td><td>Zauberliste mit Wirken und Slot-Verbrauch</td></tr>
@@ -852,7 +853,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <h3>Karten</h3>
   <ol class="steps">
-    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit. Karten, die Claude für dich gebaut hat, stehen in der Desktop-App darunter unter <span class="ui">Von Claude</span> — siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</li>
+    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit. Karten, die Claude für dich gebaut hat, stehen in der Desktop-App darunter unter <span class="ui">Von Claude</span>; Karten, die Claude direkt für diese Kampagne gebaut hat, kommen von selbst. <span class="ui">An Claude</span> neben einer Karte gibt sie Claude zum Überarbeiten — siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</li>
     <li><b>Aktivieren.</b> Die aktive Karte ist die, auf der gespielt wird — sie erscheint bei allen.</li>
     <li><b>Sichtbar machen.</b> Zusätzlich kannst du einzelne Karten für die Spieler freigeben. Sie bekommen dann oben eine Auswahl und dürfen selbst zwischen den freigegebenen Karten blättern; die aktive ist mit <span class="ui">● aktiv</span> markiert.</li>
     <li><b>Geteilte Karten.</b> Im selben Panel kannst du die aktive Karte unter einem Namen hochladen und Karten anderer Spielleiter als eigene Kopie in deine Kampagne laden.</li>
@@ -927,9 +928,9 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Tokens setzen</h3>
   <ul>
     <li><b>Spieler-Tokens:</b> im Panel <span class="ui">👤 Tokens</span> gezielt für ein Mitglied oder für alle auf einmal. Sie sind fest mit dem Charakter verbunden.</li>
-    <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter Monster suchen und anklicken — Name, Trefferpunkte und Größe kommen aus dem Statblock. Danach klickst du auf das Feld, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Alternativ eine 5e.tools-Bestiary-Adresse einfügen.</li>
+    <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter <span class="ui">Monster</span> suchen und anklicken. Darunter öffnet sich der Statblock; <span class="ui">Auf die Karte setzen</span>, dann auf das Feld klicken, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Schneller: die Zeile direkt auf die Karte ziehen. Name, Trefferpunkte und Größe kommen aus dem Statblock. Alternativ eine 5e.tools-Bestiary-Adresse über <span class="ui">Über 5e.tools-Adresse holen…</span> einfügen. Mehr dazu unter <a href="#dnd-vtt-kompendium">Kompendium</a>.</li>
     <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew importieren</span> im selben Panel übernimmt NPCs, Monster, Items, Zauber, Handouts und alles andere, was es im Homebrew gibt — aus einer <a href="#dnd-homebrew">Homebrew-Datei</a>, einem Foundry-Export oder einem eingefügten Statblock-Text; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
-    <li><b>Gegenstände und Zauber verschenken:</b> in denselben Panel-Reitern suchen und einem Charakter zuweisen — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
+    <li><b>Gegenstände und Zauber verschenken:</b> in den Reitern <span class="ui">Items</span> und <span class="ui">Spells</span> anklicken, in der Vorschau den Charakter wählen und <span class="ui">Geben</span> — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
     <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen.</li>
     <li><b>Doppelklick</b> auf ein Monster-Token öffnet dessen Statblock als schwebendes Fenster — mehrere gleichzeitig möglich. Auch die Zauber im Statblock werden mit vollen Daten angezeigt, nicht nur als Namensliste.</li>
   </ul>
@@ -978,6 +979,37 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <p>Marker werden mit der Kampagne gespeichert und sind nur für die Spielleitung abrufbar, auch auf deinem zweiten Gerät. Fehlt der Datenbank noch die nötige Erweiterung, speichert der Spieltisch sie vorerst auf diesem Gerät und sagt dir das.</p></div>
   <div class="note tip"><span class="lbl">Vorbereiten</span>
     <p>Briefe, die noch geheim sind, gehören in einen Marker, nicht ins Journal: Das Journal können die Spieler lesen. Eine <a href="#dnd-vtt-dm">NerdShelf-Kartendatei</a> kann Marker samt NPCs und Items gleich mitbringen; das Format beschreibt der Ordner „kartenformat“ im Quellcode-Repository.</p></div>
+</section>
+
+<section id="dnd-vtt-kompendium" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons · Spieltisch</div>
+  <h2>VTT — Kompendium</h2>
+  <p class="path"><b>Spieltisch</b> <i>›</i> <b>🐉 Kompendium</b> (nur Spielleitung)</p>
+  <p class="lede">Alles zum Nachschlagen während der Sitzung an einer Stelle: Monster, Items, Spells, deine vorbereiteten Handouts und die Regeln — jeweils mit Suche, Filtern und Gruppen. Offizielles und Homebrew stehen gemischt in einer Liste; Homebrew erkennst du am kleinen <span class="ui">HB</span>.</p>
+
+  <div class="tablewrap"><table>
+    <thead><tr><th>Reiter</th><th>Filter</th><th>Klick auf eine Zeile</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><span class="ui">Monster</span></td><td>CR von–bis, Typ, Größe, Umgebung</td><td>Statblock. <span class="ui">Auf die Karte setzen</span>, dann auf ein Feld klicken — oder die Zeile gleich auf die Karte ziehen.</td></tr>
+      <tr><td class="k"><span class="ui">Items</span></td><td>Art, Seltenheit, Magisch, Attunement</td><td>Item-Karte wie im Spiel. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
+      <tr><td class="k"><span class="ui">Spells</span></td><td>Grad, Schule, Klasse, Konzentration, Ritual</td><td>Zauberbeschreibung. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
+      <tr><td class="k"><span class="ui">Handouts</span></td><td>Kategorie, Sprache, Noch nicht gezeigt</td><td>Text und Bild. <span class="ui">Zeigen</span> blendet es bei allen ein, <span class="ui">Ins Journal</span> legt es still ab, <span class="ui">Groß ansehen</span> öffnet es nur für dich.</td></tr>
+      <tr><td class="k"><span class="ui">Regeln</span></td><td>—</td><td>Der Regeltext zu Zuständen, Aktionen im Kampf, Varianten und Krankheiten.</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>Suchen und filtern</h3>
+  <ul>
+    <li><b>Suche:</b> findet Namen; bei Handouts und Regeln auch Wörter im Text.</li>
+    <li><span class="ui">Filter</span> klappt die Filter des Reiters auf, die Zahl daneben zeigt, wie viele gerade wirken. Dazu kommen <span class="ui">Nur Favoriten</span> und, sobald es mehr als eine Quelle gibt, <span class="ui">Herkunft</span> (zum Beispiel <span class="ui">Nur offiziell</span>, <span class="ui">Nur Homebrew</span> oder ein bestimmtes Quellbuch). <span class="ui">Filter zurücksetzen</span> nimmt alle wieder weg.</li>
+    <li><span class="ui">Gruppen</span> ordnet die Liste in aufklappbare Abschnitte, etwa Monster nach CR oder Typ, Items nach Seltenheit, Spells nach Grad, Handouts nach Kategorie. <span class="ui">A–Z (ohne Gruppen)</span> zeigt eine einzige Liste. <span class="ui">Sortierung</span> sortiert innerhalb der Gruppen nach Name oder Wert.</li>
+  </ul>
+
+  <h3>Favoriten und zuletzt benutzt</h3>
+  <p>Der Stern ☆ am Ende einer Zeile merkt einen Eintrag als Favorit. Favoriten stehen oben im Abschnitt <span class="ui">Favoriten</span> und gelten für dein Konto, also auch auf deinem zweiten Gerät. Darunter zeigt <span class="ui">Zuletzt benutzt</span>, was du zuletzt gesetzt, gegeben oder gezeigt hast (auf diesem Gerät). Beide Abschnitte verschwinden, solange du suchst.</p>
+
+  <div class="note tip"><span class="lbl">Handouts schnell finden</span>
+    <p>Gib deinen Handouts im <a href="#dnd-homebrew">Homebrew-Editor</a> eine <span class="ui">Kategorie</span>, etwa einen Akt, einen Ort oder „Briefe“. Hier und im Journal unter <span class="ui">Vorbereitet</span> stehen sie dann danach gruppiert; der Filter <span class="ui">Noch nicht gezeigt</span> blendet alles aus, was schon im Journal liegt.</p></div>
 </section>
 
 <section id="dnd-vtt-spieler" data-c="dnd">
@@ -1062,7 +1094,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Journal &amp; Handouts</h3>
   <ul>
     <li><b>Spielleitung:</b> Bild hochladen, Titel und Notizen dazu, dann <span class="ui">Allen zeigen</span> — es erscheint bei allen als großes, verschiebbares Fenster. Der Eintrag bleibt danach im Journal.</li>
-    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe und Bilder, die erst später auftauchen, legst du als <b>Handout</b> in dein <a href="#dnd-homebrew">Homebrew</a> (oder bringst sie per Homebrew-Datei mit). Sie stehen nur bei dir im Journal unter <span class="ui">Vorbereitet</span>: <span class="ui">Ansehen</span> öffnet sie nur für dich, <span class="ui">Zeigen</span> blendet sie bei allen ein und legt sie ins Journal, <span class="ui">Ins Journal</span> legt sie ab, ohne sie einzublenden. Nach Änderungen im Homebrew lädt <span class="ui">↻</span> die Liste neu.</li>
+    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe und Bilder, die erst später auftauchen, legst du als <b>Handout</b> in dein <a href="#dnd-homebrew">Homebrew</a> (oder bringst sie per Homebrew-Datei mit). Sie stehen nur bei dir im Journal unter <span class="ui">Vorbereitet</span>: <span class="ui">Ansehen</span> öffnet sie nur für dich, <span class="ui">Zeigen</span> blendet sie bei allen ein und legt sie ins Journal, <span class="ui">Ins Journal</span> legt sie ab, ohne sie einzublenden. Die Liste ist nach der Kategorie der Handouts gruppiert und lässt sich durchsuchen; mehr Filter bietet das <a href="#dnd-vtt-kompendium">Kompendium</a> im Reiter <span class="ui">Handouts</span>. Nach Änderungen im Homebrew lädt <span class="ui">↻</span> die Liste neu.</li>
     <li><b>An einen Ort binden:</b> Soll ein Brief erst auftauchen, wenn jemand die Schublade öffnet, legst du ihn in einen <a href="#dnd-vtt-marker">DM-Marker</a>; <span class="ui">Aus Homebrew übernehmen…</span> füllt das Handout dort aus deiner Sammlung. Beim Zeigen kommt es ins Journal.</li>
     <li><b>Spieler:</b> können frühere Handouts jederzeit über <span class="ui">Ansehen</span> für sich öffnen. Schließen blendet nur bei ihnen aus; die Spielleitung beendet es mit <span class="ui">Für alle beenden</span> für alle.</li>
     <li><b>Text mit Formatierung:</b> Fett, kursiv, Überschriften, Listen, Zitate und Links über eine Werkzeugleiste — keine Sonderzeichen-Syntax nötig.</li>
@@ -1126,7 +1158,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Features</b></td><td>Klassen-, Subklassen- und Volks-Merkmale — wirken auf Bogen und Spieltisch (Aktionen, Zusatzeffekte, Ressourcen).</td></tr>
       <tr><td class="k"><b>Talente</b></td><td>Eigene Feats mit Kategorie, Voraussetzungen und Attributserhöhung — bei der Talent-Wahl für Hintergrund und Aufstieg.</td></tr>
       <tr><td class="k"><b>Optionale Features</b></td><td>Eldritch Invocations, Manöver, Metamagie, Kampfstile und Ähnliches — dort zur Wahl, wo die Klasse solche Features wählen lässt.</td></tr>
-      <tr><td class="k"><b>Handouts</b></td><td>Briefe, Inschriften und Bilder für den Spieltisch, auf Wunsch in einer Ingame-Sprache. Sie bleiben geheim, bis du sie im <a href="#dnd-vtt-wuerfel">Journal</a> zeigst.</td></tr>
+      <tr><td class="k"><b>Handouts</b></td><td>Briefe, Inschriften und Bilder für den Spieltisch, auf Wunsch in einer Ingame-Sprache. Sie bleiben geheim, bis du sie im <a href="#dnd-vtt-wuerfel">Journal</a> zeigst. Mit einer <span class="ui">Kategorie</span> (etwa „Akt 1“ oder „Briefe“) findest du sie am Tisch schneller.</td></tr>
     </tbody>
   </table></div>
 
@@ -1245,7 +1277,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Ab dem nächsten Chat ist NerdShelf in Claude dabei. Sobald Claude die Erweiterung einmal gestartet hat, zeigt der Kasten in den Einstellungen <span class="ui">Verbunden.</span></li>
   </ol>
   <div class="note tip"><span class="lbl">Immer aktuell</span>
-    <p>Anleitung, Dateiformate und Prüfregeln bringt NerdShelf bei jedem Start auf den neuesten Stand. Nach einem Update arbeitet Claude also automatisch mit den neuen Möglichkeiten — die Erweiterung installierst du nur einmal. Nur falls ein Update eine neuere Erweiterung mitbringt, sagt dir das der Kasten; dann einmal <span class="ui">Erweiterung neu installieren</span>.</p></div>
+    <p>Anleitung, Dateiformate und Prüfregeln bringt NerdShelf bei jedem Start auf den neuesten Stand. Nach einem Update arbeitet Claude also automatisch mit den neuen Möglichkeiten, auch in einem schon offenen Chat — die Erweiterung installierst du nur einmal. Fehlt nach einem Update trotzdem etwas Neues, Claude Desktop einmal ganz beenden und neu starten. Nur falls ein Update eine neuere Erweiterung mitbringt, sagt dir das der Kasten; dann einmal <span class="ui">Erweiterung neu installieren</span>.</p></div>
 
   <h3>Was du Claude sagen kannst</h3>
   <p>Schreib einfach, was du vorhast — Claude holt sich die Anleitung selbst und fragt nach, wenn etwas fehlt.</p>
@@ -1258,17 +1290,30 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Karte bauen</b></td><td>Beschreib die Karte. Claude zeichnet sie und richtet Ebenen, Wände, Türen, Fenster, Lichter, Treppen und auf Wunsch <a href="#dnd-vtt-marker">DM-Marker</a> ein. Dafür braucht Claude die Code-Ausführung, die du in den Einstellungen von Claude einschaltest.</td></tr>
       <tr><td class="k"><b>Eigenes Kartenbild</b></td><td>Bild mit <span class="ui">Bilder-Ordner</span> in den Ordner legen und Claude sagen, welches. Claude sieht es sich an und richtet Raster, Wände, Türen und Licht dazu ein — das geht auch ohne Code-Ausführung.</td></tr>
       <tr><td class="k"><b>Umwandeln</b></td><td>Statblock-Text, Foundry- oder Universal-VTT-Daten einfügen; Claude macht NerdShelf-Dateien daraus.</td></tr>
+      <tr><td class="k"><b>In einer Kampagne arbeiten</b></td><td>„Was weißt du über meine Kampagne …?“ — Claude liest die Kampagnen, die du leitest: Spieler, Charaktere mit Klasse, Stufe, HP und AC, Karten mit Ebenen und Markern. Karten und Homebrew baut Claude dann passend zur Gruppe und schickt sie direkt in diese Kampagne.</td></tr>
+      <tr><td class="k"><b>Kampagne anlegen</b></td><td>„Leg eine Kampagne ‚Der alte Laden‘ an“ — die Kampagne erscheint unter <a href="#dnd-campaigns">Campaigns</a>, du bist die Spielleitung.</td></tr>
+      <tr><td class="k"><b>Karte ändern</b></td><td>„Bau in der Taverne einen Keller ein“ — Claude holt die vorhandene Karte, ändert sie und schickt sie zurück. Siehe unten.</td></tr>
     </tbody>
   </table></div>
-  <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span> und <span class="ui">Umwandeln</span>.</p>
+  <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span>, <span class="ui">Umwandeln</span>, <span class="ui">In Kampagne arbeiten</span> und <span class="ui">Karte ändern</span>.</p>
 
   <h3>Was Claude schickt</h3>
   <p>Fertige Dateien kommen ohne Herunterladen bei dir an. Unten rechts erscheint dann <span class="ui">Von Claude angekommen</span> mit der Liste.</p>
   <ul>
     <li><b>Homebrew:</b> <span class="ui">Homebrew importieren</span> im Hinweis öffnet das <a href="#dnd-homebrew">Import-Fenster</a> mit allem von Claude schon ausgewählt — prüfen und <span class="ui">Übernehmen</span>. Später findest du die Dateien im Homebrew unter <span class="ui">Importieren</span> im Kasten <span class="ui">Von Claude</span>; der Knopf zeigt, wie viele warten.</li>
     <li><b>Karten:</b> übernimmt die Spielleitung im Spieltisch im Panel <span class="ui">🗺 Karten</span> unter <span class="ui">Von Claude</span> mit <span class="ui">Importieren</span> — samt Ebenen, Wänden, Lichtern und DM-Markern.</li>
+    <li><b>Für eine deiner Kampagnen:</b> Homebrew landet sofort in deinem Homebrew, sobald NerdShelf läuft. Karten kommen von selbst in die Kampagne, sobald ihr Spieltisch offen ist; ist er zu, steht im Hinweis <span class="ui">Spieltisch öffnen</span>. Claude erfährt jeweils, ob alles geklappt hat.</li>
     <li>Übernommenes räumt NerdShelf selbst beiseite. <span class="ui">Ausblenden</span> blendet nur den Hinweis aus; die Dateien bleiben im Homebrew und im Spieltisch abrufbar.</li>
   </ul>
+
+  <h3>Eine vorhandene Karte ändern</h3>
+  <ol class="steps">
+    <li>Im Spieltisch das Panel <span class="ui">🗺 Karten</span> öffnen und neben der Karte auf <span class="ui">An Claude</span> klicken. NerdShelf legt die Karte samt Vorschaubildern für Claude bereit und kopiert einen fertigen Auftrag.</li>
+    <li>In Claude einfügen und dazuschreiben, was sich ändern soll. Du kannst Claude auch einfach sagen, welche Karte welcher Kampagne es holen soll.</li>
+    <li>Claude schickt die geänderte Karte zurück. Bei offenem Spieltisch ersetzt sie die alte sofort: Ebenen, Wände, Türen, Lichter, Gelände, Treppen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben.</li>
+  </ol>
+  <div class="note"><span class="lbl">Sicherung</span>
+    <p>Vor jedem Ersetzen speichert NerdShelf den alten Stand der Karte im Arbeitsordner unter <b>Kampagnen</b> <span class="mono">›</span> <i>Name der Kampagne</i> <span class="mono">›</span> <b>frueher</b>. Mit <span class="ui">+ Kartendatei</span> holst du ihn bei Bedarf zurück; der Import fragt dann, ob er die Karte ersetzen oder als neue anlegen soll.</p></div>
 
   <h3>Der Arbeitsordner</h3>
   <p><span class="ui">Ordner öffnen</span> zeigt den Ordner, in dem Claude und NerdShelf zusammenarbeiten: <b>Dokumente</b> <span class="mono">›</span> <b>NerdShelf</b> <span class="mono">›</span> <b>Claude</b>.</p>
@@ -1277,13 +1322,15 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <tbody>
       <tr><td class="k"><b>Abenteuer</b></td><td>Eine Bibel pro Abenteuer. Die letzten 20 Stände liegen als Sicherung im Unterordner „frueher“.</td></tr>
       <tr><td class="k"><b>Bilder</b></td><td>Deine eigenen Kartenbilder für Claude.</td></tr>
-      <tr><td class="k"><b>Eingang</b></td><td>Was Claude geschickt hat. Übernommene Dateien wandern nach „erledigt“.</td></tr>
+      <tr><td class="k"><b>Eingang</b></td><td>Was Claude geschickt hat. Übernommene Dateien wandern nach „erledigt“, solche mit Fehlern nach „fehler“.</td></tr>
+      <tr><td class="k"><b>Kampagnen</b></td><td>Was Claude über deine Kampagnen wissen darf, Karten, die du mit <span class="ui">An Claude</span> bereitgelegt hast, und die Sicherungen ersetzter Karten. NerdShelf hält den Ordner selbst aktuell.</td></tr>
+      <tr><td class="k"><b>Anfragen</b></td><td>Fragen, die Claude an das laufende NerdShelf stellt, etwa „Kampagne anlegen“. Räumt sich selbst auf.</td></tr>
       <tr><td class="k"><b>Kit</b></td><td>Anleitung und Formate für Claude. NerdShelf schreibt den Ordner bei jedem Start neu — hier nichts von Hand ändern.</td></tr>
     </tbody>
   </table></div>
 
   <div class="note"><span class="lbl">Gut zu wissen</span>
-    <p>Claude sieht nur diesen Ordner und euren Chat — nicht deine Kampagnen, Charaktere oder dein Homebrew in NerdShelf. Soll Claude etwas davon kennen, beschreib es oder füge es ein.</p>
+    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist.</p>
     <p>Verbinden geht nur aus der Desktop-App. In der Web-Version gibt es an derselben Stelle einen Download der Erweiterung: Sie bringt den Stand dieser Version mit, aktualisiert sich aber nicht selbst, und was Claude schickt, importierst du von Hand aus dem Eingang-Ordner. Für das Handy gibt es Claude Desktop nicht.</p></div>
 </section>
 <section id="mtg" data-c="mtg">
@@ -1740,7 +1787,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>LAN-Direkt</b></td><td>Direkte Verbindung zum Rechner der Spielleitung im selben Netzwerk statt über die Cloud.</td></tr>
       <tr><td class="k"><b>Popout</b></td><td>Ein eigenes, immer sichtbares Fenster mit dem Charakterbogen — nur in der Desktop-App.</td></tr>
       <tr><td class="k"><b>Homebrew</b></td><td>Selbst erstellte Regelinhalte, die im Programm genauso funktionieren wie die mitgelieferten.</td></tr>
-      <tr><td class="k"><b>Kompendium</b></td><td>Das Nachschlage-Panel im Spieltisch: Monster als Token setzen, Gegenstände und Zauber an Charaktere geben.</td></tr>
+      <tr><td class="k"><b>Kompendium</b></td><td>Das Nachschlage-Panel der Spielleitung im Spieltisch: Monster als Token setzen, Gegenstände und Zauber an Charaktere geben, Handouts zeigen, Regeln nachlesen.</td></tr>
       <tr><td class="k"><b>Ideen-Pool</b></td><td>MTG: Sammelbecken ohne Obergrenze für „vielleicht später“. Zählt nicht zum Deck, fließt aber in die Wunschliste.</td></tr>
       <tr><td class="k"><b>Tags</b></td><td>MTG: Stichworte aus dem Scryfall Tagger, die beschreiben, was eine Karte tut (z.&nbsp;B. <em>ramp</em>, <em>removal</em>). In der Kartensuche und per Klick in der Vorschau als Filter nutzbar.</td></tr>
       <tr><td class="k"><b>Farbidentität</b></td><td>MTG: alle Farbsymbole einer Karte inklusive Regeltext. Im Commander-Format begrenzt der Commander damit, was ins Deck darf.</td></tr>

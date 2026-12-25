@@ -10,7 +10,14 @@
 //   Kit\        Anleitung, Formate, Vorlagen, Prüfregeln (schreibt NerdShelf)
 //   Abenteuer\  eine Bibel je Abenteuer: <kurzname>\bibel.md (+ frueher\)
 //   Eingang\    Dateien für NerdShelf (.nsbrew, .nsmap); nach dem Import → erledigt\
+//               (bzw. fehler\), mit <name>.ergebnis.json, wenn NerdShelf sie selbst übernommen hat
 //   Bilder\     eigene Kartenbilder, in Dateien als "bild:<name>" verwendbar
+//   Kampagnen\  Stand der eigenen Kampagnen (kampagnen.json) und geholte Karten (schreibt NerdShelf)
+//   Anfragen\   Fragen an NerdShelf (<id>.json) und Antworten (<id>.antwort.json)
+// nerdshelf.json: Lebenszeichen der App (läuft, angemeldet, offener Spieltisch).
+//
+// Erscheint ein neueres Kit, lädt start() es im laufenden Betrieb nach und
+// meldet Claude die neuen Werkzeuge (kein Neustart von Claude nötig).
 import {
   readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, renameSync, unlinkSync,
 } from 'node:fs'
@@ -18,27 +25,45 @@ import { join, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 
-export const SERVER_VERSION = '1.0.0'
+export const SERVER_VERSION = '1.1.0'
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAULT_VERSION = '2025-06-18'
 const REPO_RAW = 'https://raw.githubusercontent.com/AuchGit/NerdShelf'
 const MAX_IMAGE_TOOL_BYTES = 3_500_000
 const MAX_MAP_BYTES = 30 * 1024 * 1024
 const KEEP_BIBLE_VERSIONS = 20
+const APP_FRESH_MS = 45_000 // so alt darf nerdshelf.json sein, solange NerdShelf läuft
+const WAIT_BREW_MS = 30_000
+const WAIT_MAP_MS = 50_000
 
-export const FOLDERS = { kit: 'Kit', abenteuer: 'Abenteuer', eingang: 'Eingang', bilder: 'Bilder' }
+export const FOLDERS = {
+  kit: 'Kit', abenteuer: 'Abenteuer', eingang: 'Eingang', bilder: 'Bilder', kampagnen: 'Kampagnen', anfragen: 'Anfragen',
+}
 const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }
 // "bild:<dateiname>" — nur mit Bild-Endung, damit Texte wie „Bild: ein Gemälde" bleiben, wie sie sind.
 const IMAGE_REF = /^bild:\s*([^\\/:*?"<>|\r\n]+\.(?:png|jpe?g|webp))\s*$/i
 
 const INSTRUCTIONS = 'NerdShelf-Werkstatt: Für alles rund um den NerdShelf-Spieltisch (D&D-Abenteuer planen, '
-  + 'Karten (.nsmap) und Homebrew (.nsbrew) bauen, umwandeln, prüfen und an NerdShelf schicken) '
+  + 'Karten (.nsmap) und Homebrew (.nsbrew) bauen, umwandeln, prüfen und an NerdShelf schicken, '
+  + 'Kampagnen ansehen und anlegen, Karten einer Kampagne holen und ersetzen) '
   + 'rufe zuerst nerdshelf_start auf. Es liefert die verbindliche, aktuelle Arbeitsanweisung.'
 
 // ── kleine Helfer ──────────────────────────────────────────────────────
 
 const text = (t) => ({ content: [{ type: 'text', text: t }] })
 const fail = (t) => ({ content: [{ type: 'text', text: t }], isError: true })
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const low = (v) => String(v ?? '').trim().toLowerCase()
+
+// "1.1.56" → [1, 1, 56]; true, wenn a neuer als b ist.
+const versionParts = (v) => String(v || '0').split(/[^0-9]+/).filter(Boolean).map(Number)
+export function newerVersion(a, b) {
+  const x = versionParts(a); const y = versionParts(b)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+  }
+  return false
+}
 
 function readJson(path) {
   try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return null }
@@ -112,9 +137,11 @@ function listDir(dir, filter = () => true) {
  * @param {string} o.base     Arbeitsordner (Dokumente\NerdShelf\Claude)
  * @param {string} o.kitDir   Ordner mit Anleitung, Formaten und Prüfregeln
  * @param {string} [o.loaderVersion]
+ * @param {object} [o.client] Client aus initialize (beim Nachladen eines neuen Kits)
+ * @param {number} [o.waitScale] Wartezeiten skalieren (Tests)
  * @param {(msg: string) => void} [o.log]
  */
-export function createServer({ base, kitDir, loaderVersion = null, log = () => {} }) {
+export function createServer({ base, kitDir, loaderVersion = null, client: initialClient = null, waitScale = 1, log = () => {} }) {
   const dir = (k) => join(base, FOLDERS[k])
   for (const k of ['abenteuer', 'eingang', 'bilder']) {
     try { mkdirSync(dir(k), { recursive: true }) } catch { /* nur lesen geht auch */ }
@@ -125,9 +152,60 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
 
   let validator = null
   async function v() {
-    if (!validator) validator = await import(pathToFileURL(join(kitDir, 'validate.mjs')).href)
+    // Mit Kit-Version in der Adresse: nach dem Nachladen eines neuen Kits nicht die alten Prüfregeln.
+    if (!validator) validator = await import(`${pathToFileURL(join(kitDir, 'validate.mjs')).href}?kit=${encodeURIComponent(kitIndex().version || '')}`)
     return validator
   }
+
+  // ── Verbindung zur laufenden App ──
+  /** Lebenszeichen von NerdShelf, wenn die App gerade läuft, sonst null. */
+  function appState() {
+    const s = readJson(join(base, 'nerdshelf.json'))
+    return s && Date.now() - Number(s.zeit || 0) < APP_FRESH_MS ? s : null
+  }
+  /** Frage an NerdShelf stellen und auf die Antwort warten. */
+  async function ask(art, data = {}, timeout = 20_000) {
+    if (!appState()) return { offline: true }
+    mkdirSync(dir('anfragen'), { recursive: true })
+    const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+    const p = join(dir('anfragen'), `${id}.json`)
+    const answer = join(dir('anfragen'), `${id}.antwort.json`)
+    writeFileSync(`${p}.tmp-ns`, JSON.stringify({ ...data, art, gestellt: new Date().toISOString() }))
+    renameSync(`${p}.tmp-ns`, p)
+    const until = Date.now() + timeout * waitScale
+    while (Date.now() < until) {
+      await sleep(200)
+      if (existsSync(answer)) {
+        const r = readJson(answer)
+        try { unlinkSync(answer) } catch { /* egal */ }
+        if (r) return r
+      }
+    }
+    try { unlinkSync(p) } catch { /* schon abgeholt */ }
+    return { timeout: true }
+  }
+  const OFFLINE = 'NerdShelf läuft gerade nicht (oder ist älter als dieses Kit). Bitte NerdShelf öffnen, anmelden und es dann noch einmal versuchen.'
+  const NO_ANSWER = 'NerdShelf hat nicht rechtzeitig geantwortet. Ist die App offen und angemeldet? Bitte gleich noch einmal versuchen.'
+  const askFailed = (r) => (r.offline ? OFFLINE : r.timeout ? NO_ANSWER : r.fehler || 'Unbekannter Fehler in NerdShelf.')
+
+  const readMirror = () => readJson(join(dir('kampagnen'), 'kampagnen.json'))
+  /** Kampagnen: frisch aus NerdShelf, sonst der zuletzt gespeicherte Stand. */
+  async function campaignsData(fresh = true) {
+    if (fresh) {
+      const r = await ask('kampagnen', {}, 15_000)
+      if (r.ok && Array.isArray(r.kampagnen)) return { data: r, frisch: true }
+      return { data: readMirror(), frisch: false, warum: askFailed(r) }
+    }
+    return { data: readMirror(), frisch: false }
+  }
+  function findCampaign(data, ref) {
+    const list = data?.kampagnen || []
+    const want = low(ref)
+    if (!want) return null
+    const partial = list.filter((c) => low(c.name).includes(want))
+    return list.find((c) => c.id === ref) || list.find((c) => low(c.name) === want) || (partial.length === 1 ? partial[0] : null)
+  }
+  const campaignList = (data) => (data?.kampagnen || []).map((c) => `„${c.name}"`).join(', ') || 'keine'
 
   function heartbeat(client) {
     const idx = kitIndex()
@@ -262,7 +340,11 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
       name: 'nerdshelf_senden',
       title: 'NerdShelf: Datei an NerdShelf schicken',
       description: 'Prüft eine fertige .nsbrew- oder .nsmap-Datei und legt sie in den Eingang von NerdShelf. '
-        + 'NerdShelf meldet sie dann zum Importieren (Homebrew: Homebrew → Importieren; Karte: Spieltisch → Karten → Von Claude). '
+        + 'Ohne "kampagne" meldet NerdShelf sie zum Importieren (Homebrew: Homebrew → Importieren; Karte: Spieltisch → Karten → Von Claude). '
+        + 'Mit "kampagne" (Name oder Id einer Kampagne, die der Nutzer leitet) übernimmt NerdShelf die Datei selbst: '
+        + 'Homebrew sofort, Karten sobald der Spieltisch der Kampagne offen ist; das Ergebnis kommt zurück. '
+        + 'Mit zusätzlich "karte" (Name oder Id) ERSETZT eine Karte die vorhandene: Ebenen, Wände, Lichter und Marker kommen neu, '
+        + 'Tokens, aufgedeckter Nebel und Journal bleiben, die alte Fassung wird gesichert. '
         + 'Eine Datei mit gleichem Namen wird ersetzt. "bild:<dateiname>" wird durch das Bild aus dem Bilder-Ordner ersetzt. '
         + 'Für Karten mit in der Code-Umgebung gezeichneten Bildern ist die Datei zu groß: die gibst du als Download.',
       inputSchema: {
@@ -270,10 +352,60 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
         properties: {
           dateiname: { type: 'string', description: 'z. B. folterkeller-homebrew.nsbrew oder folterkeller-keller.nsmap' },
           inhalt: { type: 'string', description: 'Kompletter Dateiinhalt als JSON-Text' },
+          kampagne: { type: 'string', description: 'Optional: Kampagne (Name oder Id), in die NerdShelf die Datei selbst übernimmt' },
+          karte: { type: 'string', description: 'Optional, nur Karten: vorhandene Karte der Kampagne (Name oder Id), die ersetzt wird' },
         },
         required: ['dateiname', 'inhalt'], additionalProperties: false,
       },
-      run: ({ dateiname, inhalt }) => send(dateiname, inhalt),
+      run: ({ dateiname, inhalt, kampagne, karte }) => send(dateiname, inhalt, kampagne, karte),
+    },
+    {
+      name: 'nerdshelf_kampagnen',
+      title: 'NerdShelf: Kampagnen ansehen',
+      description: 'Zeigt die Kampagnen, die der Nutzer in NerdShelf leitet: Beschreibung, Beitrittscode, Spieler mit Charakteren '
+        + '(Volk, Klassen, Stufe, HP, AC) und Karten mit Ebenen und Feldzahl. Aufrufen, bevor du für eine Kampagne baust '
+        + '(z. B. Begegnungen auf die Gruppe abstimmen) oder eine Karte holst bzw. ersetzt.',
+      inputSchema: {
+        type: 'object',
+        properties: { kampagne: { type: 'string', description: 'Optional: nur diese Kampagne (Name oder Id)' } },
+        additionalProperties: false,
+      },
+      run: ({ kampagne }) => showCampaigns(kampagne),
+    },
+    {
+      name: 'nerdshelf_kampagne_anlegen',
+      title: 'NerdShelf: Kampagne anlegen',
+      description: 'Legt in NerdShelf eine neue Kampagne an, die der Nutzer leitet; gibt es schon eine gleichnamige, wird nur ihre '
+        + 'Beschreibung aktualisiert. Danach treten Spieler mit dem Beitrittscode bei. NerdShelf muss laufen und angemeldet sein. '
+        + 'Vorher kurz mit dem Nutzer abstimmen (Name, Edition).',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Name der Kampagne' },
+          beschreibung: { type: 'string', description: 'Optional: kurze Beschreibung (Klappentext für die Spieler)' },
+          edition: { type: 'string', enum: ['5e', '5.5e'], description: 'Regel-Edition: 5e (2014) oder 5.5e (2024), Standard 5e' },
+        },
+        required: ['name'], additionalProperties: false,
+      },
+      run: (a) => createCampaign(a),
+    },
+    {
+      name: 'nerdshelf_karte_holen',
+      title: 'NerdShelf: Karte einer Kampagne holen',
+      description: 'Holt eine vorhandene Karte aus einer Kampagne als .nsmap-Text, dazu Vorschaubilder je Ebene mit Raster und '
+        + 'Rasterzahlen (alle 5 Felder): Wände rot, Türen orange, Fenster türkis, Zäune blau, Lichter gelb, Übergänge lila, Marker pink. '
+        + 'Zum Bearbeiten den Text ändern und mit nerdshelf_senden (kampagne und karte) zurückschicken. '
+        + 'Bilder stehen als "nerdshelf:karte/…" in der Datei: so lassen, dann bleibt das Bild. '
+        + 'Der Spieltisch der Kampagne muss dafür in NerdShelf offen sein.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          kampagne: { type: 'string', description: 'Kampagne (Name oder Id)' },
+          karte: { type: 'string', description: 'Karte (Name oder Id); bei nur einer Karte optional' },
+        },
+        required: ['kampagne'], additionalProperties: false,
+      },
+      run: ({ kampagne, karte }) => fetchMap(kampagne, karte),
     },
     {
       name: 'abenteuer_bibel_lesen',
@@ -330,6 +462,10 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
       return `- bild:${f.name} — ${size ? `${size.width} × ${size.height} px, ` : ''}${fmtSize(f.size)}`
     })
     const inbox = listDir(dir('eingang'), (n) => /\.(nsbrew|nsmap)$/i.test(n))
+    const app = appState()
+    const mirror = readMirror()
+    const camps = (mirror?.kampagnen || []).map((c) => `- ${c.name} (${c.edition || '5e'}): ${(c.spieler || []).length} Spieler, ${(c.karten || []).length} Karte(n)`)
+    const appLine = !app ? 'läuft gerade nicht' : `läuft${app.angemeldet ? ', angemeldet' : ', NICHT angemeldet'}${app.spieltisch ? ', ein Spieltisch ist offen' : ''}`
     const tag = idx.app ? `v${idx.app}` : 'main'
     const sources = Object.entries(idx.quellen || {}).map(([name, path]) => `- ${name}: ${REPO_RAW}/${tag}/${path}`)
     return text([
@@ -351,6 +487,10 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
       ...(images.length ? images : ['- keine']),
       '',
       `### Eingang: ${inbox.length ? `${inbox.length} Datei(en) warten auf den Import in NerdShelf (${inbox.map((f) => f.name).join(', ')})` : 'leer'}`,
+      '',
+      `### NerdShelf: ${appLine}`,
+      `Kampagnen, die der Nutzer leitet (Details: nerdshelf_kampagnen)${mirror?.stand ? `, Stand ${fmtDate(Date.parse(mirror.stand))}` : ''}:`,
+      ...(camps.length ? camps : [mirror ? '- noch keine' : '- noch unbekannt (NerdShelf einmal öffnen)']),
       ...(sources.length ? ['', '### Downloads für die Code-Umgebung', ...sources] : []),
     ].join('\n'))
   }
@@ -366,25 +506,178 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
     return text(readFileSync(p, 'utf8'))
   }
 
-  async function send(dateiname, inhalt) {
+  /** Ziel einer Datei bestimmen (Kampagne, ggf. zu ersetzende Karte). */
+  async function resolveTarget(kind, data, kampagne, karte) {
+    const own = data.ziel && typeof data.ziel === 'object' ? data.ziel : null
+    const ref = kampagne || own?.kampagne || own?.kampagneName
+    if (!ref) return karte ? { error: 'Für "karte" bitte auch "kampagne" angeben.' } : { ziel: null }
+    let { data: list } = await campaignsData(false)
+    let camp = findCampaign(list, ref)
+    if (!camp) { list = (await campaignsData(true)).data || list; camp = findCampaign(list, ref) }
+    if (!camp) return { error: `Keine Kampagne „${ref}", die der Nutzer leitet. Vorhanden: ${campaignList(list)}. (Neue Kampagne: nerdshelf_kampagne_anlegen.)` }
+    if (kind !== 'nsmap') return { ziel: { kampagne: camp.id, kampagneName: camp.name } }
+    // Karte aus der Datei nur, wenn sie zur selben Kampagne gehört.
+    const sameCamp = !own?.kampagne || own.kampagne === camp.id
+    const kref = karte || (sameCamp ? own?.karte || own?.karteName : null)
+    if (!kref) return { ziel: { kampagne: camp.id, kampagneName: camp.name } }
+    const m = (camp.karten || []).find((k) => k.id === kref || low(k.name) === low(kref))
+    const fromFile = sameCamp && own?.karte && (own.karte === kref || low(own.karteName) === low(kref)) ? own.karte : null
+    return { ziel: { kampagne: camp.id, kampagneName: camp.name, karte: m?.id || fromFile || null, karteName: m?.name || own?.karteName || kref } }
+  }
+
+  async function waitForResult(name, ms) {
+    const until = Date.now() + ms * waitScale
+    while (Date.now() < until) {
+      await sleep(300)
+      for (const sub of ['erledigt', 'fehler']) {
+        const r = readJson(join(dir('eingang'), sub, `${name}.ergebnis.json`))
+        if (r) return r
+      }
+    }
+    return null
+  }
+
+  function resultText(r) {
+    const notes = (r.hinweise || []).length ? `\nHinweise von NerdShelf:\n- ${r.hinweise.slice(0, 12).join('\n- ')}` : ''
+    if (!r.ok) {
+      const list = r.probleme || r.fehlgeschlagen || []
+      return `NerdShelf konnte die Datei nicht übernehmen: ${r.fehler || 'siehe unten'}${list.length ? `\n- ${list.slice(0, 12).join('\n- ')}` : ''}${notes}`
+    }
+    if (r.art === 'homebrew') {
+      const failed = r.fehlgeschlagen || []
+      return `Von NerdShelf übernommen (Kampagne „${r.kampagne?.name}"): ${r.neu} neu, ${r.aktualisiert} aktualisiert`
+        + `${failed.length ? `, ${failed.length} fehlgeschlagen:\n- ${failed.join('\n- ')}` : '.'}${notes}`
+    }
+    const z = r.zahlen || {}
+    return `Von NerdShelf übernommen: Karte „${r.karte?.name}" in „${r.kampagne?.name}" `
+      + `${r.art === 'ersetzt' ? 'ersetzt (Tokens, aufgedeckter Nebel und Journal sind geblieben)' : 'neu angelegt'}. `
+      + `${z.levels ?? '?'} Ebene(n), ${z.walls ?? 0} Wandstücke, ${z.lights ?? 0} Lichter, ${z.transitions ?? 0} Übergangsfelder, ${z.markers ?? 0} Marker.`
+      + `${r.sicherung ? `\nDie vorige Fassung liegt als Sicherung im Claude-Ordner unter ${r.sicherung}.` : ''}${notes}`
+  }
+
+  async function send(dateiname, inhalt, kampagne, karte) {
     const name0 = safeName(dateiname)
     if (!name0) return fail('Ungültiger Dateiname (nur ein Name, kein Pfad).')
     const r = await check(inhalt, { real: true })
     if (!r.ok) return fail(`Nicht geschickt.\n${report(r)}`)
     const ext = `.${r.kind}`
     const name = name0.toLowerCase().endsWith(ext) ? name0 : `${name0.replace(/\.(nsmap|nsbrew|json)$/i, '')}${ext}`
-    const body = JSON.stringify(r.data)
+    const t = await resolveTarget(r.kind, r.data, kampagne, karte)
+    if (t.error) return fail(`Nicht geschickt: ${t.error}`)
+    // „ziel" als erstes Feld: NerdShelf liest nur den Anfang der Datei.
+    const { ziel: _old, ...rest } = r.data
+    void _old
+    const body = JSON.stringify(t.ziel ? { ziel: t.ziel, ...rest } : rest)
     if (Buffer.byteLength(body) > MAX_MAP_BYTES) return fail(`Nicht geschickt: ${fmtSize(Buffer.byteLength(body))} ist zu groß (höchstens 30 MB). Bilder als JPEG verkleinern.`)
     mkdirSync(dir('eingang'), { recursive: true })
+    for (const sub of ['erledigt', 'fehler']) { try { unlinkSync(join(dir('eingang'), sub, `${name}.ergebnis.json`)) } catch { /* keins da */ } }
     const target = join(dir('eingang'), name)
     const replaced = existsSync(target)
     writeFileSync(`${target}.tmp`, body)
     if (replaced) unlinkSync(target)
     renameSync(`${target}.tmp`, target)
-    const where = r.kind === 'nsbrew'
-      ? 'In NerdShelf: Homebrew → Importieren (oder die Meldung „Von Claude" anklicken).'
-      : 'In NerdShelf als Spielleitung: Spieltisch → Karten → Von Claude.'
-    return text(`Geschickt: ${name} (${fmtSize(Buffer.byteLength(body))})${replaced ? ', ältere Fassung ersetzt' : ''}.\n${report(r)}\n\n${where}`)
+    const head = `Geschickt: ${name} (${fmtSize(Buffer.byteLength(body))})${replaced ? ', ältere Fassung ersetzt' : ''}.\n${report(r)}`
+
+    if (!t.ziel) {
+      const where = r.kind === 'nsbrew'
+        ? 'In NerdShelf: Homebrew → Importieren (oder die Meldung „Von Claude" anklicken).'
+        : 'In NerdShelf als Spielleitung: Spieltisch → Karten → Von Claude.'
+      return text(`${head}\n\n${where}`)
+    }
+    const z = t.ziel
+    const what = r.kind === 'nsmap' ? (z.karteName ? `ersetzt die Karte „${z.karteName}"` : 'wird als neue Karte angelegt') : 'kommt ins Homebrew'
+    const app = appState()
+    if (!app) {
+      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. NerdShelf läuft gerade nicht — die Datei wird übernommen, sobald NerdShelf läuft`
+        + `${r.kind === 'nsmap' ? ' und der Spieltisch der Kampagne offen ist' : ''}.`)
+    }
+    if (!app.angemeldet) return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}". In NerdShelf ist niemand angemeldet — nach dem Anmelden wird die Datei übernommen.`)
+    if (r.kind === 'nsmap' && app.spieltisch !== z.kampagne) {
+      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. Der Spieltisch dieser Kampagne ist in NerdShelf gerade nicht offen: `
+        + 'die Karte kommt automatisch rein, sobald der Nutzer ihn öffnet (NerdShelf zeigt dafür einen Hinweis mit „Spieltisch öffnen").')
+    }
+    const res = await waitForResult(name, r.kind === 'nsmap' ? WAIT_MAP_MS : WAIT_BREW_MS)
+    if (!res) return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. NerdShelf ist noch dabei (große Bilder brauchen einen Moment) — das Ergebnis erscheint dort als Meldung.`)
+    return res.ok ? text(`${head}\n\n${resultText(res)}`) : fail(`${head}\n\n${resultText(res)}`)
+  }
+
+  // ── Kampagnen ──
+  function campaignText(c) {
+    const lines = [`## ${c.name} (${c.edition || '5e'}) — Id ${c.id}`]
+    if (c.beschreibung) lines.push(c.beschreibung.trim())
+    lines.push(`Beitrittscode: ${c.beitrittscode || '—'} · Sitzung läuft: ${c.sitzungLaeuft ? 'ja' : 'nein'} · Spieltisch in NerdShelf offen: ${c.spieltischOffen ? 'ja' : 'nein'}`)
+    const sp = c.spieler || []
+    lines.push('', `### Spieler (${sp.length})`)
+    if (!sp.length) lines.push('- noch niemand beigetreten')
+    for (const p of sp) {
+      const bits = [p.klassen, p.stufe ? `Stufe ${p.stufe}` : null, p.hp != null ? `HP ${p.hpAktuell ?? p.hp}/${p.hp}` : null, p.ac != null ? `AC ${p.ac}` : null].filter(Boolean)
+      lines.push(`- ${p.spieler ? `${p.spieler} spielt ` : ''}${p.charakter || 'Charakter'}${p.volk ? ` (${p.volk})` : ''}${bits.length ? `: ${bits.join(', ')}` : ''}${p.hintergrund ? `, Hintergrund ${p.hintergrund}` : ''}`)
+    }
+    const ks = c.karten || []
+    lines.push('', `### Karten (${ks.length})${c.kartenQuelle === 'spieltisch' ? ' — aus dem offenen Spieltisch' : ''}`)
+    if (!ks.length) lines.push('- noch keine')
+    for (const k of ks) {
+      const ebenen = (k.ebenen || []).map((e) => `${e.name} (${e.stockwerk})`).join(', ')
+      const counts = k.waende != null ? `, ${k.waende} Wandstücke, ${k.lichter} Lichter, ${k.marker} Marker, ${k.tokens} Tokens` : ''
+      lines.push(`- ${k.name} (Id ${k.id})${k.felder ? `, ${k.felder} Felder` : ''}${ebenen ? `, Ebenen: ${ebenen}` : ''}${k.aktiv ? ', gerade aktiv' : ''}${k.fuerSpielerSichtbar ? ', für Spieler sichtbar' : ''}${counts}`)
+    }
+    return lines.join('\n')
+  }
+
+  async function showCampaigns(kampagne) {
+    const { data, frisch, warum } = await campaignsData(true)
+    if (!data) return fail(`${warum || OFFLINE}\n(Ein gespeicherter Stand liegt noch nicht vor.)`)
+    let list = data.kampagnen || []
+    if (kampagne) {
+      const c = findCampaign(data, kampagne)
+      if (!c) return fail(`Keine Kampagne „${kampagne}". Vorhanden: ${campaignList(data)}.`)
+      list = [c]
+    }
+    const stand = data.stand ? fmtDate(Date.parse(data.stand)) : '?'
+    const head = `# Kampagnen, die der Nutzer leitet (Stand ${stand}${frisch ? ', frisch aus NerdShelf' : ` — gespeicherter Stand, weil: ${warum}`})`
+    if (!list.length) return text(`${head}\n\nNoch keine Kampagne. Anlegen mit nerdshelf_kampagne_anlegen.`)
+    return text([head, ...list.map(campaignText)].join('\n\n'))
+  }
+
+  async function createCampaign({ name, beschreibung, edition }) {
+    if (!String(name || '').trim()) return fail('Name fehlt.')
+    const r = await ask('kampagne_anlegen', { name, beschreibung: beschreibung || '', edition: edition === '5.5e' ? '5.5e' : '5e' }, 20_000)
+    if (!r.ok) return fail(`Nicht angelegt: ${askFailed(r)}`)
+    const k = r.kampagne || {}
+    return text(r.neu
+      ? `Kampagne „${k.name}" (${k.edition}) in NerdShelf angelegt. Beitrittscode für die Spieler: ${k.beitrittscode}. Id: ${k.id}`
+      : `Die Kampagne „${k.name}" gab es schon; ${beschreibung ? 'Beschreibung aktualisiert' : 'nichts geändert'}. Id: ${k.id}`)
+  }
+
+  /** Datei unter Kampagnen\… (nur dort) lesen. */
+  function campaignFile(rel) {
+    const parts = String(rel || '').split('/')
+    if (parts[0] !== FOLDERS.kampagnen || parts.length < 2 || parts.slice(1).some((p) => !safeName(p))) return null
+    const p = join(base, ...parts)
+    return existsSync(p) ? p : null
+  }
+
+  async function fetchMap(kampagne, karte) {
+    const r = await ask('karte_holen', { kampagne, karte: karte || '' }, 45_000)
+    if (!r.ok) return fail(askFailed(r))
+    const content = [{
+      type: 'text',
+      text: `Karte „${r.karte?.name}" aus „${r.kampagne?.name}" (Id ${r.karte?.id}), gespeichert im Claude-Ordner unter ${r.pfad}.\n`
+        + 'Zum Ändern: Datei bearbeiten (Koordinaten in Feldern, wie im Kartenformat) und mit nerdshelf_senden zurückschicken, '
+        + `mit kampagne „${r.kampagne?.name}" und karte „${r.karte?.name}". Die "nerdshelf:karte/…"-Bilder so lassen.\n\n${r.inhalt}`,
+    }]
+    let shown = 0
+    for (const b of r.bilder || []) {
+      if (b.fehler) { content.push({ type: 'text', text: `Vorschau „${b.ebene}": nicht verfügbar (${b.fehler}).` }); continue }
+      const p = campaignFile(b.pfad)
+      if (!p || shown >= 4) continue
+      const buf = readFileSync(p)
+      if (buf.length > MAX_IMAGE_TOOL_BYTES) continue
+      content.push({ type: 'text', text: `Vorschau Ebene „${b.ebene}" (${b.felder?.[0]} × ${b.felder?.[1]} Felder):` })
+      content.push({ type: 'image', data: buf.toString('base64'), mimeType: 'image/jpeg' })
+      shown++
+    }
+    return { content }
   }
 
   function listBibles() {
@@ -469,10 +762,26 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
       arguments: [{ name: 'was', description: 'Was soll umgewandelt werden?', required: false }],
       text: (a) => `Wandle etwas für NerdShelf um. Ruf zuerst nerdshelf_start auf.${a.was ? `\n\n${a.was}` : ''}`,
     },
+    {
+      name: 'kampagne', title: 'In Kampagne arbeiten',
+      description: 'Eine Kampagne lesen oder anlegen und Karten und Homebrew direkt dafür bauen.',
+      arguments: [{ name: 'kampagne', description: 'Name der Kampagne (optional)', required: false }],
+      text: (a) => `Ich möchte in einer NerdShelf-Kampagne arbeiten. Ruf zuerst nerdshelf_start auf, dann nerdshelf_kampagnen${a.kampagne ? ` für „${a.kampagne}"` : ''}.`,
+    },
+    {
+      name: 'karte_aendern', title: 'Karte ändern',
+      description: 'Eine vorhandene Karte einer Kampagne holen, ändern und zurückschicken.',
+      arguments: [
+        { name: 'kampagne', description: 'Name der Kampagne', required: false },
+        { name: 'karte', description: 'Name der Karte', required: false },
+        { name: 'aenderung', description: 'Was soll sich ändern?', required: false },
+      ],
+      text: (a) => `Ich möchte eine Karte aus NerdShelf ändern. Ruf zuerst nerdshelf_start auf, dann nerdshelf_karte_holen${a.kampagne ? ` (Kampagne „${a.kampagne}"${a.karte ? `, Karte „${a.karte}"` : ''})` : ''}.${a.aenderung ? `\n\n${a.aenderung}` : ''}`,
+    },
   ]
 
   // ── JSON-RPC ──
-  let client = null
+  let client = initialClient
   const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
   const err = (id, code, message, data) => ({ jsonrpc: '2.0', id, error: { code, message, ...(data ? { data } : {}) } })
 
@@ -493,7 +802,7 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
           const asked = params.protocolVersion
           return ok(id, {
             protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : DEFAULT_VERSION,
-            capabilities: { tools: {}, prompts: {} },
+            capabilities: { tools: { listChanged: true }, prompts: { listChanged: true } },
             serverInfo: { name: 'nerdshelf', title: 'NerdShelf', version: SERVER_VERSION },
             instructions: INSTRUCTIONS,
           })
@@ -534,15 +843,50 @@ export function createServer({ base, kitDir, loaderVersion = null, log = () => {
     }
   }
 
-  heartbeat(null)
-  return { handle, check, tools: TOOLS, prompts: PROMPTS }
+  heartbeat(client)
+  return { handle, check, tools: TOOLS, prompts: PROMPTS, client: () => client }
+}
+
+/**
+ * Neueres Kit im Arbeitsordner (NerdShelf wurde aktualisiert)? Dann dessen
+ * server.mjs laden. Liefert den neuen Server oder null.
+ * @param current { version, app } des laufenden Kits — wird fortgeschrieben
+ */
+export async function reloadIfNewer({ base, current, opts, log = () => {} }) {
+  const sharedDir = join(base, FOLDERS.kit)
+  const idx = readJson(join(sharedDir, 'index.json'))
+  if (!idx?.version || idx.version === current.version || !existsSync(join(sharedDir, 'server.mjs'))) return null
+  if (newerVersion(current.app, idx.app)) return null // das laufende Kit ist neuer
+  current.version = idx.version // ein kaputtes Kit nicht endlos versuchen
+  current.app = idx.app
+  try {
+    const mod = await import(`${pathToFileURL(join(sharedDir, 'server.mjs')).href}?kit=${encodeURIComponent(idx.version)}`)
+    return mod.createServer({ ...opts, base, kitDir: sharedDir, log })
+  } catch (e) {
+    log(`Neues Kit ${idx.version} ließ sich nicht laden: ${e?.stack || e}`)
+    return null
+  }
 }
 
 /** Über stdin/stdout laufen lassen (vom Lader aufgerufen). */
 export function start(opts) {
   const log = (m) => process.stderr.write(`[nerdshelf] ${m}\n`)
-  const server = createServer({ ...opts, log })
+  let server = createServer({ ...opts, log })
   const write = (obj) => process.stdout.write(`${JSON.stringify(obj)}\n`)
+  // Kit-Wechsel im laufenden Betrieb: NerdShelf schreibt bei jedem Start sein
+  // Kit; ist es neuer, übernimmt der neue Server, und Claude lädt die Liste
+  // der Werkzeuge und Vorlagen neu.
+  const idx = readJson(join(opts.kitDir, 'index.json')) || {}
+  const current = { version: idx.version || null, app: idx.app || null }
+  const watch = setInterval(async () => {
+    const next = await reloadIfNewer({ base: opts.base, current, opts: { ...opts, client: server.client?.() || null }, log })
+    if (!next) return
+    server = next
+    write({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })
+    write({ jsonrpc: '2.0', method: 'notifications/prompts/list_changed' })
+    log(`Kit ${current.version} geladen.`)
+  }, 5000)
+  watch.unref?.()
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
   let pending = Promise.resolve()
   rl.on('line', (line) => {

@@ -18,6 +18,24 @@ export const NSMAP_FORMAT = 'nerdshelf-map';
 export const NSMAP_VERSION = 1;
 export const isNsMap = (data) => !!data && typeof data === 'object' && data.format === NSMAP_FORMAT;
 
+// Bild einer vorhandenen Ebene derselben Kampagne statt neuer Bilddaten
+// (so exportiert nsMapExport.js): beim Einspielen wird nichts hochgeladen.
+const LEVEL_IMAGE_REF = /^nerdshelf:karte\/([^/\s]+)\/([^/\s]+)$/;
+export const levelImageRef = (mapId, levelId) => `nerdshelf:karte/${mapId}/${levelId || 'basis'}`;
+export function parseLevelImageRef(s) {
+  const m = typeof s === 'string' ? LEVEL_IMAGE_REF.exec(s.trim()) : null;
+  return m ? { mapId: m[1], levelId: m[2] === 'basis' ? null : m[2] } : null;
+}
+
+// Wohin eine Datei gehört (Kampagne, ggf. zu ersetzende Karte). Optional; setzt
+// die Claude-Erweiterung bzw. der Export. Unbekannte Felder bleiben weg.
+export function parseZiel(z) {
+  if (!z || typeof z !== 'object') return null;
+  const str = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const out = { kampagne: str(z.kampagne), kampagneName: str(z.kampagneName), karte: str(z.karte), karteName: str(z.karteName) };
+  return out.kampagne || out.karte || out.karteName ? out : null;
+}
+
 // Lesbare Wandtypen der Datei → Wand-Arten des Spieltischs. Die internen
 // Namen (both, movement, …) werden zusätzlich direkt akzeptiert.
 const WALL_ALIASES = { wall: 'both', fence: 'movement', railing: 'movement' };
@@ -83,7 +101,7 @@ export function parseNsMap(data) {
     if (keys.has(key)) problems.push(`${where}: id „${key}" kommt doppelt vor.`);
     keys.add(key);
     const floor = Number.isInteger(l?.floor) ? l.floor : (i === 0 ? 0 : i);
-    const image = typeof l?.image === 'string' && l.image.length > 32 ? l.image : null;
+    const image = typeof l?.image === 'string' && (l.image.length > 32 || parseLevelImageRef(l.image)) ? l.image.trim() : null;
     return {
       key, name: String(l?.name || `Ebene ${floor}`), floor, image,
       walls: parseWalls(l?.walls, where, cols, rows, problems, warnings),
@@ -103,7 +121,7 @@ export function parseNsMap(data) {
   const homebrew = parseHomebrewBlock(data.homebrew, warnings);
 
   if (problems.length) throw new NsMapError(problems);
-  return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, homebrew, warnings };
+  return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, homebrew, ziel: parseZiel(data.ziel), warnings };
 }
 
 function mapSettings(s, warnings) {
@@ -286,14 +304,17 @@ function parseTransitions(list, levelKeys, cols, rows, problems, warnings) {
 /**
  * Geprüfte Datei → Spieltisch-Objekte in Pixeln.
  * @param spec      Ergebnis von parseNsMap
- * @param levelInfo key → { id, sx, sy } (neue Ebenen-Id + Pixel pro Feld)
+ * @param levelInfo key → { id, sx, sy, ox?, oy? } (Ebenen-Id, Pixel pro Feld,
+ *                  Raster-Versatz in Pixeln — beim Ersetzen einer Karte mit
+ *                  verschobenem Raster)
  */
 export function buildNsMapEntities(spec, levelInfo) {
   const walls = []; const lights = []; const terrain = []; const darkness = []; const markers = [];
   const rid = (p) => p + Math.random().toString(36).slice(2, 10);
   for (const l of spec.levels) {
     const info = levelInfo[l.key];
-    const P = (p) => ({ x: Math.round(p.x * info.sx * 100) / 100, y: Math.round(p.y * info.sy * 100) / 100 });
+    const ox = info.ox || 0; const oy = info.oy || 0;
+    const P = (p) => ({ x: Math.round((ox + p.x * info.sx) * 100) / 100, y: Math.round((oy + p.y * info.sy) * 100) / 100 });
     for (const w of l.walls) walls.push({ ...w, a: P(w.a), b: P(w.b), level: info.id });
     for (const lt of l.lights) { const { at, ...rest } = lt; lights.push({ ...rest, ...P(at), level: info.id }); }
     for (const t of l.terrain) terrain.push({ id: rid('terr_'), ...t, level: info.id, disabledEdges: t.disabledEdges || [] });

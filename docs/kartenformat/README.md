@@ -76,8 +76,49 @@ In diesem Ordner:
 | `levels`      | ja      | Ebenen, mindestens eine mit Bild (Abschnitt 5)  |
 | `transitions` | nein    | Treppen, Leitern, Portale (Abschnitt 10)        |
 | `homebrew`    | nein    | mitgeliefertes Homebrew (Abschnitt 11)          |
+| `ziel`        | nein    | Kampagne und Karte, für die die Datei gedacht ist (unten) |
 
 Unbekannte Felder werden ignoriert.
+
+### `ziel`: Karte für eine bestimmte Kampagne
+
+```json
+{
+  "ziel": { "kampagne": "8f3c…", "kampagneName": "Der alte Laden",
+            "karte": "1b7e…", "karteName": "Waldtaverne" },
+  "format": "nerdshelf-map",
+  …
+}
+```
+
+| Feld           | Bedeutung                                                              |
+|----------------|------------------------------------------------------------------------|
+| `kampagne`     | ID der Kampagne                                                        |
+| `kampagneName` | Name der Kampagne, nur zur Anzeige                                     |
+| `karte`        | ID einer vorhandenen Karte dieser Kampagne; fehlt sie, ist es eine neue Karte |
+| `karteName`    | Name der Karte, nur zur Anzeige                                        |
+
+- `ziel` muss der **erste Schlüssel** der Datei sein. Die App liest nur den
+  Anfang der Datei, um zu erkennen, wohin sie gehört.
+- Eine Datei mit `ziel` im Claude-Eingang übernimmt die App selbst, sobald
+  der Spieltisch dieser Kampagne offen ist (nur für Kampagnen, die du
+  leitest). Vorher wartet sie im Eingang.
+- Mit `karte` **ersetzt** die Datei diese Karte: Ebenen, Raster, Wände,
+  Lichter, Gelände, Dunkelheit, Übergänge, Marker und Einstellungen kommen
+  aus der Datei. Figuren, aufgedeckter Nebel und Journal bleiben. Ebenen
+  werden über ihre `id` zugeordnet, sonst über den Namen; Figuren auf einer
+  Ebene, die es nicht mehr gibt, landen auf der Basis-Ebene. Vorher
+  speichert die App den alten Stand als Datei unter
+  `Kampagnen\<Kampagne>\frueher`.
+- Ohne `ziel` oder beim Import von Hand über **+ Kartendatei** entsteht wie
+  bisher eine neue Karte. Passt `ziel.karte` zu einer Karte der offenen
+  Kampagne, fragt der Import, ob er sie ersetzen soll.
+
+**Karte aus der App holen.** **An Claude** in der Kartenliste schreibt eine
+vorhandene Karte als `.nsmap` (mit `ziel`) und eine Vorschau pro Ebene in den
+Ordner `Kampagnen\<Kampagne>`. Die Bilder stehen darin nicht als Data-URL,
+sondern als Verweis auf das schon hochgeladene Bild (Abschnitt 5). Diese Datei
+kann man bearbeiten und wieder einspielen.
 
 ---
 
@@ -136,7 +177,7 @@ setze `milky: true`.
 | `id`       | frei wählbar, eindeutig; damit verweisen Übergänge auf die Ebene                                             |
 | `name`     | Anzeigename                                                                                                  |
 | `floor`    | Stockwerk als ganze Zahl: 0 = Erdgeschoss, 1, 2 … darüber, -1, -2 … darunter                                 |
-| `image`    | Kartenbild als Data-URL (`data:image/png;base64,…`, JPEG oder WebP)                                          |
+| `image`    | Kartenbild als Data-URL (`data:image/png;base64,…`, JPEG oder WebP) oder Verweis `nerdshelf:karte/<Karte>/<Ebene>` |
 | `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9, `markers` Abschnitt 11)                                                 |
 
 - Die Ebene mit `floor: 0` ist die **Basis-Ebene** und **braucht ein Bild**.
@@ -146,6 +187,12 @@ setze `milky: true`.
   Dachebene über demselben Grundriss.
 - Alle Bilder sollten dasselbe Seitenverhältnis `cols : rows` haben. Am
   einfachsten sind gleich große Bilder für alle Ebenen.
+- `nerdshelf:karte/<Karte>/<Ebene>` verweist auf ein Bild, das schon in der
+  App liegt (`<Ebene>` ist die Ebenen-ID, `basis` für das Bild der Karte).
+  So stehen die Bilder in Dateien, die **An Claude** erzeugt. Beim Einspielen
+  wird nichts neu hochgeladen. Der Verweis funktioniert nur in der Kampagne,
+  aus der die Karte stammt; ein neues Bild für eine Ebene ersetzt man durch
+  eine Data-URL.
 - Auf dem Bild eines Obergeschosses ist der Bereich außerhalb des Gebäudes
   am besten der abgedunkelte Boden darunter oder einfach dunkel.
 - Das Bild ist eine Draufsicht ohne eingezeichnetes Raster (das zeichnet der
@@ -480,6 +527,8 @@ Import im Homebrew des DM und stehen danach auch im Kompendium bereit.
       als Treppe, Leiter oder Portal erkennbar.
 - [ ] Marker liegen auf der richtigen Ebene; jedes `ref` hat einen passenden
       Eintrag in `homebrew` oder ist ein offizieller Name.
+- [ ] Bei einer geänderten Karte aus **An Claude**: `ziel` steht ganz oben,
+      Ebenen-`id`s und `nerdshelf:karte/…`-Verweise sind unverändert.
 - [ ] `python nsmap.py check karte.nsmap` meldet `OK`.
 
 ---

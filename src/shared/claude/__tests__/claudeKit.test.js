@@ -9,7 +9,7 @@ import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { buildClaudeKit } from '../../../../scripts/build-claude-kit.mjs'
-import { createServer, slug, imageSize } from '../../../../claude-kit/server.mjs'
+import { createServer, slug, imageSize, newerVersion, reloadIfNewer } from '../../../../claude-kit/server.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 let tmp, out, base, server, nextId = 1
@@ -69,13 +69,19 @@ describe('Kit-Build', () => {
     expect(files['server/kit/server.mjs'].equals(readFileSync(join(ROOT, 'claude-kit', 'server.mjs')))).toBe(true)
     expect(files['icon.png'].readUInt32BE(0)).toBe(0x89504e47)
   })
+
+  it('nennt im Manifest alle Werkzeuge des Servers', async () => {
+    const manifest = JSON.parse(readFileSync(join(ROOT, 'claude-kit', 'erweiterung', 'manifest.json'), 'utf8'))
+    const tools = (await rpc('tools/list')).result.tools
+    expect(manifest.tools.map((x) => x.name).sort()).toEqual(tools.map((x) => x.name).sort())
+  })
 })
 
 describe('MCP-Server', () => {
   it('antwortet auf initialize mit einer bekannten Protokollversion', async () => {
     const r = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } })
     expect(r.result.protocolVersion).toBe('2025-06-18')
-    expect(r.result.capabilities).toEqual({ tools: {}, prompts: {} })
+    expect(r.result.capabilities).toEqual({ tools: { listChanged: true }, prompts: { listChanged: true } })
     expect(r.result.instructions).toMatch(/nerdshelf_start/)
     const older = await rpc('initialize', { protocolVersion: '1999-01-01' })
     expect(older.result.protocolVersion).toBe('2025-06-18')
@@ -91,6 +97,7 @@ describe('MCP-Server', () => {
     expect(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
     const tools = (await rpc('tools/list')).result.tools
     expect(tools.map((t) => t.name)).toEqual(['nerdshelf_start', 'nerdshelf_datei', 'nerdshelf_pruefen', 'nerdshelf_senden',
+      'nerdshelf_kampagnen', 'nerdshelf_kampagne_anlegen', 'nerdshelf_karte_holen',
       'abenteuer_bibel_lesen', 'abenteuer_bibel_speichern', 'nerdshelf_bild'])
     for (const t of tools) expect(t.inputSchema.type).toBe('object')
     const prompts = (await rpc('prompts/list')).result.prompts
@@ -223,4 +230,141 @@ describe('Lader', () => {
     const res2 = await run(join(tmp, 'falsche-docs'), home, startMsg)
     expect(res2[1].result.content[0].text).not.toMatch(/ANLEITUNG AUS NERDSHELF/)
   }, 20000)
+})
+
+describe('Kampagnen über die laufende App', () => {
+  // Spielt NerdShelf: Lebenszeichen schreiben und Anfragen beantworten.
+  let srv, appBase, timer
+  const kit = () => join(out, 'kit')
+  const anfragen = () => join(appBase, 'Anfragen')
+  const CAMP = {
+    id: 'c-1', name: 'Der Folterkeller', edition: '5e', beschreibung: 'Ein dunkler Keller.', beitrittscode: 'K7QM2F',
+    spieler: [{ spieler: 'Pascal', charakter: 'Thorin', volk: 'Mountain Dwarf', klassen: 'Fighter 3', stufe: 3, hp: 31, hpAktuell: 20, ac: 18 }],
+    karten: [{ id: 'map_1', name: 'Kellergewölbe', felder: '20 × 10', ebenen: [{ id: 'lvl_a', name: 'Keller', stockwerk: -1 }] }],
+  }
+  let handler = () => ({ ok: false, fehler: 'nicht vorgesehen' })
+  const alive = (extra = {}) => writeFileSync(join(appBase, 'nerdshelf.json'), JSON.stringify({ laeuft: true, angemeldet: true, zeit: Date.now(), ...extra }))
+  const tool = async (name, args) => {
+    const r = await srv.handle({ jsonrpc: '2.0', id: nextId++, method: 'tools/call', params: { name, arguments: args } })
+    return { ...r.result, text: (r.result?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n') }
+  }
+
+  beforeAll(() => {
+    appBase = join(tmp, 'app', 'Claude')
+    srv = createServer({ base: appBase, kitDir: kit(), waitScale: 0.05 })
+    mkdirSync(anfragen(), { recursive: true })
+    timer = setInterval(() => {
+      for (const n of readdirSync(anfragen())) {
+        if (!n.endsWith('.json') || n.endsWith('.antwort.json')) continue
+        const req = JSON.parse(readFileSync(join(anfragen(), n), 'utf8'))
+        rmSync(join(anfragen(), n))
+        writeFileSync(join(anfragen(), n.replace(/\.json$/, '.antwort.json')), JSON.stringify(handler(req)))
+      }
+    }, 20)
+  })
+  afterAll(() => clearInterval(timer))
+
+  it('meldet, wenn NerdShelf nicht läuft', async () => {
+    const r = await tool('nerdshelf_kampagnen', {})
+    expect(r.isError).toBe(true)
+    expect(r.text).toMatch(/läuft gerade nicht/)
+    expect((await tool('nerdshelf_kampagne_anlegen', { name: 'X' })).text).toMatch(/läuft gerade nicht/)
+  })
+
+  it('liest Kampagnen frisch aus der App und fällt sonst auf den gespeicherten Stand zurück', async () => {
+    alive()
+    handler = (req) => (req.art === 'kampagnen' ? { ok: true, stand: new Date().toISOString(), kampagnen: [CAMP] } : { ok: false })
+    const r = await tool('nerdshelf_kampagnen', { kampagne: 'folterkeller' })
+    expect(r.isError).toBeFalsy()
+    expect(r.text).toMatch(/frisch aus NerdShelf/)
+    expect(r.text).toMatch(/Pascal spielt Thorin \(Mountain Dwarf\): Fighter 3, Stufe 3, HP 20\/31, AC 18/)
+    expect(r.text).toMatch(/Kellergewölbe \(Id map_1\), 20 × 10 Felder, Ebenen: Keller \(-1\)/)
+    // App weg → gespeicherter Stand (kampagnen.json schreibt NerdShelf).
+    mkdirSync(join(appBase, 'Kampagnen'), { recursive: true })
+    writeFileSync(join(appBase, 'Kampagnen', 'kampagnen.json'), JSON.stringify({ stand: new Date().toISOString(), kampagnen: [CAMP] }))
+    writeFileSync(join(appBase, 'nerdshelf.json'), JSON.stringify({ zeit: Date.now() - 120000 }))
+    const old = await tool('nerdshelf_kampagnen', {})
+    expect(old.text).toMatch(/gespeicherter Stand/)
+    expect(old.text).toMatch(/Der Folterkeller/)
+    expect((await tool('nerdshelf_start', {})).text).toMatch(/Der Folterkeller \(5e\): 1 Spieler, 1 Karte/)
+  })
+
+  it('legt Kampagnen über die App an', async () => {
+    alive()
+    handler = (req) => ({ ok: true, neu: true, kampagne: { id: 'c-2', name: req.name, edition: req.edition, beitrittscode: 'ABC123' } })
+    const r = await tool('nerdshelf_kampagne_anlegen', { name: 'Neue Runde', edition: '5.5e' })
+    expect(r.text).toMatch(/„Neue Runde" \(5\.5e\) in NerdShelf angelegt\. Beitrittscode für die Spieler: ABC123/)
+  })
+
+  it('schickt Dateien mit Ziel und meldet das Ergebnis der App', async () => {
+    const map = JSON.parse(readFileSync(join(ROOT, 'docs', 'kartenformat', 'vorlage.nsmap'), 'utf8'))
+    copyFileSync(join(ROOT, 'claude-kit', 'taverne-vorschau.jpg'), join(appBase, 'Bilder', 'k.jpg'))
+    map.levels.forEach((l) => { l.image = 'bild:k.jpg' })
+    // Spieltisch zu → liegt bereit, Ziel steht vorne in der Datei.
+    alive({ spieltisch: null })
+    handler = (req) => (req.art === 'kampagnen' ? { ok: true, stand: new Date().toISOString(), kampagnen: [CAMP] } : { ok: false })
+    const queued = await tool('nerdshelf_senden', { dateiname: 'keller', inhalt: JSON.stringify(map), kampagne: 'Der Folterkeller', karte: 'kellergewölbe' })
+    expect(queued.isError).toBeFalsy()
+    expect(queued.text).toMatch(/ersetzt die Karte „Kellergewölbe"/)
+    expect(queued.text).toMatch(/sobald der Nutzer ihn öffnet/)
+    const raw = readFileSync(join(appBase, 'Eingang', 'keller.nsmap'), 'utf8')
+    expect(raw.startsWith('{"ziel":{"kampagne":"c-1","kampagneName":"Der Folterkeller","karte":"map_1","karteName":"Kellergewölbe"}')).toBe(true)
+    // Spieltisch offen → wartet auf das Ergebnis.
+    alive({ spieltisch: 'c-1', spieltischBereit: true })
+    const done = join(appBase, 'Eingang', 'erledigt')
+    setTimeout(() => {
+      mkdirSync(done, { recursive: true })
+      writeFileSync(join(done, 'keller.nsmap.ergebnis.json'), JSON.stringify({ ok: true, art: 'ersetzt', kampagne: { name: 'Der Folterkeller' }, karte: { name: 'Kellergewölbe' }, zahlen: { levels: 2, walls: 40 }, sicherung: 'Kampagnen/der-folterkeller/frueher/x.nsmap', hinweise: ['Ein Hinweis'] }))
+    }, 150)
+    const res = await tool('nerdshelf_senden', { dateiname: 'keller.nsmap', inhalt: JSON.stringify(map), kampagne: 'c-1', karte: 'map_1' })
+    expect(res.text).toMatch(/Karte „Kellergewölbe" in „Der Folterkeller" ersetzt/)
+    expect(res.text).toMatch(/Sicherung/)
+    expect(res.text).toMatch(/Ein Hinweis/)
+    // Unbekannte Kampagne → nichts geschickt.
+    const bad = await tool('nerdshelf_senden', { dateiname: 'x.nsmap', inhalt: JSON.stringify(map), kampagne: 'Gibt es nicht' })
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toMatch(/Vorhanden: „Der Folterkeller"/)
+    expect((await tool('nerdshelf_senden', { dateiname: 'y.nsmap', inhalt: JSON.stringify(map), karte: 'map_1' })).text).toMatch(/auch "kampagne"/)
+  })
+
+  it('holt Karten samt Vorschaubild', async () => {
+    alive({ spieltisch: 'c-1', spieltischBereit: true })
+    const folder = join(appBase, 'Kampagnen', 'der-folterkeller', 'vorschau')
+    mkdirSync(folder, { recursive: true })
+    copyFileSync(join(ROOT, 'claude-kit', 'taverne-vorschau.jpg'), join(folder, 'kellergewolbe-keller.jpg'))
+    handler = (req) => (req.art === 'karte_holen'
+      ? { ok: true, kampagne: { id: 'c-1', name: 'Der Folterkeller' }, karte: { id: 'map_1', name: 'Kellergewölbe' }, pfad: 'Kampagnen/der-folterkeller/kellergewolbe.nsmap',
+        inhalt: '{"format":"nerdshelf-map"}', bilder: [{ ebene: 'Keller', pfad: 'Kampagnen/der-folterkeller/vorschau/kellergewolbe-keller.jpg', felder: [20, 10] }, { ebene: 'Dach', pfad: 'Kampagnen/../Kit/server.mjs' }] }
+      : { ok: false })
+    const r = await tool('nerdshelf_karte_holen', { kampagne: 'Der Folterkeller', karte: 'Kellergewölbe' })
+    expect(r.isError).toBeFalsy()
+    expect(r.text).toMatch(/"format":"nerdshelf-map"/)
+    expect(r.content.filter((c) => c.type === 'image')).toHaveLength(1)
+    handler = () => ({ ok: false, grund: 'spieltisch', fehler: 'Der Spieltisch ist nicht offen.' })
+    expect((await tool('nerdshelf_karte_holen', { kampagne: 'x' })).text).toMatch(/Spieltisch ist nicht offen/)
+  })
+})
+
+describe('Kit nachladen', () => {
+  it('vergleicht Versionen Stelle für Stelle', () => {
+    expect(newerVersion('1.1.57', '1.1.56')).toBe(true)
+    expect(newerVersion('1.1.9', '1.1.10')).toBe(false)
+    expect(newerVersion('1.1.56', '1.1.56')).toBe(false)
+  })
+
+  it('lädt ein neueres Kit aus dem Arbeitsordner, aber kein älteres', async () => {
+    const b = join(tmp, 'nachladen', 'Claude')
+    cpSync(join(out, 'kit'), join(b, 'Kit'), { recursive: true })
+    const idx = JSON.parse(readFileSync(join(b, 'Kit', 'index.json'), 'utf8'))
+    const current = { version: 'alt', app: '0.0.1' }
+    const next = await reloadIfNewer({ base: b, current, opts: { client: { name: 'test' } } })
+    expect(next).toBeTruthy()
+    expect(current.version).toBe(idx.version)
+    const tools = (await next.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' })).result.tools
+    expect(tools.map((t) => t.name)).toContain('nerdshelf_kampagnen')
+    expect(next.client()).toEqual({ name: 'test' })
+    // Gleiche Version → nichts; laufendes Kit neuer → nichts.
+    expect(await reloadIfNewer({ base: b, current, opts: {} })).toBeNull()
+    expect(await reloadIfNewer({ base: b, current: { version: 'x', app: '99.0.0' }, opts: {} })).toBeNull()
+  })
 })

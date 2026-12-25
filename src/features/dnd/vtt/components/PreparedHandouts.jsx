@@ -3,27 +3,25 @@
 // sie. „Zeigen" legt eine Kopie ins Journal der Kampagne und blendet sie bei
 // allen ein, „Ins Journal" legt sie nur ab. Ein zweites Zeigen nimmt den
 // vorhandenen Journal-Eintrag (mit dem aktuellen Stand aus dem Homebrew).
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useVtt } from '../state/useVtt';
-import { addJournalEntry, updateJournalEntry, presentHandout } from '../state/actions';
 import { listHomebrew, invalidateHomebrewCache } from '../../homebrew/lib/homebrewStore';
 import { languageLabel } from '../lib/fantasyLanguage';
+import { handoutKey as keyOf, handoutToJournal, journalEntryFor, placeHandout } from '../lib/handoutActions';
+import { applyFilters, groupEntries } from '../lib/compendium';
 import HandoutOverlay from './HandoutOverlay';
 
 const sorted = (l) => [...(l || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
-const keyOf = (h) => `${String(h?.name || '').toLowerCase()}|${String(h?.source || '').toLowerCase()}`;
-const handoutToJournal = (h) => ({
-  title: h.name || 'Handout',
-  body: h.body || '',
-  language: h.language || null,
-  imageUrl: h.imageUrl || null,
-});
 
 export default function PreparedHandouts() {
   const journal = useVtt((s) => s.journal || []);
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(true);
   const [view, setView] = useState(null);
+  const [q, setQ] = useState('');
+  const [closed, setClosed] = useState(() => new Set());
+  // Nach Kategorie gruppiert (Feld im Handout-Editor), gefiltert per Suche.
+  const groups = useMemo(() => groupEntries('handouts', applyFilters('handouts', list || [], q, null, null), 'category', 'name', null), [list, q]);
 
   useEffect(() => {
     let alive = true;
@@ -37,15 +35,10 @@ export default function PreparedHandouts() {
 
   if (!list || list.length === 0) return null;
 
-  const inJournal = (h) => journal.find((j) => j.homebrewKey === keyOf(h));
-  const place = (h, show) => {
-    const data = handoutToJournal(h);
-    const existing = inJournal(h);
-    let id = existing?.id;
-    if (existing) updateJournalEntry(id, data);
-    else id = addJournalEntry({ ...data, homebrewKey: keyOf(h) });
-    if (show) presentHandout(id);
-  };
+  const inJournal = (h) => journalEntryFor(journal, h);
+  const place = (h, show) => placeHandout(h, show);
+  const grouped = groups.length > 1 || (groups[0] && groups[0].key !== '');
+  const flip = (k) => setClosed((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   return (
     <div style={S.box}>
@@ -57,8 +50,19 @@ export default function PreparedHandouts() {
       </div>
       {open && (
         <>
-          <div style={S.muted}>Aus deinem Homebrew — nur du siehst sie, bis du sie zeigst.</div>
-          {list.map((h) => {
+          <div style={S.muted}>Aus deinem Homebrew — nur du siehst sie, bis du sie zeigst. Mehr Filter im Kompendium unter Handouts.</div>
+          {list.length > 6 && (
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Handout suchen…" style={S.search} />
+          )}
+          {groups.length === 0 && <div style={S.muted}>Keine Treffer.</div>}
+          {groups.map((g) => (
+            <div key={g.key} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {grouped && (
+                <button type="button" style={S.group} onClick={() => flip(g.key)}>
+                  {closed.has(g.key) && !q ? '▸' : '▾'} {g.label} <span style={S.muted}>({g.items.length})</span>
+                </button>
+              )}
+              {(!closed.has(g.key) || q) && g.items.map((h) => {
             const j = inJournal(h);
             return (
               <div key={h._localMeta?.id || keyOf(h)} style={S.row}>
@@ -78,6 +82,8 @@ export default function PreparedHandouts() {
               </div>
             );
           })}
+            </div>
+          ))}
         </>
       )}
       {view && <HandoutOverlay entry={view} onClose={() => setView(null)} />}
@@ -89,6 +95,8 @@ const S = {
   box: { display: 'flex', flexDirection: 'column', gap: 6, paddingBottom: 8, borderBottom: '1px solid var(--color-border)' },
   head: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' },
   toggle: { background: 'none', border: 'none', color: 'var(--color-text)', fontWeight: 700, cursor: 'pointer', padding: 0, fontSize: 'var(--fs-sm)' },
+  search: { width: '100%', boxSizing: 'border-box', padding: '4px 8px', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', fontSize: 'var(--fs-sm)' },
+  group: { background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'var(--color-text)', fontWeight: 700, fontSize: 12, cursor: 'pointer' },
   mini: { padding: '1px 6px', fontSize: 11, background: 'var(--color-bg-sunken)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 4, cursor: 'pointer' },
   muted: { color: 'var(--color-text-muted)', fontSize: 11 },
   row: { display: 'flex', gap: 8, padding: 6, border: '1px dashed var(--color-border)', borderRadius: 'var(--radius-md)', background: 'var(--color-bg-sunken)' },

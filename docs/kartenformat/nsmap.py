@@ -75,6 +75,8 @@ LANGUAGES = ("common", "dwarvish", "elvish", "giant", "gnomish", "goblin", "half
 HOMEBREW_KEYS = ("monster", "item", "spell", "spellList", "background", "race", "class", "subclass",
                  "classFeature", "subclassFeature", "feat", "optionalfeature", "handout")
 COMPASS = ("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+# Verweis auf ein Bild, das schon in der App liegt (Dateien aus "An Claude")
+IMAGE_REF = re.compile(r"^nerdshelf:karte/[^/\s]+/[^/\s]+$")
 
 
 # --------------------------------------------------------------- Bilder ----
@@ -533,7 +535,9 @@ def validate(d):
         if lv.get("floor", 0 if i == 0 else i) == 0 and base is None:
             base = lv
         img = lv.get("image")
-        if img:
+        if img and IMAGE_REF.match(str(img).strip()):
+            pass  # liegt schon in der App, Groesse prueft der Import
+        elif img:
             data = data_url_bytes(img)
             size = image_size(data) if data else None
             if not size:
@@ -816,9 +820,10 @@ def summary(d):
         kinds = {}
         for w in walls:
             kinds[w.get("type", "wall")] = kinds.get(w.get("type", "wall"), 0) + 1
-        size = image_size(data_url_bytes(lv["image"])) if lv.get("image") else None
+        img = lv.get("image")
+        size = image_size(data_url_bytes(img)) if img and not IMAGE_REF.match(str(img).strip()) else None
         out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende, %d Marker' % (
-            lv.get("name"), lv.get("floor"), "%dx%d" % size if size else "-",
+            lv.get("name"), lv.get("floor"), "%dx%d" % size if size else ("Verweis" if img else "-"),
             ", ".join("%d %s" % (n, k) for k, n in sorted(kinds.items())) or "keine Waende",
             len(lv.get("lights") or []), len(lv.get("terrain") or []), len(lv.get("markers") or [])))
     out.append("  %d Uebergaenge" % len(d.get("transitions") or []))
@@ -838,7 +843,11 @@ def preview(d, path, max_width=1600):
     base_img = next((lv.get("image") for lv in levels if lv.get("image")), None)
     tiles = []
     for lv in levels:
-        im = Image.open(io.BytesIO(data_url_bytes(lv.get("image") or base_img))).convert("RGB")
+        src = lv.get("image") or base_img
+        if src and not IMAGE_REF.match(str(src).strip()):
+            im = Image.open(io.BytesIO(data_url_bytes(src))).convert("RGB")
+        else:  # Bild liegt nur in der App: graue Flaeche mit Raster
+            im = Image.new("RGB", (cols * 40, rows * 40), (70, 70, 70))
         scale = min(1.0, (max_width / max(1, len(levels))) / im.width)
         im = im.resize((max(1, int(im.width * scale)), max(1, int(im.height * scale))))
         sx, sy = im.width / cols, im.height / rows

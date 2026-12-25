@@ -90,9 +90,19 @@ importieren, auch solche mit Klassen und Subklassen.
 | `feat`            | Talente (Abschnitt 8)                                             |
 | `optionalfeature` | optionale Features (Abschnitt 9)                                  |
 | `handout`         | Handouts für den Spieltisch (Abschnitt 10)                        |
+| `ziel`            | Kampagne, für die die Datei gedacht ist (unten)                   |
 
 Alle Felder sind optional. \* Ohne `format` wird die Datei erkannt, sobald
 sie mindestens eine der Listen enthält.
+
+**`ziel`** kennzeichnet eine Datei für eine bestimmte Kampagne:
+`"ziel": { "kampagne": "<ID>", "kampagneName": "Der alte Laden" }`. Es muss
+der **erste Schlüssel** der Datei sein. Liegt so eine Datei im Claude-Eingang
+und leitest du diese Kampagne, übernimmt die App sie ohne Rückfrage in dein
+Homebrew, sobald sie läuft und du angemeldet bist. Damit steht sie auch den
+Spielern der Kampagne zur Verfügung (Handouts und NPCs bleiben geheim). Die
+Kartendatei nutzt dasselbe Feld, siehe
+[Kartenformat](../kartenformat/README.md), Abschnitt 2.
 
 Jeder Eintrag braucht einen `name`. `source` ist optional, Standard ist
 `_meta.sources[0].json`, sonst `HB`. Unbekannte Felder werden übernommen und
@@ -427,9 +437,11 @@ Spieler sehen sie erst, wenn du sie im Journal des Spieltischs unter
 ```json
 "handout": [
   { "name": "Brief des Wärters",
+    "category": "Akt 1",
     "body": "**An Grimm,**\n\ndie Lieferung kommt um Mitternacht.\n\n*— M.*",
     "notes": "Liegt in Grimms Schreibtisch (Raum 3)." },
   { "name": "Inschrift an der Zellentür",
+    "category": "Folterkeller",
     "body": "Wer hier eintritt, gehört dem Keller.",
     "language": "infernal" }
 ]
@@ -441,6 +453,7 @@ Spieler sehen sie erst, wenn du sie im Journal des Spieltischs unter
 | `body`     | Text in Markdown (`text` geht auch)                                       |
 | `image`    | Bild als `data:image/…;base64,…` oder `https://…`; ein data:-Bild wird beim Import hochgeladen |
 | `language` | Sprache, in der das Handout geschrieben ist: `dwarvish`, `elvish`, `giant`, `gnomish`, `goblin`, `halfling`, `orc`, `abyssal`, `celestial`, `draconic`, `deepspeech`, `infernal`, `primordial`, `sylvan`, `undercommon`, `druidic`, `thievescant`. Wer sie nicht spricht, sieht Fantasieschrift. |
+| `category` | Kategorie, nach der der Spieltisch Handouts gruppiert, z. B. ein Akt, ein Ort oder „Briefe“; Handouts ohne Kategorie stehen unter „Ohne Kategorie“ |
 | `notes`    | Notiz nur für dich (wo es liegt, was es verrät)                           |
 
 Ein Handout braucht `body` oder `image`. In einer Kartendatei verweist ein

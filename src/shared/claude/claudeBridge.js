@@ -4,13 +4,23 @@
 // Inhaltliche liest sie aus dem Arbeitsordner Dokumente\NerdShelf\Claude.
 // Diese App hält dort das Kit auf dem Stand ihrer Version (syncClaudeKit, beim
 // Start), installiert die Erweiterung (installClaudeExtension) und liest den
-// Eingang, in den Claude fertige Dateien legt. Rust-Seite: src-tauri/src/claude.rs.
+// Eingang, in den Claude fertige Dateien legt. Dazu beantwortet sie Anfragen
+// der Erweiterung (Kampagnen lesen/anlegen, Karte holen — siehe
+// features/dnd/claude/claudeAgent.js) und meldet in nerdshelf.json, ob sie
+// läuft. Rust-Seite: src-tauri/src/claude.rs (beobachtet die Ordner und meldet
+// Änderungen als Ereignis "claude-changed").
 // Kit und Erweiterung baut scripts/build-claude-kit.mjs nach public/claude/.
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 const isTauri = () => typeof window !== 'undefined' && !!window.__TAURI_INTERNALS__
 // Kit und Erweiterung liegen als statische Dateien unter <base>/claude/.
 export const CLAUDE_ASSETS = `${import.meta.env.BASE_URL || '/'}claude/`
+
+/** Ordnername wie in der Erweiterung: klein, ohne Umlaute, nur a–z, 0–9 und "-". */
+export function claudeSlug(name) {
+  return String(name || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+}
 
 /** Nur in der Desktop-App (Windows, macOS, Linux), nicht auf dem Handy. */
 export const claudeAvailable = () => isTauri() && !/Android|iPhone|iPad/i.test(navigator.userAgent || '')
@@ -84,6 +94,55 @@ export async function claudeStatus() {
 export const openClaudeFolder = (sub) => call('claude_open_folder', { sub: sub || null })
 export const readClaudeInbox = (name) => call('claude_inbox_read', { name })
 
+// ── Ereignis vom Ordner-Wächter (Rust) ─────────────────────────────────
+
+const changeListeners = new Set()
+let listening = null
+function ensureListening() {
+  if (listening || !claudeAvailable()) return
+  listening = import('@tauri-apps/api/event')
+    .then(({ listen }) => listen('claude-changed', () => changeListeners.forEach((fn) => fn())))
+    .catch((e) => { console.warn('[claude] Ereignis nicht verfügbar:', e); listening = null })
+}
+/** fn läuft, sobald sich Eingang oder Anfragen ändern (auch bei verdecktem Fenster). */
+export function onClaudeChanged(fn) {
+  if (!claudeAvailable()) return () => {}
+  changeListeners.add(fn)
+  ensureListening()
+  return () => changeListeners.delete(fn)
+}
+
+// ── Anfragen der Erweiterung und Dateien für Claude ───────────────────
+
+/** @returns {Promise<{ id: string, body: string }[]>} */
+export const claudeRequests = () => call('claude_requests')
+export const claudeAnswer = (id, answer) => call('claude_answer', { id, body: JSON.stringify(answer) })
+/**
+ * Datei unter Kampagnen\… schreiben. `content` ist Text oder ein Uint8Array/Blob.
+ * @returns {Promise<string>} voller Pfad
+ */
+export async function claudeWrite(path, content) {
+  if (typeof content === 'string') return call('claude_write', { path, text: content })
+  const buf = content instanceof Blob ? new Uint8Array(await content.arrayBuffer()) : content
+  return call('claude_write', { path, data: Array.from(buf) })
+}
+
+// Lebenszeichen für die Erweiterung (nerdshelf.json): angemeldet? welcher
+// Spieltisch ist offen? Rust hält die Datei frisch, solange die App läuft.
+let appState = {}
+const appStateListeners = new Set()
+export const getClaudeAppState = () => appState
+export function setClaudeAppState(patch) {
+  if (!claudeAvailable()) return
+  const next = { ...appState, ...patch }
+  if (JSON.stringify(next) === JSON.stringify(appState)) return
+  appState = next
+  appStateListeners.forEach((fn) => fn(appState))
+  call('claude_set_state', { data: appState }).catch((e) => console.warn('[claude] Stand nicht gemeldet:', e))
+}
+const subscribeAppState = (fn) => { appStateListeners.add(fn); return () => appStateListeners.delete(fn) }
+export const useClaudeAppState = () => useSyncExternalStore(subscribeAppState, getClaudeAppState)
+
 // ── Eingang: ein gemeinsamer Abfrager für alle, die zuhören ────────────
 
 let inbox = []
@@ -104,35 +163,49 @@ function poll() {
 /** Eingang sofort neu lesen (z. B. nach einem Import). */
 export const refreshClaudeInbox = () => { if (claudeAvailable()) poll() }
 
+let offChange = null
 export function subscribeClaudeInbox(fn) {
   if (!claudeAvailable()) return () => {}
   listeners.add(fn)
   fn(inbox)
   if (!timer) {
     poll()
+    // Der Wächter meldet Änderungen sofort; das Intervall fängt nur Ausfälle ab.
+    offChange = onClaudeChanged(poll)
     timer = setInterval(() => { if (document.visibilityState === 'visible') poll() }, 4000)
   }
   return () => {
     listeners.delete(fn)
-    if (!listeners.size) { clearInterval(timer); timer = null }
+    if (!listeners.size) { clearInterval(timer); timer = null; offChange?.(); offChange = null }
   }
 }
 
-/** Nach dem Import: Datei nach Eingang\erledigt verschieben. */
-export async function markClaudeInboxDone(name) {
-  try { await call('claude_inbox_done', { name }) } catch (e) { console.warn('[claude] erledigt fehlgeschlagen:', e) }
+/**
+ * Nach dem Import: Datei nach Eingang\erledigt verschieben (bei fehler: true
+ * nach Eingang\fehler). `ergebnis` (Objekt) liest die Erweiterung und meldet
+ * es Claude.
+ */
+export async function markClaudeInboxDone(name, { ergebnis, fehler } = {}) {
+  try {
+    await call('claude_inbox_done', { name, ergebnis: ergebnis ? JSON.stringify(ergebnis) : null, fehler: !!fehler })
+  } catch (e) { console.warn('[claude] erledigt fehlgeschlagen:', e) }
   refreshClaudeInbox()
 }
 
 /**
  * Dateien im Eingang, optional nur eine Endung (".nsbrew" / ".nsmap").
- * @returns {{ name: string, size: number, modified: number }[]}
+ * `ziel` ({ kampagne, kampagneName, karte, karteName }) steht da, wenn Claude
+ * die Datei für eine Kampagne geschickt hat — die übernimmt NerdShelf selbst.
+ * @returns {{ name: string, size: number, modified: number, ziel: object|null }[]}
  */
 export function useClaudeInbox(ext) {
   const [list, setList] = useState(inbox)
   useEffect(() => subscribeClaudeInbox(setList), [])
   return ext ? list.filter((f) => f.name.toLowerCase().endsWith(ext)) : list
 }
+
+/** Meldungen des Hintergrund-Diensts (z. B. „Homebrew von Claude übernommen") für den Hinweis. */
+export const CLAUDE_RESULT_EVENT = 'nerdshelf:claude-result'
 
 // ── „Im Homebrew importieren" aus dem Hinweis heraus ──────────────────
 

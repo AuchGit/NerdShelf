@@ -3,7 +3,7 @@
   "name": "nerdshelf",
   "display_name": "NerdShelf",
   "version": "1.0.0",
-  "description": "Werkstatt für den NerdShelf-Spieltisch: Abenteuer planen, Karten und Homebrew bauen, prüfen und direkt an NerdShelf schicken.",
+  "description": "Werkstatt für den NerdShelf-Spieltisch: Abenteuer planen, Karten und Homebrew bauen, prüfen und direkt an NerdShelf schicken, auch für deine Kampagnen.",
   "long_description": "Verbindet Claude mit NerdShelf. Claude bekommt die aktuelle Arbeitsanweisung, die Formate für Karten (.nsmap) und Homebrew (.nsbrew) und die Prüfregeln von NerdShelf. Abenteuer-Bibeln werden auf deinem Rechner gespeichert, fertige Dateien landen im Eingang von NerdShelf. Die Inhalte aktualisiert NerdShelf bei jedem Start, die Erweiterung selbst muss dafür nicht neu installiert werden.",
   "author": {
     "name": "NerdShelf",
@@ -25,6 +25,9 @@
     { "name": "nerdshelf_datei", "description": "Formate, Vorlagen und Werkzeuge aus dem Kit lesen" },
     { "name": "nerdshelf_pruefen", "description": "Karten und Homebrew prüfen wie NerdShelf beim Import" },
     { "name": "nerdshelf_senden", "description": "Fertige Dateien in den Eingang von NerdShelf legen" },
+    { "name": "nerdshelf_kampagnen", "description": "Kampagnen, die du leitest: Spieler, Charaktere, Karten" },
+    { "name": "nerdshelf_kampagne_anlegen", "description": "Neue Kampagne in NerdShelf anlegen" },
+    { "name": "nerdshelf_karte_holen", "description": "Vorhandene Karte einer Kampagne zum Bearbeiten holen" },
     { "name": "abenteuer_bibel_lesen", "description": "Gespeicherte Abenteuer-Bibel lesen" },
     { "name": "abenteuer_bibel_speichern", "description": "Abenteuer-Bibel auf dem Rechner speichern" },
     { "name": "nerdshelf_bild", "description": "Kartenbild aus dem Bilder-Ordner ansehen" }

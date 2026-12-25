@@ -38,6 +38,7 @@ pub fn run() {
     .plugin(tauri_plugin_deep_link::init())
     // Embedded VTT relay: hosted by the GM's app, auto-started on session start.
     .manage(relay::RelayState::default())
+    .manage(claude::ClaudeState::default())
     .invoke_handler(tauri::generate_handler![
       relay::start_relay,
       relay::stop_relay,
@@ -50,7 +51,11 @@ pub fn run() {
       claude::claude_open_folder,
       claude::claude_inbox,
       claude::claude_inbox_read,
-      claude::claude_inbox_done
+      claude::claude_inbox_done,
+      claude::claude_requests,
+      claude::claude_answer,
+      claude::claude_write,
+      claude::claude_set_state
     ]);
 
   // Setup (log plugin nur im Debug)
@@ -62,6 +67,9 @@ pub fn run() {
       use tauri_plugin_deep_link::DeepLinkExt;
       let _ = app.deep_link().register_all();
     }
+    // Claude-Arbeitsordner beobachten (Eingang, Anfragen der Erweiterung).
+    #[cfg(desktop)]
+    claude::start_watcher(app.handle().clone());
     if cfg!(debug_assertions) {
       app.handle().plugin(
         tauri_plugin_log::Builder::default()

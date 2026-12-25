@@ -17,6 +17,7 @@
 | Länge | <One-Shot, ca. 4 Stunden / Kampagne, 3 Abende …> |
 | Ton | <düster, heiter, Horror, Intrige …> |
 | Spielleitung | <Name> |
+| Kampagne in NerdShelf | <Name der Kampagne (nerdshelf_kampagnen), in die gebaute Dateien gehen, oder „noch keine“> |
 
 ## Worum es geht
 

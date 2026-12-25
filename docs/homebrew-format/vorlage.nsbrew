@@ -253,11 +253,13 @@
   "handout": [
     {
       "name": "Brief des Wärters",
+      "category": "Akt 1",
       "body": "**An Grimm,**\n\ndie Lieferung kommt um Mitternacht durch den Laden. Niemand darf die Treppe sehen.\n\n*— M.*",
       "notes": "Liegt in Grimms Schreibtisch (Raum 3). Verrät, dass Mira mit drinsteckt."
     },
     {
       "name": "Inschrift an der Zellentür",
+      "category": "Folterkeller",
       "body": "Wer hier eintritt, gehört dem Keller.",
       "language": "infernal",
       "notes": "Nur Charaktere mit Infernal können sie lesen."

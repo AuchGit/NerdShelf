@@ -65,6 +65,7 @@ import { useUiScale, getConnectionMode, getRelayUrl, setConnectionMode, setRelay
 import { setSessionActive } from '../character-builder/lib/campaigns';
 import { setRiderTurnKey } from '../character-builder/lib/riderTurnUse';
 import { startEmbeddedRelay, stopEmbeddedRelay, listLocalIps, probeRelayUrls, classifyIp } from './lib/relayHost';
+import { useClaudeMapImports } from './lib/claudeMaps';
 
 // Base theme font sizes (theme.css) — scaled by the VTT UI-size preference.
 const FS_BASE = { '--fs-xs': 11, '--fs-sm': 13, '--fs-md': 14, '--fs-lg': 16, '--fs-xl': 19, '--fs-2xl': 24, '--fs-3xl': 32 };
@@ -376,6 +377,10 @@ export default function VttApp({ campaignId, userId, isGM = false, playerName = 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, userId, isGM, transportNonce]);
+
+  // Karten, die Claude für diese Kampagne geschickt hat, automatisch übernehmen
+  // (nur Spielleitung, Desktop-App) — erst wenn der Stand geladen ist.
+  useClaudeMapImports(campaignId, isGM);
 
   // DM-Marker: eigene, DM-only Synchronisation (nie über Broadcast/Relay) —
   // siehe sync/markerSync.js. Läuft auch im Relay-Modus über Supabase.

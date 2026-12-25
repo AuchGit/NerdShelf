@@ -18,7 +18,7 @@
 //   monster.disposition  'hostile' | 'neutral' | 'friendly' → Token-Farbe beim Setzen
 //   *.spellLists         Namen von Spell-Listen, die der Eintrag freischaltet
 //   spellList            { name, spells: [Zaubernamen], classes? }
-//   handout              { name, body (Markdown), image?, language?, notes? } — geheim,
+//   handout              { name, body (Markdown), image?, language?, category?, notes? } — geheim,
 //                        bis die Spielleitung es im Spieltisch zeigt
 //   class                NerdShelf-Aufbau (Features direkt an der Klasse) oder 5etools-
 //                        Aufbau mit Verweisen (convert/fivetoolsClass.js)
@@ -247,6 +247,11 @@ const NORMALIZE = {
       else { warnings.push(`${where}: language „${e.language}" unbekannt (${LANGUAGE_IDS.join(', ')}) — ignoriert.`); delete e.language }
     }
     if (e.notes != null && typeof e.notes !== 'string') delete e.notes
+    if (e.category != null) {
+      const c = typeof e.category === 'string' ? e.category.trim() : ''
+      if (c) e.category = c
+      else delete e.category
+    }
     if (!str(e.body) && !e.image) warnings.push(`${where}: weder Text noch Bild.`)
   },
 }

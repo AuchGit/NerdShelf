@@ -1,7 +1,13 @@
 // NerdShelf-Kartendatei importieren: Bilder aller Ebenen komprimieren und
 // hochladen, Karte mit Ebenen/Gelände/Einstellungen in EINEM map/add anlegen,
 // danach Wände, Lichter und Übergänge. Format + Umrechnung: nsMap.js.
-import { parseNsMap, buildNsMapEntities, dataUrlToBlob, levelGridFor } from './nsMap';
+//
+// replaceNsMap spielt eine Datei in eine VORHANDENE Karte ein (z. B. die von
+// Claude überarbeitete Fassung): Ebenen, Wände, Lichter, Gelände, Übergänge,
+// Marker und Einstellungen kommen neu, Tokens, aufgedeckter Nebel und das
+// Journal bleiben — die Ebenen behalten ihre Ids.
+import { parseNsMap, buildNsMapEntities, dataUrlToBlob, levelGridFor, parseLevelImageRef } from './nsMap';
+import { levelGeometry, mapLevels } from './nsMapExport';
 import { importMapImage } from './mapImage';
 import { uploadMapImage, uploadHandoutImage } from './mapStorage';
 import { normalizeEntry } from './markers';
@@ -18,21 +24,25 @@ import { DEFAULT_GRID } from './constants';
 
 const rid = (p) => p + Math.random().toString(36).slice(2, 10);
 
-/**
- * @param data        geparstes JSON der Datei
- * @param campaignId  Ziel-Kampagne (Bild-Upload)
- * @param onProgress  optional (text) => void
- * @returns {{ mapId, warnings, counts }}
- */
-export async function importNsMap(data, campaignId, onProgress) {
-  const spec = parseNsMap(data);
-  const warnings = [...spec.warnings];
-
-  // Bilder: Basis-Ebene Pflicht, weitere Ebenen optional (ohne Bild teilen sie
-  // das Kartenbild der Basis).
+// Bilder aller Ebenen: neue Bilddaten hochladen oder ein vorhandenes Bild
+// derselben Kampagne übernehmen („nerdshelf:karte/<Karte>/<Ebene>").
+async function loadLevelImages(spec, campaignId, warnings, onProgress) {
   const images = {};
   for (const [i, l] of spec.levels.entries()) {
     if (!l.image) continue;
+    const ref = parseLevelImageRef(l.image);
+    if (ref) {
+      const map = getState().maps[ref.mapId];
+      const lvl = map && (ref.levelId ? (map.levels || []).find((x) => x.id === ref.levelId) : mapLevels(map)[0]);
+      const geo = lvl && levelGeometry(map, lvl);
+      if (!geo?.imageUrl) throw new Error(`Ebene „${l.name}": Das Bild „${l.image}" gibt es in dieser Kampagne nicht (mehr) — das Bild bitte neu mitschicken.`);
+      images[l.key] = {
+        imageUrl: geo.imageUrl, imagePath: geo.imagePath, width: geo.width, height: geo.height, geo,
+        // Vollauflösung (LAN-Direkt) gehört zum Kartenbild der Basis.
+        ...(!geo.own ? { imageUrlFull: map.imageUrlFull || null, imageFullName: map.imageFullName || null } : {}),
+      };
+      continue;
+    }
     onProgress?.(`Bild ${i + 1}/${spec.levels.length}: ${l.name}`);
     let img;
     try { img = await importMapImage(dataUrlToBlob(l.image)); }
@@ -45,38 +55,73 @@ export async function importNsMap(data, campaignId, onProgress) {
       warnings.push(`Ebene „${l.name}": Seitenverhältnis des Bildes (${img.width}×${img.height}) passt nicht zu ${spec.cols}×${spec.rows} Feldern — das Raster wird gestaucht.`);
     }
   }
+  return images;
+}
+
+// Vorhandene Bilder behalten ihr Raster (samt Versatz), solange die Feldzahl
+// der Datei zur Basis passt — so liegen exportierte Wände nach dem Einspielen
+// exakt wieder an derselben Stelle.
+function keepsGrid(spec, images) {
+  const geo = images[spec.levels[0].key]?.geo;
+  return !!geo && geo.cols === spec.cols && geo.rows === spec.rows;
+}
+function levelTransform(img, spec, keep) {
+  if (keep && img.geo) {
+    const { grid, sx, sy, ox, oy } = img.geo;
+    return { sx, sy, ox, oy, grid };
+  }
+  const { sx, sy, ...grid } = levelGridFor(img.width, img.height, spec.cols, spec.rows);
+  return { sx, sy, ox: 0, oy: 0, grid };
+}
+const levelImageFields = (img, t, spec) => ({
+  imageUrl: img.imageUrl, imagePath: img.imagePath, width: img.width, height: img.height,
+  grid: { ...DEFAULT_GRID, ...t.grid, ...spec.gridStyle },
+});
+
+/**
+ * @param data        geparstes JSON der Datei
+ * @param campaignId  Ziel-Kampagne (Bild-Upload)
+ * @param onProgress  optional (text) => void
+ * @param [opts.activate=true]  neue Karte allen zeigen (false: automatischer
+ *                    Import im Hintergrund, Ansicht der Spielleitung bleibt)
+ * @returns {{ mapId, warnings, counts }}
+ */
+export async function importNsMap(data, campaignId, onProgress, { activate = true } = {}) {
+  const spec = parseNsMap(data);
+  const warnings = [...spec.warnings];
+  const images = await loadLevelImages(spec, campaignId, warnings, onProgress);
 
   const base = spec.levels[0];
   const baseImg = images[base.key];
+  const keep = keepsGrid(spec, images);
   const levelInfo = {};
   const levels = spec.levels.map((l, i) => {
-    const img = images[l.key] || baseImg;
-    const g = levelGridFor(img.width, img.height, spec.cols, spec.rows);
+    const t = levelTransform(images[l.key] || baseImg, spec, keep);
     const id = rid('lvl_');
-    levelInfo[l.key] = { id, sx: g.sx, sy: g.sy, grid: g };
+    levelInfo[l.key] = { id, sx: t.sx, sy: t.sy, ox: t.ox, oy: t.oy, grid: t.grid };
     const lvl = { id, name: l.name, floor: l.floor };
-    if (i > 0 && images[l.key]) {
-      const { sx: _sx, sy: _sy, ...grid } = g; void _sx; void _sy;
-      Object.assign(lvl, { imageUrl: images[l.key].imageUrl, imagePath: images[l.key].imagePath, width: img.width, height: img.height, grid: { ...DEFAULT_GRID, ...spec.gridStyle, ...grid } });
-    }
+    if (i > 0 && images[l.key]) Object.assign(lvl, levelImageFields(images[l.key], t, spec));
     return lvl;
   });
 
   const ents = buildNsMapEntities(spec, levelInfo);
   warnings.push(...ents.conflicts);
-  const { sx: _bx, sy: _by, ...baseGrid } = levelInfo[base.key].grid; void _bx; void _by;
 
   onProgress?.('Karte anlegen');
+  const prevLevel = getState().ui.activeLevel;
   const mapId = A.addMap({
     name: spec.name,
     imageUrl: baseImg.imageUrl,
     imagePath: baseImg.imagePath,
+    imageUrlFull: baseImg.imageUrlFull || null,
+    imageFullName: baseImg.imageFullName || null,
     width: baseImg.width,
     height: baseImg.height,
-    grid: { ...spec.gridStyle, ...baseGrid },
+    grid: { ...levelInfo[base.key].grid, ...spec.gridStyle },
     extra: { ...spec.settings, levels, terrain: ents.terrain, darkness: ents.darkness },
   });
-  A.setActiveMap(mapId);
+  if (activate) A.setActiveMap(mapId);
+  else A.setActiveLevel(prevLevel); // addMap wählt die neue Basis-Ebene aus
   // Erst die Kartenzeile sicher speichern — Wände/Lichter/Übergänge verweisen
   // per Fremdschlüssel darauf.
   await persistMapDurable(mapId, campaignId);
@@ -85,8 +130,101 @@ export async function importNsMap(data, campaignId, onProgress) {
   if (ents.lights.length) A.addLights(mapId, ents.lights);
   for (const t of ents.transitions) A.addTransition({ mapId, ...t });
 
-  // Mitgelieferte NPCs/Items ins eigene Homebrew (danach im Kompendium und in
-  // Markern auswählbar), dann die DM-Marker mit aufgelösten Verweisen.
+  const { homebrewCount, markerCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
+
+  return {
+    mapId,
+    warnings,
+    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, homebrew: homebrewCount },
+  };
+}
+
+/**
+ * Datei in eine vorhandene Karte einspielen. Ebenen werden über ihre Id aus
+ * der Datei (so exportiert) bzw. ihren Namen wiedererkannt; Tokens auf einer
+ * weggefallenen Ebene kommen auf die Basis-Ebene.
+ */
+export async function replaceNsMap(data, campaignId, mapId, onProgress) {
+  const spec = parseNsMap(data);
+  if (!getState().maps[mapId]) throw new Error('Die Karte, die ersetzt werden soll, gibt es nicht mehr.');
+  const warnings = [...spec.warnings];
+  const images = await loadLevelImages(spec, campaignId, warnings, onProgress);
+  const s = getState();
+  const map = s.maps[mapId];
+  if (!map) throw new Error('Die Karte, die ersetzt werden soll, gibt es nicht mehr.');
+
+  const base = spec.levels[0];
+  const baseImg = images[base.key];
+  const keep = keepsGrid(spec, images);
+  const old = mapLevels(map).filter((l) => l.id);
+  const used = new Set();
+  const pickOld = (l) => {
+    const o = old.find((x) => x.id === l.key && !used.has(x.id)) || old.find((x) => !used.has(x.id) && x.name === l.name);
+    if (o) used.add(o.id);
+    return o;
+  };
+  const levelInfo = {};
+  const levels = spec.levels.map((l, i) => {
+    const t = levelTransform(images[l.key] || baseImg, spec, keep);
+    const prev = pickOld(l);
+    const id = prev?.id || rid('lvl_');
+    levelInfo[l.key] = { id, sx: t.sx, sy: t.sy, ox: t.ox, oy: t.oy, grid: t.grid };
+    // Übrige Ebenen-Einstellungen bleiben; Bild/Raster kommen aus der Datei.
+    const { imageUrl: _u, imagePath: _p, width: _w, height: _h, grid: _g, ...rest } = prev || {};
+    void _u; void _p; void _w; void _h; void _g;
+    const lvl = { ...rest, id, name: l.name, floor: l.floor };
+    if (i > 0 && images[l.key]) Object.assign(lvl, levelImageFields(images[l.key], t, spec));
+    return lvl;
+  });
+
+  const ents = buildNsMapEntities(spec, levelInfo);
+  warnings.push(...ents.conflicts);
+
+  onProgress?.('Karte ersetzen');
+  const patch = {
+    name: spec.name, levels, terrain: ents.terrain, darkness: ents.darkness, ...spec.settings,
+    grid: { ...DEFAULT_GRID, ...levelInfo[base.key].grid, ...spec.gridStyle },
+  };
+  if (baseImg.imageUrl !== map.imageUrl || (baseImg.imagePath || null) !== (map.imagePath || null)) {
+    Object.assign(patch, {
+      imageUrl: baseImg.imageUrl, imagePath: baseImg.imagePath, width: baseImg.width, height: baseImg.height,
+      imageUrlFull: baseImg.imageUrlFull || null, imageFullName: baseImg.imageFullName || null,
+    });
+  }
+  const ofMap = (coll) => Object.values(coll || {}).filter((x) => x.mapId === mapId).map((x) => x.id);
+  A.updateMap(mapId, patch);
+  A.removeWalls(ofMap(s.walls));
+  A.removeLights(ofMap(s.lights));
+  ofMap(s.transitions).forEach((id) => A.removeTransition(id));
+  ofMap(s.markers).forEach((id) => A.removeMarker(id));
+
+  // Tokens auf weggefallenen Ebenen auf die Basis holen, Ansicht ebenso.
+  const kept = new Set(levels.map((l) => l.id));
+  const baseId = levels[0].id;
+  let moved = 0;
+  for (const t of Object.values(s.tokens)) {
+    if (t.mapId === mapId && t.level && !kept.has(t.level)) { A.updateToken(t.id, { level: baseId }); moved++; }
+  }
+  if (moved) warnings.push(`${moved} Token(s) standen auf einer weggefallenen Ebene und sind jetzt auf „${levels[0].name}".`);
+  const active = getState().ui.activeLevel;
+  if (old.some((l) => l.id === active) && !kept.has(active)) A.setActiveLevel(baseId);
+
+  if (ents.walls.length) A.addWalls(mapId, ents.walls);
+  if (ents.lights.length) A.addLights(mapId, ents.lights);
+  for (const t of ents.transitions) A.addTransition({ mapId, ...t });
+
+  const { homebrewCount, markerCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
+
+  return {
+    mapId,
+    warnings,
+    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, homebrew: homebrewCount },
+  };
+}
+
+// Mitgelieferte NPCs/Items ins eigene Homebrew (danach im Kompendium und in
+// Markern auswählbar), dann die DM-Marker mit aufgelösten Verweisen.
+async function addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress) {
   let homebrewCount = 0;
   // Für die Verweise die GESPEICHERTEN Einträge nehmen (mit hochgeladenem Token-Bild).
   let hbForRefs = spec.homebrew;
@@ -109,12 +247,7 @@ export async function importNsMap(data, campaignId, onProgress) {
       if (A.addMarker({ ...m, mapId, entries })) markerCount++;
     }
   }
-
-  return {
-    mapId,
-    warnings,
-    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, homebrew: homebrewCount },
-  };
+  return { homebrewCount, markerCount };
 }
 
 // Item-/NPC-Verweise per Name: erst die Datei selbst, dann eigenes Homebrew

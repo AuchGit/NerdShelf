@@ -154,6 +154,10 @@ function hydrate(snap) {
   // fällt der Snapshot ohne Log aus, bleibt der lokale Stand erhalten.
   if (Array.isArray(snap.rollLog)) state.rollLog = snap.rollLog;
   if (snap.announcedRelayUrl !== undefined) state.ui = { ...state.ui, announcedRelayUrl: snap.announcedRelayUrl };
+  // Für wen der Stand geladen ist: Wer automatisch etwas in den Spieltisch
+  // einspielt (Karten von Claude), wartet darauf — sonst überschriebe der
+  // eintreffende Snapshot die Änderung bzw. sie landete in der falschen Kampagne.
+  state.ui = { ...state.ui, hydratedFor: state.session.campaignId || null };
   emit();
 }
 
@@ -636,6 +640,9 @@ function reduce(op) {
     case 'wall/remove':
       delete state.walls[op.id];
       break;
+    case 'wall/removeMany': // z.B. Karte ersetzen: alle Wände einer Karte auf einmal
+      for (const id of op.ids || []) delete state.walls[id];
+      break;
 
     case 'transition/add':
       state.transitions[op.transition.id] = op.transition;
@@ -658,6 +665,9 @@ function reduce(op) {
       break;
     case 'light/remove':
       delete state.lights[op.id];
+      break;
+    case 'light/removeMany':
+      for (const id of op.ids || []) delete state.lights[id];
       break;
 
     // Manual fog = an ORDERED list of brush stamps; later strokes override

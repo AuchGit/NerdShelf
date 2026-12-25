@@ -4,12 +4,14 @@
 // eigenen Homebrew (geheim) — im Spieltisch zeigt die Spielleitung es über
 // das Journal allen; erst dann landet eine Kopie im Journal der Kampagne.
 //
-//   { name, source, body (Markdown), imageUrl?, language?, notes? }
-//   notes = Notiz nur für die Spielleitung, wird nie gezeigt.
+//   { name, source, body (Markdown), imageUrl?, language?, category?, notes? }
+//   notes    = Notiz nur für die Spielleitung, wird nie gezeigt.
+//   category = Kategorie zum schnellen Finden am Tisch (z.B. „Akt 1", „Briefe").
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Section, Field, ek } from './editorKit'
 import { uploadTokenImage } from '../../lib/homebrewImport'
+import { listHomebrew } from '../../lib/homebrewStore'
 import { shrinkImage } from '../../lib/imageFile'
 import { INGAME_LANGUAGES } from '../../../vtt/lib/fantasyLanguage'
 import { renderMarkdown } from '../../../vtt/lib/miniMarkdown'
@@ -26,11 +28,23 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
     body: typeof entry?.body === 'string' ? entry.body : '',
     imageUrl: entry?.imageUrl || '',
     language: entry?.language || '',
+    category: typeof entry?.category === 'string' ? entry.category : '',
     notes: typeof entry?.notes === 'string' ? entry.notes : '',
   }))
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
   const fileRef = useRef(null)
   const [uploading, setUploading] = useState(false)
+  // Vorhandene Kategorien als Vorschläge.
+  const [categories, setCategories] = useState([])
+  useEffect(() => {
+    let alive = true
+    listHomebrew('handouts').then(list => {
+      if (!alive) return
+      const cats = new Set(list.map(h => String(h?.category || '').trim()).filter(Boolean))
+      setCategories([...cats].sort((a, b) => a.localeCompare(b)))
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [])
 
   async function pickImage(file) {
     if (!file) return
@@ -46,7 +60,7 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
   function buildHandout() {
     const { _localMeta, ...orig } = entry || {}
     const out = { ...orig, name: draft.name.trim(), source: draft.source.trim() || 'HB', _localMeta: _localMeta || {} }
-    for (const k of ['body', 'imageUrl', 'language', 'notes']) {
+    for (const k of ['body', 'imageUrl', 'language', 'category', 'notes']) {
       const v = String(draft[k] || '').trim()
       if (v) out[k] = k === 'body' || k === 'notes' ? draft[k] : v
       else delete out[k]
@@ -86,6 +100,13 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
               <option value="">Common (für alle lesbar)</option>
               {INGAME_LANGUAGES.filter(l => l.id !== 'common').map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
+          </Field>
+          <Field label="Kategorie" hint="Zum schnellen Finden am Tisch, z.B. „Akt 1“, „Folterkeller“ oder „Briefe“">
+            <input value={draft.category} onChange={e => set('category', e.target.value)} list="handout-categories"
+              placeholder="ohne Kategorie" style={ek.input} />
+            <datalist id="handout-categories">
+              {categories.map(c => <option key={c} value={c} />)}
+            </datalist>
           </Field>
         </div>
       </Section>

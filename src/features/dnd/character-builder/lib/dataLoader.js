@@ -833,6 +833,8 @@ export async function loadSpellList(edition) {
       damageInflict: spell.damageInflict || [],
       meta: spell.meta || {},
       _isHomebrew: true,
+      // Von wem (Homebrew aus einer Kampagne) — für den Herkunft-Filter.
+      _owner: spell._localMeta?.owner || null,
     })
   }
 
@@ -1141,6 +1143,22 @@ export const loadItemList = loadItemIndex
 export async function loadBaseItems(edition) {
   const data = await fetchData(edition, 'items-base.json')
   return data?.baseitem || []
+}
+
+// Namen der Item-Arten (Kürzel → Name, z. B. RG → Ring) aus den Basisdaten.
+export async function loadItemTypeNames(edition) {
+  const data = await fetchData(edition, 'items-base.json')
+  const out = {}
+  for (const t of data?.itemType || []) {
+    if (t?.abbreviation && t?.name && !out[t.abbreviation]) out[t.abbreviation] = t.name
+  }
+  return out
+}
+
+// Regeltexte für das Kompendium des Spieltischs: Zustände, Status,
+// Krankheiten, Aktionen, Regeln (scripts/download-rules.cjs).
+export async function loadRules(edition) {
+  return (await fetchData(edition, 'rules.json')) || {}
 }
 
 /**

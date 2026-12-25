@@ -33,6 +33,7 @@ export const SYNCED_KEYS = [
   'nerdshelf:hideCrossEditionMarker',// DnD cross-edition marker
   'mtg:decks-public-default',        // new decks shared with everybody
   'mtg:match-color',                 // own colour in the Match HUD
+  'nerdshelf:compendiumFavorites',   // DnD: favourites in the VTT compendium
 ];
 
 // A store with an in-memory cache registers here so it can refresh itself

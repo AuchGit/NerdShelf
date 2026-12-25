@@ -6,7 +6,7 @@ import { toast } from '../lib/toast';
 import { DEFAULT_GRID, PING_TTL_MS, DEFAULT_LIGHT, DISPOSITIONS } from '../lib/constants';
 import { getPingDurationS } from '../lib/vttPrefs';
 import { patchCombat } from '../sync/characterBinding';
-import { gridFromCalibration } from '../lib/geometry';
+import { gridFromCalibration, snapToGrid } from '../lib/geometry';
 import { normalizeMarker, normalizeEntry, pinsForMap } from '../lib/markers';
 
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 10);
@@ -193,10 +193,26 @@ export function createTokenFromStatblock(monster) {
   const s = getState();
   const map = s.maps[s.activeMapId];
   if (!map || !monster) return null;
+  armTokenPlacement(statblockTokenDef(monster));
+  return null;
+}
+
+// Monster aus dem Kompendium auf die Karte GEZOGEN: Token direkt an der
+// Stelle anlegen (aufs Raster gerastet), ohne Klick-zu-Platzieren.
+export function placeTokenFromStatblock(monster, x, y) {
+  const s = getState();
+  const map = s.maps[s.activeMapId];
+  if (!map || !monster) return null;
+  const def = statblockTokenDef(monster);
+  const spot = snapToGrid(x, y, map.grid, def.sizeCells || 1);
+  return addToken({ ...def, x: spot.x, y: spot.y });
+}
+
+function statblockTokenDef(monster) {
   const sizeKey = Array.isArray(monster.size) ? monster.size[0] : monster.size;
   const sizeCells = SIZE_CELLS[sizeKey] || 1;
   const hp = monster.hp?.average ?? null;
-  armTokenPlacement({
+  return {
     kind: 'npc',
     name: monster.name || 'Monster',
     hp, hpMax: hp,
@@ -207,8 +223,7 @@ export function createTokenFromStatblock(monster) {
     // Monster sind standardmäßig feindlich; Homebrew-NPCs können eine
     // disposition mitbringen (hostile/neutral/friendly). DM kann umfärben.
     color: DISPOSITIONS.find((d) => d.id === monster.disposition)?.color || HOSTILE,
-  });
-  return null;
+  };
 }
 
 // AC out of a 5etools statblock: `ac` is an array of numbers or {ac,from}.
@@ -313,6 +328,8 @@ export function toggleDoor(id) {
   }
 }
 export const removeWall = (id) => apply({ type: 'wall/remove', id });
+// Viele Wände auf einmal (Karte ersetzen) — eine Op statt hunderter.
+export const removeWalls = (ids) => { if (ids?.length) apply({ type: 'wall/removeMany', ids }); };
 // Batch insert (e.g. UVTT import) — one op, one reconcile.
 export function addWalls(mapId, wallDefs) {
   const level = creationLevel();
@@ -427,6 +444,7 @@ export function toggleLight(id) {
 // Default parameters for newly placed lights (set in the light tool settings).
 export const setLightDefaults = (patch) => applyLocal({ type: 'ui/set', ui: { lightDefaults: { ...getState().ui.lightDefaults, ...patch } } });
 export const removeLight = (id) => apply({ type: 'light/remove', id });
+export const removeLights = (ids) => { if (ids?.length) apply({ type: 'light/removeMany', ids }); };
 
 // Light-tool sub-mode: 'light' places a light point; 'darkness' paints darkness
 // with a circle brush; 'darkness-erase' rubs painted darkness back out. A light

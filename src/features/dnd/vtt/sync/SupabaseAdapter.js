@@ -146,6 +146,7 @@ export class SupabaseAdapter {
       case 'wall/addMany':  return writeResilient(sb, 'vtt_walls', op.walls.map((w) => wallToRow(w, cid)));
       case 'wall/update':   return writeResilient(sb, 'vtt_walls', wallPatchToRow(op.patch), { id: op.id });
       case 'wall/remove':   return sb.from('vtt_walls').delete().eq('id', op.id);
+      case 'wall/removeMany': return sb.from('vtt_walls').delete().in('id', op.ids || []);
 
       case 'transition/add':    return sb.from('vtt_transitions').upsert(transitionToRow(op.transition, cid));
       case 'transition/update': return sb.from('vtt_transitions').update(transitionPatchToRow(op.patch)).eq('id', op.id);
@@ -155,6 +156,7 @@ export class SupabaseAdapter {
       case 'light/addMany': return sb.from('vtt_lights').upsert(op.lights.map((l) => lightToRow(l, cid)));
       case 'light/update':  return sb.from('vtt_lights').update(lightPatchToRow(op.patch)).eq('id', op.id);
       case 'light/remove':  return sb.from('vtt_lights').delete().eq('id', op.id);
+      case 'light/removeMany': return sb.from('vtt_lights').delete().in('id', op.ids || []);
 
       case 'fog/reveal':    return sb.from('vtt_fog').insert({ id: op.id || 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'reveal' });
       case 'fog/hide':      return sb.from('vtt_fog').insert({ id: op.id || 'fog_' + Math.random().toString(36).slice(2), campaign_id: cid, map_id: op.mapId, polygon: op.polygon, mode: 'hide' });
@@ -419,6 +421,9 @@ function mapPatchToRow(p) {
   if ('imageFullName' in p) r.image_full_name = p.imageFullName;
   if ('grid' in p) r.grid = p.grid;
   if ('imagePath' in p) r.image_path = p.imagePath;
+  // Neues Kartenbild mit anderem Maß (Karte ersetzen).
+  if ('width' in p) r.width = p.width;
+  if ('height' in p) r.height = p.height;
   return r;
 }
 function tokenToRow(t, cid) {

@@ -16,6 +16,34 @@ den die Desktop-App bei jedem Start neu schreibt, und startet dessen
 `server.mjs`. Ist die App nicht installiert oder ihr Kit älter als das
 mitgelieferte, nimmt er das Kit, das in der Erweiterung steckt.
 
+## Arbeitsordner und App
+
+`Dokumente\NerdShelf\Claude` ist die einzige Verbindung zwischen Claude und
+der App. Beide Seiten schreiben Dateien atomar (temporäre Datei, dann
+umbenennen).
+
+| Ordner / Datei | Schreibt | Inhalt |
+| --- | --- | --- |
+| `Kit\` | App | Kit, bei jedem Start neu |
+| `Abenteuer\`, `Bilder\` | Claude / Benutzer | Abenteuer-Bibeln, Kartenbilder |
+| `Eingang\` | Claude | fertige `.nsmap`/`.nsbrew`; übernommen nach `erledigt\` oder `fehler\`, dazu `<Datei>.ergebnis.json` |
+| `Kampagnen\` | App | `kampagnen.json` (Spiegel der Kampagnen, die der Benutzer leitet), pro Kampagne exportierte Karten, `vorschau\`, Sicherungen in `frueher\` |
+| `Anfragen\` | Claude, App | `<id>.json` als Frage an die laufende App, `<id>.antwort.json` als Antwort |
+| `verbindung.json` | Server | Lebenszeichen des Servers |
+| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit |
+
+- Eine Datei mit `ziel` als erstem Schlüssel gehört zu einer Kampagne. Rust
+  liest nur den Anfang (`peek_ziel` in `src-tauri/src/claude.rs`).
+  Homebrew übernimmt die App sofort (`src/features/dnd/claude/claudeAgent.js`),
+  Karten erst bei offenem Spieltisch dieser Kampagne
+  (`src/features/dnd/vtt/lib/claudeMaps.js`), weil der Kartenstand im
+  LAN-Modus nur dort vollständig vorliegt.
+- Anfragen (`kampagnen`, `kampagne_anlegen`, `karte_holen`) beantwortet
+  `claudeAgent.js`. Der Server wartet nur, wenn `nerdshelf.json` frisch ist,
+  sonst nimmt er `kampagnen.json` oder meldet, dass die App nicht läuft.
+- Die App bemerkt Änderungen über einen Beobachter in `claude.rs`
+  (Ereignis `claude-changed`), nicht per Abfrage aus dem Fenster.
+
 ## Bauen
 
 `npm run claude:kit` (läuft auch vor `dev`, `build` und `build:web`) erzeugt
@@ -41,6 +69,12 @@ in `public/claude/`:
   Manifest hochzählen; die App zeigt daraufhin in den Einstellungen
   „Bitte einmal neu installieren“.
 - Neue Werkzeuge in `server.mjs` zusätzlich in der Liste `tools` im Manifest
-  eintragen (dort steht nur, was vor der Installation angezeigt wird).
+  eintragen (dort steht nur, was vor der Installation angezeigt wird; ein
+  Test prüft, dass beide Listen gleich sind).
+- Der laufende Server schaut alle 5 Sekunden, ob die App ein neueres Kit
+  geschrieben hat, lädt dann `server.mjs` neu und meldet Claude geänderte
+  Werkzeuge und Vorlagen. Nach einem Update muss Claude Desktop deshalb nicht
+  neu gestartet werden, sofern der laufende Server dieses Nachladen schon
+  kennt (ab Kit 1.1.57).
 - Tests: `npx vitest run src/shared/claude` baut das Kit, entpackt die
   Erweiterung und spricht Server und Lader über stdio an.

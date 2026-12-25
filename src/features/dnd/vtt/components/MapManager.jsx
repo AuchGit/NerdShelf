@@ -9,8 +9,10 @@ import { useVtt, useIsDM } from '../state/useVtt';
 import { addMap, setActiveMap, setViewedMap, setMapPlayerVisible, addWalls, addLights, removeMap, updateMap } from '../state/actions';
 import { importMapImage } from '../lib/mapImage';
 import { parseUvtt } from '../lib/uvtt';
-import { isNsMap } from '../lib/nsMap';
-import { importNsMap } from '../lib/nsMapImport';
+import { isNsMap, parseZiel } from '../lib/nsMap';
+import { importNsMap, replaceNsMap } from '../lib/nsMapImport';
+import { handMapToClaude } from '../lib/claudeMaps';
+import { getState } from '../state/store';
 import { toast } from '../lib/toast';
 import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/mapStorage';
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
@@ -28,8 +30,9 @@ export default function MapManager() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const [progress, setProgress] = useState(null);
-  // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App).
-  const claudeMaps = useClaudeInbox('.nsmap');
+  // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App). Dateien mit
+  // Ziel „diese Kampagne" übernimmt der Spieltisch von selbst (claudeMaps.js).
+  const claudeMaps = useClaudeInbox('.nsmap').filter((f) => f.ziel?.kampagne !== campaignId);
 
   const onPick = async (e) => {
     const file = e.target.files?.[0];
@@ -77,8 +80,15 @@ export default function MapManager() {
   // .nsmap einspielen (Datei oder Eingang von Claude). true = importiert.
   const runNsMapImport = async (data) => {
     try {
-      const { warnings, counts } = await importNsMap(data, campaignId, setProgress);
-      toast(`Karte importiert: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
+      // Überarbeitete Fassung einer Karte dieser Kampagne (Export „An Claude")?
+      // Dann anbieten, die vorhandene Karte zu ersetzen statt eine neue anzulegen.
+      const ziel = parseZiel(data.ziel);
+      const target = ziel?.karte && (!ziel.kampagne || ziel.kampagne === campaignId) ? getState().maps[ziel.karte] : null;
+      const replace = !!target && window.confirm(`Diese Datei ist eine Fassung der Karte „${target.name}".\n\nOK: Karte ersetzen (Wände, Lichter, Ebenen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben).\nAbbrechen: als neue Karte anlegen.`);
+      const { warnings, counts } = replace
+        ? await replaceNsMap(data, campaignId, target.id, setProgress)
+        : await importNsMap(data, campaignId, setProgress);
+      toast(`Karte ${replace ? 'ersetzt' : 'importiert'}: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
       if (warnings.length) {
         console.warn('[vtt] nsmap warnings', warnings);
         setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);
@@ -87,6 +97,24 @@ export default function MapManager() {
     } catch (e2) {
       setErr('Import fehlgeschlagen:\n' + e2.message);
       return false;
+    } finally {
+      setBusy(false); setProgress(null);
+    }
+  };
+
+  // Karte für Claude bereitlegen (Datei + Vorschaubilder im Claude-Ordner) und
+  // einen Auftrag zum Einfügen in die Zwischenablage legen.
+  const giveToClaude = async (m) => {
+    setBusy(true); setErr(null); setProgress('Bereite für Claude vor…');
+    try {
+      const res = await handMapToClaude(m.id);
+      const failed = res.bilder.filter((b) => b.fehler);
+      toast(res.copied
+        ? `„${m.name}" liegt für Claude bereit. Der Auftrag ist kopiert: in Claude einfügen und dazuschreiben, was sich ändern soll.`
+        : `„${m.name}" liegt für Claude bereit. Sag Claude: „Bearbeite die Karte ${m.name}" und was sich ändern soll.`, 'success');
+      if (failed.length) setErr(`Vorschau nicht erstellt: ${failed.map((b) => `${b.ebene} (${b.fehler})`).join(', ')}`);
+    } catch (e2) {
+      setErr(`Bereitlegen für Claude fehlgeschlagen: ${e2?.message || e2}`);
     } finally {
       setBusy(false); setProgress(null);
     }
@@ -171,7 +199,10 @@ export default function MapManager() {
           <div style={{ fontSize: 12, fontWeight: 600 }}>Von Claude</div>
           {claudeMaps.map((f) => (
             <div key={f.name} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span style={{ ...S.name, flex: 1, minWidth: 0, fontSize: 12 }} title={f.name}>{f.name.replace(/\.nsmap$/i, '')}</span>
+              <span style={{ ...S.name, flex: 1, minWidth: 0, fontSize: 12 }} title={f.name}>
+                {f.name.replace(/\.nsmap$/i, '')}
+                {f.ziel?.kampagneName && <span style={{ color: 'var(--color-text-muted)' }}> (für {f.ziel.kampagneName})</span>}
+              </span>
               <Button size="sm" disabled={busy} onClick={() => importFromClaude(f.name)}
                 title="Karte mit allen Ebenen, Wänden, Lichtern und Markern in diese Kampagne übernehmen">Importieren</Button>
             </div>
@@ -197,6 +228,13 @@ export default function MapManager() {
                 <span style={S.name}>{m.name}</span>
                 {active && <span style={{ fontSize: 11, color: 'var(--color-accent)' }}>● aktiv</span>}
               </button>
+              {claudeAvailable() && (
+                <span
+                  title="An Claude geben: Karte und Vorschaubilder in den Claude-Ordner legen und einen Auftrag kopieren. Die überarbeitete Fassung ersetzt diese Karte automatisch (Tokens, Nebel und Journal bleiben)."
+                  onClick={() => { if (!busy) giveToClaude(m); }}
+                  style={S.rename}
+                >An Claude</span>
+              )}
               <span
                 title="Map umbenennen (für alle)"
                 onClick={() => { const n = window.prompt('Map umbenennen:', m.name); if (n && n.trim()) updateMap(m.id, { name: n.trim() }); }}
