@@ -21,6 +21,7 @@ import { loadItemIndex, loadCreatureList } from '../../character-builder/lib/dat
 import { persistMapDurable } from './persistMap';
 import * as A from '../state/actions';
 import { DEFAULT_GRID } from './constants';
+import { dataUrlToBlob as imageDataToBlob, rasterIfSvg } from '../../../../shared/images/svgImage';
 
 const rid = (p) => p + Math.random().toString(36).slice(2, 10);
 
@@ -347,7 +348,8 @@ async function resolveEntry(raw, resolver, campaignId, markerTitle, warnings) {
     if (typeof img === 'string' && /^https?:\/\//i.test(img)) out.imageUrl = img;
     else if (typeof img === 'string' && /^data:image\//i.test(img)) {
       try {
-        const blob = dataUrlToBlob(img);
+        // SVG → normales Bild (der Spieltisch zeigt SVG-Quellen nicht zuverlässig).
+        const blob = await rasterIfSvg(imageDataToBlob(img), 2048);
         const ext = (blob.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
         Object.assign(out, await uploadHandoutImage(campaignId, new File([blob], `handout.${ext}`, { type: blob.type })));
       } catch (err) { warnings.push(`${where}: Bild für „${e.title || 'Handout'}" nicht hochgeladen (${err?.message || err}).`); }

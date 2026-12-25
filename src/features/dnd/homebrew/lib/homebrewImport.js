@@ -5,7 +5,9 @@
 // vorhandener Eintrag → der Eintrag wird aktualisiert statt verdoppelt.
 // Token- und Handout-Bilder als data:-URL werden hochgeladen (öffentlicher
 // Link, Name aus dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
+// SVG-Bilder werden vorher in ein normales Bild umgewandelt (Spieltisch).
 import { supabase } from '../../character-builder/lib/supabase'
+import { dataUrlToBlob, rasterIfSvg } from '../../../../shared/images/svgImage'
 import { saveHomebrew, listOwnHomebrew } from './homebrewStore'
 import { FILE_KINDS, buildHomebrewFile } from './homebrewFile'
 import { adventuresOf, categoryOf, withTags } from './homebrewTags'
@@ -65,10 +67,13 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
   return { created, updated, failed, warnings, saved }
 }
 
+// Längste Seite beim Umwandeln von SVG — wie beim Hochladen eigener Bilder im Editor.
+const SVG_SIDE = { tokens: 512, items: 1024, handouts: 2048 }
+
 /** data:image/…-URL hochladen → öffentlicher Link; https-Links bleiben. */
 export async function uploadTokenImage(src, folder = 'tokens') {
   if (/^https?:\/\//i.test(src)) return src
-  const blob = dataUrlToBlob(src)
+  const blob = await rasterIfSvg(dataUrlToBlob(src), SVG_SIDE[folder] || 1024)
   const buf = await blob.arrayBuffer()
   const digest = await crypto.subtle.digest('SHA-1', buf)
   const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('')
@@ -77,18 +82,6 @@ export async function uploadTokenImage(src, folder = 'tokens') {
   const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type || 'image/png', upsert: true })
   if (error && !/exists/i.test(error.message)) throw error
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
-}
-
-function dataUrlToBlob(s) {
-  const m = /^data:([^;,]+)?(;base64)?,/.exec(s)
-  if (!m) throw new Error('kein data:-Bild')
-  const type = m[1] || 'image/png'
-  const body = s.slice(m[0].length)
-  if (!m[2]) return new Blob([decodeURIComponent(body)], { type })
-  const bin = atob(body.replace(/\s+/g, ''))
-  const arr = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
-  return new Blob([arr], { type })
 }
 
 /** Die ganze eigene Sammlung als Datei-Objekt (.nsbrew). */

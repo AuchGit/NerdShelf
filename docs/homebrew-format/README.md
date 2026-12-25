@@ -498,8 +498,10 @@ Handout-Bilder (`image` bei `handout`) können auf drei Arten angegeben werden:
 | Angabe              | Bedeutung                                                                   |
 |---------------------|-----------------------------------------------------------------------------|
 | `data:image/…;base64,…` | eingebettetes Bild; wird beim Import hochgeladen                        |
+| `data:image/svg+xml;…`  | eingebettetes SVG (Base64 oder Klartext, z. B. `;utf8,<svg …>`); wird beim Import in ein normales Bild umgewandelt |
 | `https://…`         | Bild im Netz; wird so übernommen                                            |
 | `bild:<name>.jpg`   | Bild, das Claude über den Bilddienst der App bestellt hat (Ordner `Claude\Bilder`) |
+| `bild:<name>.svg`   | SVG, das Claude selbst gezeichnet hat, wenn kein Bild erzeugt werden konnte |
 
 Ein `bild:`-Verweis wird beim Übernehmen durch das fertige Bild ersetzt.
 Solange das Bild noch entsteht, wartet die Datei im Claude-Eingang. Fehlt das
@@ -507,6 +509,13 @@ Bild ganz, übernimmt der Import den Eintrag ohne Bild und meldet es. Der
 Name ist der vereinfachte Bildname aus der Bestellung (Kleinbuchstaben,
 Bindestriche, Endung `.jpg`), etwa `bild:warter-grimm.jpg` für „Wärter
 Grimm“. `nerdshelf_senden` bringt Verweise selbst in diese Form.
+
+SVG-Bilder brauchen eine `viewBox` und müssen eigenständig sein: keine
+Skripte, kein `foreignObject`, keine Verweise nach außen (Webschriften,
+Bilder aus dem Netz). Porträts und Gegenstände am besten quadratisch
+(`viewBox="0 0 512 512"`), weil Tokens rund ausgeschnitten werden. Fehlt bei
+`bild:<name>.jpg` das JPG und ist keins bestellt, nimmt `nerdshelf_senden`
+das gleichnamige SVG. Für das Bild einer Kartenebene taugt SVG nicht.
 
 Im Homebrew-Editor erzeugt **Bild erzeugen…** ein Bild aus einer kurzen
 englischen Beschreibung, für NSCs, Gegenstände und Handouts.

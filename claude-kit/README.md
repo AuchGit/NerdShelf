@@ -71,6 +71,14 @@ umbenennen).
   Der Beobachter meldet pro Eingangsdatei die fehlenden Bilder (`bilder`);
   die App übernimmt sie erst, wenn alle da sind. `claude_inbox_read` setzt
   die Bilder beim Lesen als Data-URL ein.
+- **SVG-Ersatz.** Kann kein Bild erzeugt werden, zeichnet Claude ein SVG und
+  legt es mit `nerdshelf_svg_speichern` als `Bilder\<name>.svg` ab (Prüfung in
+  `checkSvg`: viewBox, keine Skripte, kein `foreignObject`, keine Verweise
+  nach außen). Ein Verweis `bild:<name>.jpg`, dessen JPG fehlt und nicht
+  bestellt ist, nimmt das gleichnamige SVG; als Bild einer Kartenebene ist
+  SVG nicht erlaubt. Beim Import rastert die App SVG-Bilder vor dem Hochladen
+  (`src/shared/images/svgImage.js`), weil der Spieltisch SVG-Quellen in WebGL
+  nicht zuverlässig zeichnet.
 - **Download-Ordner.** Ist das Abholen an (Standard, sobald die
   Erweiterung einmal lief), kopiert der Beobachter neue `.nsmap`/`.nsbrew`
   (auch `.json`/`.txt` mit passendem `format`) aus dem Download-Ordner in
