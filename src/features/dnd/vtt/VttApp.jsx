@@ -9,7 +9,7 @@
 //   isGM        — true → DM (full editor); false → player
 //   playerName  — display name
 //   onExit      — optional back handler (e.g. navigate to the campaign)
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../../core/supabase/client';
 import PixiStage from './render/PixiStage';
 import Toolbar from './components/Toolbar';
@@ -66,6 +66,7 @@ import { setSessionActive } from '../character-builder/lib/campaigns';
 import { setRiderTurnKey } from '../character-builder/lib/riderTurnUse';
 import { startEmbeddedRelay, stopEmbeddedRelay, listLocalIps, probeRelayUrls, classifyIp } from './lib/relayHost';
 import { useClaudeMapImports } from './lib/claudeMaps';
+import { claimStore, releaseStore, useStoreOwner } from './state/storeLock';
 
 // Base theme font sizes (theme.css) — scaled by the VTT UI-size preference.
 const FS_BASE = { '--fs-xs': 11, '--fs-sm': 13, '--fs-md': 14, '--fs-lg': 16, '--fs-xl': 19, '--fs-2xl': 24, '--fs-3xl': 32 };
@@ -80,7 +81,39 @@ function computeAutoFactor() {
   return Math.max(0.72, Math.min(1.1, Math.min(w / DESIGN_W, h / DESIGN_H)));
 }
 
-export default function VttApp({ campaignId, userId, isGM = false, playerName = '', edition = '5e', onExit }) {
+// Den Spieltisch-Zustand gibt es nur einmal. Spielt NerdShelf gerade im
+// Hintergrund eine Karte von Claude in eine Kampagne ein, wartet der Spieltisch,
+// bis das fertig ist, und belegt den Zustand dann selbst. Der Spieltisch
+// selbst entsteht erst, wenn der Zustand sicher ihm gehört (sonst könnte er
+// sich mitten in einen laufenden Hintergrund-Import verbinden).
+let tableMounts = 0; // offene Spieltische (StrictMode bindet doppelt)
+export default function VttApp(props) {
+  const owner = useStoreOwner();
+  const free = owner === null || owner === 'vtt';
+  useLayoutEffect(() => { if (free) claimStore('vtt'); }, [free]);
+  // Freigeben erst, wenn auch alle Aufräumarbeiten des Spieltischs gelaufen
+  // sind (sie leeren u. a. die Marker im Zustand) — sonst träfen sie einen
+  // gerade gestarteten Hintergrund-Import.
+  useEffect(() => {
+    if (!free) return undefined;
+    tableMounts++;
+    return () => {
+      tableMounts--;
+      setTimeout(() => { if (tableMounts === 0) releaseStore('vtt'); }, 0);
+    };
+  }, [free]);
+  if (owner !== 'vtt') {
+    if (free) return null; // gleich belegt (noch vor dem Zeichnen)
+    return (
+      <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--color-bg)', color: 'var(--color-text-muted)', fontSize: 'var(--fs-md)' }}>
+        Eine Karte von Claude wird gerade in eine Kampagne eingespielt … gleich geht es los.
+      </div>
+    );
+  }
+  return <VttTable {...props} />;
+}
+
+function VttTable({ campaignId, userId, isGM = false, playerName = '', edition = '5e', onExit }) {
   const rendererRef = useRef(null);
   const [ctxMenus, setCtxMenus] = useState([]); // multiple, draggable token menus
   const [showSettings, setShowSettings] = useState(false);

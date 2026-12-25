@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   crValue, crLabel, monsterTypes, itemCategory, isMagicItem, originOf, originOptions, applyFilters,
-  facetOptions, groupEntries, activeFilterCount, emptyFilters, entryKey, flattenRules, ruleSection, rowMeta,
+  facetOptions, groupEntries, activeFilterCount, emptyFilters, entryKey, flattenRules, ruleSection, rowMeta, NONE_VALUE,
 } from '../compendium';
 
 const monsters = [
@@ -118,5 +118,42 @@ describe('compendium model', () => {
     const groups = groupEntries('rules', rules, 'section', 'name', {});
     expect(groups.map((g) => g.label)).toEqual(['Zustände', 'Aktionen', 'Regeln', 'Optionale Regeln', 'Krankheiten']);
     expect(applyFilters('rules', rules, '…', null, null).map((r) => r.name)).toEqual(['Prone']);
+  });
+});
+
+describe('Abenteuer und Kategorie aus dem Homebrew', () => {
+  const list = [
+    { name: 'Glöckner', source: 'Homebrew-Miles', cr: '1', abenteuer: ['Die dreizehnte Glocke'], kategorie: 'Kupferau', _localMeta: { id: 'a' } },
+    { name: 'Kultist', source: 'Homebrew-Miles', cr: '1/2', abenteuer: ['Die dreizehnte Glocke', 'Nebel'], _localMeta: { id: 'b' } },
+    { name: 'Goblin', source: 'MM', cr: '1/4' },
+  ];
+  const handouts = [
+    { name: 'Brief', category: 'Akt 1', abenteuer: ['Die dreizehnte Glocke'] },
+    { name: 'Aushang', category: '' },
+  ];
+
+  it('bietet Abenteuer und Kategorien als Filter an', () => {
+    const o = facetOptions('monster', list, {});
+    expect(o.abenteuer.map((x) => [x.label, x.count])).toEqual([['Die dreizehnte Glocke', 2], ['Nebel', 1], ['Ohne Abenteuer', 1]]);
+    expect(o.kategorie.map((x) => x.label)).toEqual(['Kupferau', 'Ohne Kategorie']);
+  });
+
+  it('filtert nach Abenteuer, Kategorie und „Ohne …"', () => {
+    const f = (facets) => applyFilters('monster', list, '', { facets }, {}).map((m) => m.name);
+    expect(f({ abenteuer: 'Nebel' })).toEqual(['Kultist']);
+    expect(f({ abenteuer: NONE_VALUE })).toEqual(['Goblin']);
+    expect(f({ kategorie: 'Kupferau' })).toEqual(['Glöckner']);
+    expect(activeFilterCount({ facets: { abenteuer: NONE_VALUE } })).toBe(1);
+    // Handouts: „Ohne Kategorie" filtert jetzt wirklich.
+    expect(applyFilters('handouts', handouts, '', { facets: { category: NONE_VALUE } }, {}).map((h) => h.name)).toEqual(['Aushang']);
+    expect(applyFilters('handouts', handouts, '', { facets: { abenteuer: 'Die dreizehnte Glocke' } }, {}).map((h) => h.name)).toEqual(['Brief']);
+  });
+
+  it('gruppiert nach Abenteuer (ein Eintrag in jeder seiner Gruppen) und zeigt die Kategorie in der Zeile', () => {
+    const g = groupEntries('monster', list, 'abenteuer', 'name', {});
+    expect(g.map((x) => [x.label, x.items.map((m) => m.name)])).toEqual([
+      ['Die dreizehnte Glocke', ['Glöckner', 'Kultist']], ['Nebel', ['Kultist']], ['Ohne Abenteuer', ['Goblin']],
+    ]);
+    expect(rowMeta('monster', list[0], {})).toBe('CR 1 · Kupferau');
   });
 });

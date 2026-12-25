@@ -49,6 +49,10 @@ import PasteBox from '../components/PasteBox'
 import { useAuth } from '../../../../core/auth/AuthContext'
 import { sharedSourceLabel } from '../lib/homebrewStore'
 import { useClaudeInbox, useClaudeHomebrewImportRequest } from '../../../../shared/claude/claudeBridge'
+import TagBar from '../components/TagBar'
+import AdventureFilter from '../components/AdventureFilter'
+import { useAdventureFilter } from '../lib/useAdventureFilter'
+import { NONE, adventuresOf, categoryOf, matchesAdventure, matchesCategory, mergeAdventures, tagCounts, withTags } from '../lib/homebrewTags'
 
 const KIND_LABELS = {
   items:       'Items',
@@ -81,6 +85,11 @@ const KIND_DESC = {
 }
 
 const DEFAULT_KIND = 'items'
+// Gruppierung der Liste — Anzeige-Einstellung dieses Geräts.
+const GROUP_KEY = 'nerdshelf-homebrew-gruppe'
+const ADVENTURE_KEY = 'nerdshelf-homebrew-abenteuer'
+const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) || '' } catch { return '' } }
+const categoriesOf = (kind) => (e) => { const c = categoryOf(kind, e); return c ? [c] : [] }
 
 export default function HomebrewPage() {
   // Neue Einträge tragen als Quelle „Homebrew-<Spielername>“ — so heißen
@@ -104,16 +113,37 @@ export default function HomebrewPage() {
   const claudeWaiting = useClaudeInbox('.nsbrew').length
   useClaudeHomebrewImportRequest(useCallback(() => { setImportFromClaude(true); setImportOpen(true) }, [setImportFromClaude, setImportOpen]))
   const [search, setSearch] = useState('')
-  // Zähler pro Tab (aus dem Store-Cache — nach Mutationen neu geladen).
-  const [counts, setCounts] = useState({})
+  // Alle Arten (aus dem Store-Cache — nach Mutationen neu geladen): Zähler pro
+  // Tab, Abenteuer-Filter über alle Arten, Vorschläge für Abenteuer/Kategorien.
+  const [allLists, setAllLists] = useState({})
+  // Ordnen-Leiste über dem Editor (Abenteuer, Kategorie des offenen Eintrags).
+  const [tags, setTags] = useState({ abenteuer: [], kategorie: '' })
+  const [catFilter, setCatFilter] = useState('')
+  const [groupBy, setGroupByState] = useState(readGroup)
+  const setGroupBy = (v) => { setGroupByState(v); try { localStorage.setItem(GROUP_KEY, v) } catch { /* privat */ } }
 
   const reloadCounts = useCallback(async () => {
     const next = {}
     for (const k of HOMEBREW_KINDS) {
-      try { next[k] = (await listHomebrew(k)).length } catch { next[k] = 0 }
+      try { next[k] = await listHomebrew(k) } catch { next[k] = [] }
     }
-    setCounts(next)
+    setAllLists(next)
   }, [])
+  const allEntries = useMemo(() => Object.values(allLists).flat(), [allLists])
+  const adv = useAdventureFilter(allEntries, ADVENTURE_KEY)
+  const counts = useMemo(() => {
+    const out = {}
+    for (const [k, list] of Object.entries(allLists)) out[k] = list.filter(e => matchesAdventure(e, adv.value)).length
+    return out
+  }, [allLists, adv.value])
+  const adventureNames = useMemo(() => adv.options.map(o => o.value), [adv.options])
+  const allCategories = useMemo(() => {
+    const out = []
+    for (const [k, list] of Object.entries(allLists)) out.push(...tagCounts(list, categoriesOf(k)).map(o => o.value))
+    return [...new Set(out)].sort((a, b) => a.localeCompare(b, 'de'))
+  }, [allLists])
+  const catOptions = useMemo(() => tagCounts(entries, categoriesOf(kind)), [entries, kind])
+  const catValue = catFilter && catFilter !== NONE && !catOptions.some(o => o.value.toLowerCase() === catFilter.toLowerCase()) ? '' : catFilter
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -127,7 +157,9 @@ export default function HomebrewPage() {
   useEffect(() => { reload() }, [reload])
 
   async function handleSave(input) {
-    let entry = input
+    // Abenteuer und Kategorie aus der Ordnen-Leiste (im JSON-Modus stehen sie im JSON).
+    let entry = editingJson ? input
+      : withTags(kind, input, kind === 'handouts' ? { abenteuer: tags.abenteuer } : tags)
     // Eintrag eines Mitspielers: nur als eigene Kopie speicherbar.
     if (entry?._localMeta?.readOnly) {
       const owner = entry._localMeta.owner?.name || 'jemand anderem'
@@ -201,7 +233,22 @@ export default function HomebrewPage() {
     return { name: 'Neues Feature', source, level: 1, entries: [''] }
   }
 
-  function startNew() { setEditingJson(false); setEditing(newBlank()) }
+  // Editor öffnen; die Ordnen-Leiste startet mit den Werten des Eintrags.
+  function openEditor(entry, json = false) {
+    setEditingJson(json)
+    setEditing(entry)
+    setTags({ abenteuer: adventuresOf(entry), kategorie: categoryOf(kind, entry) })
+  }
+
+  // Neue Einträge bekommen Abenteuer und Kategorie des aktiven Filters.
+  function presetTags(entry) {
+    const out = { ...entry }
+    if (adv.value && adv.value !== NONE) out.abenteuer = [adv.value]
+    if (catValue && catValue !== NONE) Object.assign(out, withTags(kind, {}, { kategorie: catValue }))
+    return out
+  }
+
+  function startNew() { openEditor(presetTags(newBlank())) }
 
   // „Text einfügen": erkannte Felder über den offenen Eintrag legen. Quelle
   // und Verwaltungsdaten bleiben; der Editor startet mit den neuen Werten.
@@ -214,9 +261,9 @@ export default function HomebrewPage() {
     setEditorKey(k => k + 1)
   }
 
-  function startEdit(entry) { setEditingJson(false); setEditing(entry) }
+  function startEdit(entry) { openEditor(entry) }
 
-  function startEditJson(entry) { setEditingJson(true); setEditing(entry) }
+  function startEditJson(entry) { openEditor(entry, true) }
 
   function openTemplatePicker() { setTemplatePicker(true) }
 
@@ -231,7 +278,7 @@ export default function HomebrewPage() {
     delete clone._isHomebrew
     // Talente kommen aus loadFeatList mit abgeleiteten Hilfsfeldern.
     if (kind === 'feats') { delete clone.id; delete clone.abilityChoices; delete clone._versions }
-    setEditing(clone)
+    openEditor(presetTags(clone))
   }
 
   const Editor = useMemo(() => {
@@ -253,12 +300,53 @@ export default function HomebrewPage() {
 
   const visibleEntries = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return entries
     return entries.filter(e =>
-      String(e.name || '').toLowerCase().includes(q)
-      || String(e.source || '').toLowerCase().includes(q),
+      (!q || String(e.name || '').toLowerCase().includes(q) || String(e.source || '').toLowerCase().includes(q))
+      && matchesAdventure(e, adv.value)
+      && matchesCategory(kind, e, catValue),
     )
-  }, [entries, search])
+  }, [entries, search, adv.value, catValue, kind])
+
+  // Gruppiert nach Abenteuer oder Kategorie; ein Eintrag mit mehreren
+  // Abenteuern steht in jeder seiner Gruppen.
+  const groups = useMemo(() => {
+    if (groupBy !== 'abenteuer' && groupBy !== 'kategorie') return null
+    const keysOf = groupBy === 'abenteuer'
+      ? (e) => { const a = adventuresOf(e); return a.length ? a : [''] }
+      : (e) => [categoryOf(kind, e)]
+    const m = new Map()
+    for (const e of visibleEntries) {
+      for (const k of keysOf(e)) {
+        const id = k.toLowerCase()
+        if (!m.has(id)) m.set(id, { key: id, label: k, items: [] })
+        m.get(id).items.push(e)
+      }
+    }
+    return [...m.values()]
+      .sort((a, b) => (a.key === '') - (b.key === '') || a.label.localeCompare(b.label, 'de'))
+      .map(g => ({ ...g, label: g.label || (groupBy === 'abenteuer' ? 'Ohne Abenteuer' : 'Ohne Kategorie') }))
+  }, [groupBy, visibleEntries, kind])
+  const ownVisible = visibleEntries.filter(e => !e._localMeta?.readOnly).length
+  const hasTags = adv.options.length > 0 || catOptions.length > 0
+
+  // Alle gerade angezeigten eigenen Einträge einem Abenteuer zuordnen.
+  async function assignVisible() {
+    const own = visibleEntries.filter(e => !e._localMeta?.readOnly)
+    if (!own.length) return
+    const suggestion = adv.value && adv.value !== NONE ? adv.value : (adventureNames[0] || '')
+    const name = window.prompt(`${own.length} angezeigte${own.length === 1 ? 'n Eintrag' : ' Einträge'} einem Abenteuer zuordnen.\n\nName des Abenteuers:`, suggestion)
+    if (!name || !name.trim()) return
+    const want = name.trim().toLowerCase()
+    try {
+      for (const e of own) {
+        if (adventuresOf(e).some(a => a.toLowerCase() === want)) continue
+        await saveHomebrew(kind, withTags(kind, e, { abenteuer: mergeAdventures(e.abenteuer, name) }))
+      }
+    } catch (err) {
+      alert('Zuordnen fehlgeschlagen: ' + (err?.message || err))
+    }
+    await reload()
+  }
 
   return (
     <div style={{ minHeight: '100vh' }}>
@@ -279,7 +367,7 @@ export default function HomebrewPage() {
             <button
               key={k}
               type="button"
-              onClick={() => { setKind(k); setEditing(null); setEditingJson(false); setSearch('') }}
+              onClick={() => { setKind(k); setEditing(null); setEditingJson(false); setSearch(''); setCatFilter('') }}
               style={k === kind ? S.kindTabActive : S.kindTab}
             >{KIND_LABELS[k]}{counts[k] > 0 ? ` (${counts[k]})` : ''}</button>
           ))}
@@ -292,6 +380,10 @@ export default function HomebrewPage() {
           <>
             {!editingJson && kind !== 'handouts' && !editing._localMeta?.readOnly && (
               <PasteBox key={`paste-${kind}`} kind={kind} onApply={applyPasted} />
+            )}
+            {!editingJson && (
+              <TagBar kind={kind} value={tags} onChange={setTags}
+                adventureOptions={adventureNames} categoryOptions={allCategories} />
             )}
             <Editor
               key={`${kind}-${editorKey}`}
@@ -346,10 +438,32 @@ export default function HomebrewPage() {
               >Library</button>
             </div>
 
-            {entries.length > 3 && (
-              <input type="text" value={search} onChange={e => setSearch(e.target.value)}
-                placeholder="Nach Name oder Source filtern…"
-                style={{ ...S.input, width: '100%', marginBottom: 10 }} />
+            {(entries.length > 3 || hasTags) && (
+              <div style={{ display: 'flex', gap: 8, marginBottom: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                <input type="text" value={search} onChange={e => setSearch(e.target.value)}
+                  placeholder="Nach Name oder Source filtern…"
+                  style={{ ...S.input, flex: 1, minWidth: 200 }} />
+                <AdventureFilter filter={adv} style={S.input} />
+                {catOptions.length > 0 && (
+                  <select value={catValue} onChange={e => setCatFilter(e.target.value)} style={S.input} title="Nur Einträge einer Kategorie zeigen">
+                    <option value="">Kategorie: Alle</option>
+                    {catOptions.map(o => <option key={o.value} value={o.value}>{o.value} ({o.count})</option>)}
+                    {entries.some(e => !categoryOf(kind, e)) && <option value={NONE}>Ohne Kategorie</option>}
+                  </select>
+                )}
+                {hasTags && (
+                  <select value={groupBy} onChange={e => setGroupBy(e.target.value)} style={S.input} title="Liste gruppieren">
+                    <option value="">Ohne Gruppen</option>
+                    <option value="abenteuer">Nach Abenteuer</option>
+                    <option value="kategorie">Nach Kategorie</option>
+                  </select>
+                )}
+                {ownVisible > 0 && (
+                  <button type="button" onClick={assignVisible} style={S.smallBtn}
+                    title="Alle gerade angezeigten eigenen Einträge einem Abenteuer zuordnen (Suche und Filter grenzen ein)"
+                  >Angezeigte zuordnen …</button>
+                )}
+              </div>
             )}
 
             {loading ? (
@@ -366,11 +480,14 @@ export default function HomebrewPage() {
               </div>
             ) : visibleEntries.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', padding: 12 }}>
-                Kein Eintrag passt auf „{search}".
+                Kein Eintrag passt zu Suche und Filter.
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {visibleEntries.map(e => (
+                {(groups || [{ key: 'alle', label: null, items: visibleEntries }]).map(g => (
+                  <div key={g.key || '__ohne'} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {g.label && <div style={S.groupHead}>{g.label} <span style={{ fontWeight: 400 }}>({g.items.length})</span></div>}
+                {g.items.map(e => (
                   <EntryRow key={e._localMeta?.id} entry={e}
                     kind={kind}
                     onEdit={() => startEdit(e)}
@@ -400,6 +517,8 @@ export default function HomebrewPage() {
                       } catch (err) { alert('Revoke fehlgeschlagen: ' + (err?.message || err)) }
                     }}
                   />
+                ))}
+                  </div>
                 ))}
               </div>
             )}
@@ -496,6 +615,8 @@ function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTo
   const isPublic = !!meta.public
   const token = meta.token || null
   const summary = summarize(kind, entry)
+  const category = categoryOf(kind, entry)
+  const adventures = adventuresOf(entry)
   const { errors, warnings, list } = validationCounts(kind, entry)
   const issueText = list.map(v => `${v.level === 'error' ? '[Fehler]' : '[Hinweis]'} ${v.msg}`).join('\n')
 
@@ -532,6 +653,13 @@ function EntryRow({ entry, kind, onEdit, onEditJson, onDuplicate, onDelete, onTo
               {warnings} Hinweis{warnings > 1 ? 'e' : ''}
             </span>
           )}
+          {adventures.slice(0, 2).map(a => (
+            <span key={a} title="Abenteuer" style={S.badgeAdventure}>{a}</span>
+          ))}
+          {adventures.length > 2 && (
+            <span title={adventures.join(', ')} style={S.badgeAdventure}>+{adventures.length - 2}</span>
+          )}
+          {category && <span title="Kategorie" style={S.badgeCategory}>{category}</span>}
         </div>
         <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
           {summary}{summary ? ' · ' : ''}{entry.source || 'HB'} · zuletzt {updated}
@@ -936,6 +1064,17 @@ const S = {
     border: '1px solid #e0af68', color: '#e0af68',
     fontSize: 9, fontWeight: 700, verticalAlign: 'middle', cursor: 'help',
   },
+  badgeAdventure: {
+    marginLeft: 4, padding: '1px 6px', borderRadius: 999,
+    border: '1px solid var(--accent)', color: 'var(--accent)',
+    fontSize: 9, fontWeight: 700, verticalAlign: 'middle',
+  },
+  badgeCategory: {
+    marginLeft: 4, padding: '1px 6px', borderRadius: 4,
+    border: '1px solid var(--border)', color: 'var(--text-secondary)',
+    fontSize: 9, fontWeight: 700, verticalAlign: 'middle',
+  },
+  groupHead: { marginTop: 6, fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)' },
   input: {
     padding: '6px 10px', fontSize: 12,
     background: 'var(--bg-inset)', color: 'var(--text-primary)',

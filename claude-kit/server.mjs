@@ -27,7 +27,7 @@ import { join, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 
-export const SERVER_VERSION = '1.2.0'
+export const SERVER_VERSION = '1.3.0'
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAULT_VERSION = '2025-06-18'
 const REPO_RAW = 'https://raw.githubusercontent.com/AuchGit/NerdShelf'
@@ -384,9 +384,11 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       name: 'nerdshelf_senden',
       title: 'NerdShelf: Datei an NerdShelf schicken',
       description: 'Prüft eine fertige .nsbrew- oder .nsmap-Datei und legt sie in den Eingang von NerdShelf. '
-        + 'Ohne "kampagne" meldet NerdShelf sie zum Importieren (Homebrew: Homebrew → Importieren; Karte: Spieltisch → Karten → Von Claude). '
-        + 'Mit "kampagne" (Name oder Id einer Kampagne, die der Nutzer leitet) übernimmt NerdShelf die Datei selbst: '
-        + 'Homebrew sofort, Karten sobald der Spieltisch der Kampagne offen ist; das Ergebnis kommt zurück. '
+        + 'Gehört die Datei zu einem Abenteuer, IMMER mit "abenteuer" (Kurzname) schicken: dann ordnet NerdShelf alle NSCs, Items, '
+        + 'Handouts usw. diesem Abenteuer zu und nimmt die Kampagne, die zum Abenteuer gespeichert ist. '
+        + 'Mit Kampagne übernimmt NerdShelf die Datei selbst: Homebrew sofort, Karten ebenfalls (auch bei geschlossenem Spieltisch, '
+        + 'außer im LAN-Direkt-Modus); das Ergebnis kommt zurück. Karten und Dateien eines Abenteuers ohne Kampagne werden abgelehnt: '
+        + 'dann den Nutzer einmal nach der Kampagne fragen. Einzelnes Homebrew ohne Abenteuer und ohne Kampagne meldet NerdShelf zum Importieren. '
         + 'Mit zusätzlich "karte" (Name oder Id) ERSETZT eine Karte die vorhandene: Ebenen, Wände, Lichter und Marker kommen neu, '
         + 'Tokens, aufgedeckter Nebel und Journal bleiben, die alte Fassung wird gesichert. '
         + 'Eine Datei mit gleichem Namen wird ersetzt. "bild:<dateiname>" wird durch das Bild aus dem Bilder-Ordner ersetzt; '
@@ -398,12 +400,14 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         properties: {
           dateiname: { type: 'string', description: 'z. B. folterkeller-homebrew.nsbrew oder folterkeller-keller.nsmap' },
           inhalt: { type: 'string', description: 'Kompletter Dateiinhalt als JSON-Text' },
-          kampagne: { type: 'string', description: 'Optional: Kampagne (Name oder Id), in die NerdShelf die Datei selbst übernimmt' },
+          abenteuer: { type: 'string', description: 'Kurzname des Abenteuers, zu dem die Datei gehört (ordnet die Einträge zu, bestimmt die Kampagne)' },
+          kampagne: { type: 'string', description: 'Optional: Kampagne (Name oder Id), in die NerdShelf die Datei selbst übernimmt; sonst die des Abenteuers' },
           karte: { type: 'string', description: 'Optional, nur Karten: vorhandene Karte der Kampagne (Name oder Id), die ersetzt wird' },
+          ohne_kampagne: { type: 'boolean', description: 'Nur wenn der Nutzer es ausdrücklich will: Karte bzw. Abenteuer-Datei ohne Kampagne in den Eingang legen' },
         },
         required: ['dateiname', 'inhalt'], additionalProperties: false,
       },
-      run: ({ dateiname, inhalt, kampagne, karte }) => send(dateiname, inhalt, kampagne, karte),
+      run: ({ dateiname, inhalt, kampagne, karte, abenteuer, ohne_kampagne: ohne }) => send(dateiname, inhalt, kampagne, karte, abenteuer, ohne),
     },
     {
       name: 'nerdshelf_kampagnen',
@@ -443,7 +447,7 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         + 'Figuren als Kreise (NSCs weiß, Spieler blau). '
         + 'Zum Bearbeiten den Text ändern und mit nerdshelf_senden (kampagne und karte) zurückschicken. '
         + 'Bilder stehen als "nerdshelf:karte/…" in der Datei: so lassen, dann bleibt das Bild. '
-        + 'Der Spieltisch der Kampagne muss dafür in NerdShelf offen sein.',
+        + 'NerdShelf muss laufen; der Spieltisch muss nicht offen sein (außer im LAN-Direkt-Modus).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -470,16 +474,20 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       name: 'abenteuer_bibel_speichern',
       title: 'NerdShelf: Abenteuer-Bibel speichern',
       description: 'Speichert die vollständige, aktualisierte Abenteuer-Bibel (ganzer Text, nicht nur die Änderung). '
-        + 'Nach jedem Schritt aufrufen, der etwas hinzufügt, ändert oder baut. Die vorige Fassung bleibt als Sicherung erhalten.',
+        + 'Nach jedem Schritt aufrufen, der etwas hinzufügt, ändert oder baut. Die vorige Fassung bleibt als Sicherung erhalten. '
+        + '"name" (Titel des Abenteuers) und "kampagne" (NerdShelf-Kampagne, in die alles gehört) merkt sich NerdShelf zum Abenteuer; '
+        + 'einmal angeben reicht, nerdshelf_senden mit "abenteuer" nimmt sie danach von selbst.',
       inputSchema: {
         type: 'object',
         properties: {
           kurzname: { type: 'string', description: 'Kurzname des Abenteuers (klein, ohne Leerzeichen), z. B. folterkeller' },
           inhalt: { type: 'string', description: 'Vollständige Bibel als Markdown' },
+          name: { type: 'string', description: 'Optional: Titel des Abenteuers, z. B. "Der dreizehnte Schlag" (so heißt es in NerdShelf beim Homebrew)' },
+          kampagne: { type: 'string', description: 'Optional: Kampagne (Name oder Id), in die das Abenteuer gehört — einmal erfragen, dann hier angeben' },
         },
         required: ['kurzname', 'inhalt'], additionalProperties: false,
       },
-      run: ({ kurzname, inhalt }) => saveBible(kurzname, inhalt),
+      run: ({ kurzname, inhalt, name, kampagne }) => saveBible(kurzname, inhalt, name, kampagne),
     },
     {
       name: 'nerdshelf_bild',
@@ -545,8 +553,11 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     try { guide = readFileSync(join(kitDir, 'anleitung.md'), 'utf8') } catch { guide = '(anleitung.md fehlt im Kit)' }
     const files = kitFiles()
       .map((f) => `- ${f.name}${f.beschreibung ? ` — ${f.beschreibung}` : ''} (${fmtSize(f.groesse || 0)})`)
-    const adventures = listBibles()
-      .map((a) => `- ${a.kurzname} — zuletzt geändert ${fmtDate(a.mtime)}`)
+    const adventures = listBibles().map((a) => {
+      const m = adventureMeta(a.kurzname)
+      return `- ${a.kurzname} — „${m.name}", Kampagne: ${m.kampagne ? `„${m.kampagne.name}"` : 'noch keine (vor dem ersten Senden einmal fragen)'}`
+        + ` — zuletzt geändert ${fmtDate(a.mtime)}`
+    })
     const allImages = listDir(dir('bilder'), isImageFile).sort((a, b) => b.mtime - a.mtime)
     const images = allImages.slice(0, LIST_IMAGES).map((f) => {
       let size = null
@@ -658,14 +669,37 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       + `${r.sicherung ? `\nDie vorige Fassung liegt als Sicherung im Claude-Ordner unter ${r.sicherung}.` : ''}${notes}`
   }
 
-  async function send(dateiname, inhalt, kampagne, karte) {
+  async function send(dateiname, inhalt, kampagne, karte, abenteuer, ohneKampagne) {
     const name0 = safeName(dateiname)
     if (!name0) return fail('Ungültiger Dateiname (nur ein Name, kein Pfad).')
+    let adv = null
+    if (abenteuer) {
+      const k = slug(abenteuer)
+      if (!k || !existsSync(join(dir('abenteuer'), k, 'bibel.md'))) {
+        const all = listBibles().map((b) => b.kurzname)
+        return fail(`Nicht geschickt: Kein Abenteuer „${abenteuer}". ${all.length ? `Vorhanden: ${all.join(', ')}` : 'Es gibt noch keine Abenteuer-Bibel.'}`)
+      }
+      adv = adventureMeta(k)
+    }
     const r = await check(inhalt, { real: true })
     if (!r.ok) return fail(`Nicht geschickt.\n${report(r)}`)
     const ext = `.${r.kind}`
     const name = name0.toLowerCase().endsWith(ext) ? name0 : `${name0.replace(/\.(nsmap|nsbrew|json)$/i, '')}${ext}`
-    const t = await resolveTarget(r.kind, r.data, kampagne, karte)
+    const fileTarget = r.data.ziel && typeof r.data.ziel === 'object' && (r.data.ziel.kampagne || r.data.ziel.kampagneName)
+    const campRef = kampagne || adv?.kampagne?.id || null
+    if (!campRef && !fileTarget && !ohneKampagne && (r.kind === 'nsmap' || adv)) {
+      return fail(`Nicht geschickt: ${adv ? `Für das Abenteuer „${adv.name}" steht noch keine Kampagne fest.` : 'Karten brauchen eine Kampagne, sonst muss der Nutzer sie von Hand importieren.'} `
+        + 'Frag den Nutzer jetzt einmal, in welche Kampagne es gehört: Zeig die Kampagnen aus nerdshelf_kampagnen und biete an, '
+        + 'eine neue mit dem Namen des Abenteuers anzulegen (nerdshelf_kampagne_anlegen). '
+        + `${adv ? `Speichere die Antwort mit abenteuer_bibel_speichern (kurzname „${adv.kurzname}", kampagne) und schick die Datei dann noch einmal mit abenteuer.` : 'Schick die Datei dann mit kampagne (und abenteuer, wenn sie zu einem gehört).'} `
+        + 'Nur wenn der Nutzer es ausdrücklich ohne Kampagne will: ohne_kampagne: true.')
+    }
+    if (adv) {
+      const val = await v()
+      r.data = r.kind === 'nsbrew' ? val.addAdventure(r.data, adv.name)
+        : (r.data.homebrew ? { ...r.data, homebrew: val.addAdventure(r.data.homebrew, adv.name) } : r.data)
+    }
+    const t = await resolveTarget(r.kind, r.data, campRef, karte)
     if (t.error) return fail(`Nicht geschickt: ${t.error}`)
     // „ziel" als erstes Feld: NerdShelf liest nur den Anfang der Datei.
     const { ziel: _old, ...rest } = r.data
@@ -679,13 +713,16 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     writeFileSync(`${target}.tmp`, body)
     if (replaced) unlinkSync(target)
     renameSync(`${target}.tmp`, target)
-    const head = `Geschickt: ${name} (${fmtSize(Buffer.byteLength(body))})${replaced ? ', ältere Fassung ersetzt' : ''}.\n${report(r)}`
+    const head = `Geschickt: ${name} (${fmtSize(Buffer.byteLength(body))})${replaced ? ', ältere Fassung ersetzt' : ''}`
+      + `${adv ? `, Einträge dem Abenteuer „${adv.name}" zugeordnet` : ''}.\n${report(r)}`
+    const app0 = appState()
+    const lanOnly = app0 && !app0.kartenOhneSpieltisch
 
     if (r.waiting.length) {
       const eta = imageEta()
       const then = !t.ziel
         ? (r.kind === 'nsbrew' ? 'danach in NerdShelf: Homebrew → Importieren.' : 'danach in NerdShelf als Spielleitung: Spieltisch → Karten → Von Claude.')
-        : `danach übernimmt NerdShelf die Datei für „${t.ziel.kampagneName}" von selbst${r.kind === 'nsmap' ? ' (sobald der Spieltisch der Kampagne offen ist)' : ''}.`
+        : `danach übernimmt NerdShelf die Datei für „${t.ziel.kampagneName}" von selbst${r.kind === 'nsmap' && lanOnly ? ' (sobald der Spieltisch der Kampagne offen ist)' : ''}.`
       return text(`${head}\n\nNerdShelf erzeugt noch ${r.waiting.length} Bild(er) dafür${eta ? ` (${eta})` : ''}; ${then} `
         + 'Sag dem Nutzer, dass NerdShelf dafür offen bleiben muss. Stand: nerdshelf_bilder_stand.')
     }
@@ -700,13 +737,14 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     const what = r.kind === 'nsmap' ? (z.karteName ? `ersetzt die Karte „${z.karteName}"` : 'wird als neue Karte angelegt') : 'kommt ins Homebrew'
     const app = appState()
     if (!app) {
-      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. NerdShelf läuft gerade nicht — die Datei wird übernommen, sobald NerdShelf läuft`
-        + `${r.kind === 'nsmap' ? ' und der Spieltisch der Kampagne offen ist' : ''}.`)
+      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. NerdShelf läuft gerade nicht — die Datei wird übernommen, sobald NerdShelf läuft.`)
     }
     if (!app.angemeldet) return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}". In NerdShelf ist niemand angemeldet — nach dem Anmelden wird die Datei übernommen.`)
-    if (r.kind === 'nsmap' && app.spieltisch !== z.kampagne) {
-      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. Der Spieltisch dieser Kampagne ist in NerdShelf gerade nicht offen: `
-        + 'die Karte kommt automatisch rein, sobald der Nutzer ihn öffnet (NerdShelf zeigt dafür einen Hinweis mit „Spieltisch öffnen").')
+    if (r.kind === 'nsmap' && app.spieltisch !== z.kampagne && !(app.kartenOhneSpieltisch && !app.spieltisch)) {
+      return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. `
+        + (app.kartenOhneSpieltisch
+          ? 'In NerdShelf ist gerade der Spieltisch einer anderen Kampagne offen: die Karte kommt automatisch rein, sobald er geschlossen wird (oder der Spieltisch dieser Kampagne geöffnet wird).'
+          : `${app.kartenOhneSpieltisch === false ? 'In NerdShelf läuft eine Session im LAN-Direkt-Modus: d' : 'D'}ie Karte kommt automatisch rein, sobald der Nutzer den Spieltisch dieser Kampagne öffnet (NerdShelf zeigt dafür einen Hinweis mit „Spieltisch öffnen").`))
     }
     const res = await waitForResult(name, r.kind === 'nsmap' ? WAIT_MAP_MS : WAIT_BREW_MS)
     if (!res) return text(`${head}\n\nZiel: Kampagne „${z.kampagneName}", ${what}. NerdShelf ist noch dabei (große Bilder brauchen einen Moment) — das Ergebnis erscheint dort als Meldung.`)
@@ -902,7 +940,28 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     return text(readFileSync(p, 'utf8'))
   }
 
-  function saveBible(kurzname, inhalt) {
+  // ── Abenteuer ↔ Kampagne (Abenteuer\<kurzname>\abenteuer.json) ──
+  const metaPath = (k) => join(dir('abenteuer'), k, 'abenteuer.json')
+  function adventureMeta(k) {
+    const m = readJson(metaPath(k)) || {}
+    let name = typeof m.name === 'string' ? m.name.trim() : ''
+    if (!name) {
+      try {
+        const first = readFileSync(join(dir('abenteuer'), k, 'bibel.md'), 'utf8').split(/\r?\n/).find((l) => /^#\s/.test(l)) || ''
+        name = first.replace(/^#\s*/, '').replace(/^Abenteuer-Bibel\s*:\s*/i, '').trim()
+      } catch { /* keine Bibel */ }
+    }
+    const kampagne = m.kampagne && typeof m.kampagne === 'object' && m.kampagne.id ? { id: String(m.kampagne.id), name: String(m.kampagne.name || '') } : null
+    return { kurzname: k, name: name || k, kampagne }
+  }
+  function writeAdventureMeta(k, patch) {
+    const p = metaPath(k)
+    const cur = readJson(p) || {}
+    writeFileSync(`${p}.tmp`, JSON.stringify({ ...cur, ...patch, kurzname: k }, null, 2))
+    renameSync(`${p}.tmp`, p)
+  }
+
+  async function saveBible(kurzname, inhalt, name, kampagne) {
     const k = slug(kurzname)
     if (!k) return fail('Ungültiger Kurzname.')
     const body = String(inhalt ?? '')
@@ -920,7 +979,21 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       for (const b of backups.slice(KEEP_BIBLE_VERSIONS)) { try { unlinkSync(join(old, b.name)) } catch { /* egal */ } }
     }
     writeFileSync(p, body)
-    return text(`Bibel „${k}" ${existed ? 'aktualisiert (vorige Fassung gesichert)' : 'angelegt'}: ${p}`)
+    const notes = []
+    if (typeof name === 'string' && name.trim()) writeAdventureMeta(k, { name: name.trim().slice(0, 80) })
+    if (typeof kampagne === 'string' && kampagne.trim()) {
+      let { data: list } = await campaignsData(false)
+      let camp = findCampaign(list, kampagne)
+      if (!camp) { list = (await campaignsData(true)).data || list; camp = findCampaign(list, kampagne) }
+      if (camp) writeAdventureMeta(k, { kampagne: { id: camp.id, name: camp.name } })
+      else notes.push(`Kampagne „${kampagne}" nicht gefunden (vorhanden: ${campaignList(list)}) — nicht zugeordnet. Neue Kampagne: nerdshelf_kampagne_anlegen.`)
+    }
+    const m = adventureMeta(k)
+    notes.unshift(m.kampagne
+      ? `Abenteuer „${m.name}" gehört zur Kampagne „${m.kampagne.name}": nerdshelf_senden mit abenteuer „${k}" schickt alles dorthin.`
+      : `Für „${m.name}" steht noch keine Kampagne fest. Frag den Nutzer einmal, in welche Kampagne es gehört (nerdshelf_kampagnen; oder eine neue anlegen), `
+        + 'und speichere sie hier mit kampagne — bevor du Dateien schickst.')
+    return text(`Bibel „${k}" ${existed ? 'aktualisiert (vorige Fassung gesichert)' : 'angelegt'}: ${p}\n${notes.join('\n')}`)
   }
 
   function showImage(name) {

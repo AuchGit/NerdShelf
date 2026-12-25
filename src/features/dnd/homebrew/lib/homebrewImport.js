@@ -8,6 +8,7 @@
 import { supabase } from '../../character-builder/lib/supabase'
 import { saveHomebrew, listOwnHomebrew } from './homebrewStore'
 import { FILE_KINDS, buildHomebrewFile } from './homebrewFile'
+import { adventuresOf, categoryOf, withTags } from './homebrewTags'
 
 const BUCKET = 'vtt-maps'
 const low = (v) => String(v ?? '').toLowerCase()
@@ -48,8 +49,13 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
         delete e.image
       }
       if (prev?._localMeta) e._localMeta = { ...prev._localMeta }
-      const res = await saveHomebrew(kind, e)
-      saved.push({ kind, entry: res || e })
+      // Aktualisieren: Abenteuer kommen dazu statt zu ersetzen, eine Kategorie bleibt,
+      // wenn die neue Fassung keine mitbringt.
+      const tagged = prev
+        ? withTags(kind, e, { abenteuer: [...adventuresOf(prev), ...adventuresOf(e)], kategorie: categoryOf(kind, e) || categoryOf(kind, prev) })
+        : e
+      const res = await saveHomebrew(kind, tagged)
+      saved.push({ kind, entry: res || tagged })
       if (prev) updated++
       else created++
     } catch (err) {

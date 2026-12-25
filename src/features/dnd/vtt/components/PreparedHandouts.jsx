@@ -10,18 +10,23 @@ import { languageLabel } from '../lib/fantasyLanguage';
 import { handoutKey as keyOf, handoutToJournal, journalEntryFor, placeHandout } from '../lib/handoutActions';
 import { applyFilters, groupEntries } from '../lib/compendium';
 import HandoutOverlay from './HandoutOverlay';
+import AdventureFilter from '../../homebrew/components/AdventureFilter';
+import { useAdventureFilter } from '../../homebrew/lib/useAdventureFilter';
 
 const sorted = (l) => [...(l || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
 export default function PreparedHandouts() {
   const journal = useVtt((s) => s.journal || []);
+  const campaignId = useVtt((s) => s.session.campaignId);
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(true);
   const [view, setView] = useState(null);
   const [q, setQ] = useState('');
   const [closed, setClosed] = useState(() => new Set());
+  // Abenteuer-Filter: pro Kampagne auf diesem Gerät gemerkt.
+  const adventure = useAdventureFilter(list, campaignId ? `nerdshelf-vtt-handouts-abenteuer-${campaignId}` : null);
   // Nach Kategorie gruppiert (Feld im Handout-Editor), gefiltert per Suche.
-  const groups = useMemo(() => groupEntries('handouts', applyFilters('handouts', list || [], q, null, null), 'category', 'name', null), [list, q]);
+  const groups = useMemo(() => groupEntries('handouts', applyFilters('handouts', adventure.filtered || [], q, null, null), 'category', 'name', null), [adventure.filtered, q]);
 
   useEffect(() => {
     let alive = true;
@@ -44,13 +49,14 @@ export default function PreparedHandouts() {
     <div style={S.box}>
       <div style={S.head}>
         <button type="button" style={S.toggle} onClick={() => setOpen((o) => !o)}>
-          {open ? '▾' : '▸'} Vorbereitet ({list.length})
+          {open ? '▾' : '▸'} Vorbereitet ({adventure.value ? `${(adventure.filtered || []).length} von ${list.length}` : list.length})
         </button>
         <button type="button" style={S.mini} title="Liste neu laden (nach Änderungen im Homebrew)" onClick={reload}>↻</button>
       </div>
       {open && (
         <>
           <div style={S.muted}>Aus deinem Homebrew — nur du siehst sie, bis du sie zeigst. Mehr Filter im Kompendium unter Handouts.</div>
+          <AdventureFilter filter={adventure} style={S.search} />
           {list.length > 6 && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Handout suchen…" style={S.search} />
           )}

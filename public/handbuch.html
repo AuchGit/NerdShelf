@@ -667,6 +667,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     </tbody>
   </table></div>
 
+  <p><b>Homebrew eines Abenteuers:</b> Sind Völker, Hintergründe, Klassen, Zauber oder Items im <a href="#dnd-homebrew">Homebrew</a> einem Abenteuer zugeordnet, steht in den Auswahllisten zusätzlich der Filter <span class="ui">Abenteuer</span>. So findest du für einen One-Shot schnell genau das, was die Spielleitung dafür gebaut hat.</p>
+
   <div class="note tip"><span class="lbl">Tipp</span>
     <p>Solange ein Charakter auf <b>Stufe 1</b> steht, kannst du ihn komplett überarbeiten: Bogen öffnen <span class="mono">›</span> <span class="ui">Bearbeiten</span> führt zurück in denselben Assistenten. Ab Stufe 2 sind Änderungen absichtlich nur noch über <span class="ui">Custom</span> und <span class="ui">Level Down</span> möglich, damit die Level-Historie stimmig bleibt.</p></div>
 </section>
@@ -990,10 +992,10 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Reiter</th><th>Filter</th><th>Klick auf eine Zeile</th></tr></thead>
     <tbody>
-      <tr><td class="k"><span class="ui">Monster</span></td><td>CR von–bis, Typ, Größe, Umgebung</td><td>Statblock, bei Homebrew-NPCs mit Porträt. <span class="ui">Auf die Karte setzen</span>, dann auf ein Feld klicken — oder die Zeile gleich auf die Karte ziehen.</td></tr>
-      <tr><td class="k"><span class="ui">Items</span></td><td>Art, Seltenheit, Magisch, Attunement</td><td>Item-Karte wie im Spiel, mit Bild, wenn das Item eins hat. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
-      <tr><td class="k"><span class="ui">Spells</span></td><td>Grad, Schule, Klasse, Konzentration, Ritual</td><td>Zauberbeschreibung. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
-      <tr><td class="k"><span class="ui">Handouts</span></td><td>Kategorie, Sprache, Noch nicht gezeigt</td><td>Text und Bild. <span class="ui">Zeigen</span> blendet es bei allen ein, <span class="ui">Ins Journal</span> legt es still ab, <span class="ui">Groß ansehen</span> öffnet es nur für dich.</td></tr>
+      <tr><td class="k"><span class="ui">Monster</span></td><td>Abenteuer, Kategorie, CR von–bis, Typ, Größe, Umgebung</td><td>Statblock, bei Homebrew-NPCs mit Porträt. <span class="ui">Auf die Karte setzen</span>, dann auf ein Feld klicken — oder die Zeile gleich auf die Karte ziehen.</td></tr>
+      <tr><td class="k"><span class="ui">Items</span></td><td>Abenteuer, Kategorie, Art, Seltenheit, Magisch, Attunement</td><td>Item-Karte wie im Spiel, mit Bild, wenn das Item eins hat. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
+      <tr><td class="k"><span class="ui">Spells</span></td><td>Abenteuer, Kategorie, Grad, Schule, Klasse, Konzentration, Ritual</td><td>Zauberbeschreibung. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
+      <tr><td class="k"><span class="ui">Handouts</span></td><td>Abenteuer, Kategorie, Sprache, Noch nicht gezeigt</td><td>Text und Bild. <span class="ui">Zeigen</span> blendet es bei allen ein, <span class="ui">Ins Journal</span> legt es still ab, <span class="ui">Groß ansehen</span> öffnet es nur für dich.</td></tr>
       <tr><td class="k"><span class="ui">Regeln</span></td><td>—</td><td>Der Regeltext zu Zuständen, Aktionen im Kampf, Varianten und Krankheiten.</td></tr>
     </tbody>
   </table></div>
@@ -1002,14 +1004,15 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ul>
     <li><b>Suche:</b> findet Namen; bei Handouts und Regeln auch Wörter im Text.</li>
     <li><span class="ui">Filter</span> klappt die Filter des Reiters auf, die Zahl daneben zeigt, wie viele gerade wirken. Dazu kommen <span class="ui">Nur Favoriten</span> und, sobald es mehr als eine Quelle gibt, <span class="ui">Herkunft</span> (zum Beispiel <span class="ui">Nur offiziell</span>, <span class="ui">Nur Homebrew</span> oder ein bestimmtes Quellbuch). <span class="ui">Filter zurücksetzen</span> nimmt alle wieder weg.</li>
-    <li><span class="ui">Gruppen</span> ordnet die Liste in aufklappbare Abschnitte, etwa Monster nach CR oder Typ, Items nach Seltenheit, Spells nach Grad, Handouts nach Kategorie. <span class="ui">A–Z (ohne Gruppen)</span> zeigt eine einzige Liste. <span class="ui">Sortierung</span> sortiert innerhalb der Gruppen nach Name oder Wert.</li>
+    <li><span class="ui">Abenteuer</span> und <span class="ui">Kategorie</span> kommen aus deinem <a href="#dnd-homebrew">Homebrew</a> und erscheinen erst, wenn dort Einträge zugeordnet sind. <span class="ui">Ohne Abenteuer</span> bzw. <span class="ui">Ohne Kategorie</span> zeigt alles, was keins hat, also auch die offiziellen Einträge. Die eigene Kategorie steht zusätzlich rechts in der Zeile, Abenteuer und Kategorie auch in der Vorschau.</li>
+    <li><span class="ui">Gruppen</span> ordnet die Liste in aufklappbare Abschnitte, etwa Monster nach CR oder Typ, Items nach Seltenheit, Spells nach Grad, Handouts nach Kategorie, alles auch nach Abenteuer. <span class="ui">A–Z (ohne Gruppen)</span> zeigt eine einzige Liste. <span class="ui">Sortierung</span> sortiert innerhalb der Gruppen nach Name oder Wert.</li>
   </ul>
 
   <h3>Favoriten und zuletzt benutzt</h3>
   <p>Der Stern ☆ am Ende einer Zeile merkt einen Eintrag als Favorit. Favoriten stehen oben im Abschnitt <span class="ui">Favoriten</span> und gelten für dein Konto, also auch auf deinem zweiten Gerät. Darunter zeigt <span class="ui">Zuletzt benutzt</span>, was du zuletzt gesetzt, gegeben oder gezeigt hast (auf diesem Gerät). Beide Abschnitte verschwinden, solange du suchst.</p>
 
   <div class="note tip"><span class="lbl">Handouts schnell finden</span>
-    <p>Gib deinen Handouts im <a href="#dnd-homebrew">Homebrew-Editor</a> eine <span class="ui">Kategorie</span>, etwa einen Akt, einen Ort oder „Briefe“. Hier und im Journal unter <span class="ui">Vorbereitet</span> stehen sie dann danach gruppiert; der Filter <span class="ui">Noch nicht gezeigt</span> blendet alles aus, was schon im Journal liegt.</p></div>
+    <p>Gib deinen Handouts im <a href="#dnd-homebrew">Homebrew-Editor</a> eine <span class="ui">Kategorie</span>, etwa einen Akt, einen Ort oder „Briefe“, und ordne sie dem Abenteuer zu. Hier und im Journal unter <span class="ui">Vorbereitet</span> stehen sie dann danach gruppiert und lassen sich nach Abenteuer filtern; der Filter <span class="ui">Noch nicht gezeigt</span> blendet alles aus, was schon im Journal liegt.</p></div>
 </section>
 
 <section id="dnd-vtt-spieler" data-c="dnd">
@@ -1094,7 +1097,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Journal &amp; Handouts</h3>
   <ul>
     <li><b>Spielleitung:</b> Bild hochladen, Titel und Notizen dazu, dann <span class="ui">Allen zeigen</span> — es erscheint bei allen als großes, verschiebbares Fenster. Der Eintrag bleibt danach im Journal.</li>
-    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe und Bilder, die erst später auftauchen, legst du als <b>Handout</b> in dein <a href="#dnd-homebrew">Homebrew</a> (oder bringst sie per Homebrew-Datei mit). Sie stehen nur bei dir im Journal unter <span class="ui">Vorbereitet</span>: <span class="ui">Ansehen</span> öffnet sie nur für dich, <span class="ui">Zeigen</span> blendet sie bei allen ein und legt sie ins Journal, <span class="ui">Ins Journal</span> legt sie ab, ohne sie einzublenden. Die Liste ist nach der Kategorie der Handouts gruppiert und lässt sich durchsuchen; mehr Filter bietet das <a href="#dnd-vtt-kompendium">Kompendium</a> im Reiter <span class="ui">Handouts</span>. Nach Änderungen im Homebrew lädt <span class="ui">↻</span> die Liste neu.</li>
+    <li><b>Geheim vorbereiten:</b> Was im Journal steht, können die Spieler lesen. Briefe und Bilder, die erst später auftauchen, legst du als <b>Handout</b> in dein <a href="#dnd-homebrew">Homebrew</a> (oder bringst sie per Homebrew-Datei mit). Sie stehen nur bei dir im Journal unter <span class="ui">Vorbereitet</span>: <span class="ui">Ansehen</span> öffnet sie nur für dich, <span class="ui">Zeigen</span> blendet sie bei allen ein und legt sie ins Journal, <span class="ui">Ins Journal</span> legt sie ab, ohne sie einzublenden. Die Liste ist nach der Kategorie der Handouts gruppiert und lässt sich durchsuchen. Sind Handouts einem Abenteuer zugeordnet, wählst du oben das Abenteuer; die Wahl merkt sich dieses Gerät für jede Kampagne. Mehr Filter bietet das <a href="#dnd-vtt-kompendium">Kompendium</a> im Reiter <span class="ui">Handouts</span>. Nach Änderungen im Homebrew lädt <span class="ui">↻</span> die Liste neu.</li>
     <li><b>An einen Ort binden:</b> Soll ein Brief erst auftauchen, wenn jemand die Schublade öffnet, legst du ihn in einen <a href="#dnd-vtt-marker">DM-Marker</a>; <span class="ui">Aus Homebrew übernehmen…</span> füllt das Handout dort aus deiner Sammlung. Beim Zeigen kommt es ins Journal.</li>
     <li><b>Spieler:</b> können frühere Handouts jederzeit über <span class="ui">Ansehen</span> für sich öffnen. Schließen blendet nur bei ihnen aus; die Spielleitung beendet es mit <span class="ui">Für alle beenden</span> für alle.</li>
     <li><b>Text mit Formatierung:</b> Fett, kursiv, Überschriften, Listen, Zitate und Links über eine Werkzeugleiste — keine Sonderzeichen-Syntax nötig.</li>
@@ -1171,6 +1174,16 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li>Unter dem Formular steht die <span class="ui">Prüfliste</span>: dieselben Prüfungen wie beim Speichern, aber schon während du tippst. <span class="ui">Wie im Spiel ansehen</span> zeigt den Eintrag so, wie er später erscheint — Kreaturen als Statblock wie im VTT, Zauber wie im Zauber-Reiter des Bogens, alles andere als Karten wie im Features-Reiter.</li>
     <li>Speichern. <b>Fehler</b> blockieren das Speichern (der Eintrag käme sonst nirgends an), <b>Hinweise</b> musst du nur bestätigen.</li>
   </ol>
+
+  <h3>Nach Abenteuer ordnen</h3>
+  <p>Über dem Formular sitzt die Leiste <span class="ui">Ordnen</span>. Dort trägst du ein, zu welchem <span class="ui">Abenteuer</span> ein Eintrag gehört, auch mehrere (etwa ein Händler, der in zwei Abenteuern auftaucht), und eine eigene <span class="ui">Kategorie</span> wie „Akt 1“, „Kupferau“ oder „Bosse“. Schon benutzte Namen schlägt das Feld beim Tippen vor. Handouts behalten ihre Kategorie im Feld <span class="ui">Kategorie</span> des Handouts.</p>
+  <ul>
+    <li>In der Liste filterst du mit <span class="ui">Abenteuer</span> und <span class="ui">Kategorie</span>; <span class="ui">Nach Abenteuer</span> bzw. <span class="ui">Nach Kategorie</span> gruppiert sie. Der Abenteuer-Filter bleibt beim Wechsel der Reiter stehen, die Zahlen an den Reitern zählen dann nur dieses Abenteuer.</li>
+    <li>Neue Einträge bekommen das Abenteuer und die Kategorie, nach denen gerade gefiltert ist.</li>
+    <li><span class="ui">Angezeigte zuordnen …</span> trägt ein Abenteuer bei allen eigenen Einträgen ein, die gerade in der Liste stehen. Suche und Filter grenzen ein.</li>
+    <li>Dieselben Filter gibt es im <a href="#dnd-vtt-kompendium">Kompendium</a>, im <a href="#dnd-vtt-wuerfel">Journal</a> unter <span class="ui">Vorbereitet</span> und in den Auswahllisten beim <a href="#dnd-erstellen">Charakter erstellen</a>. Sie erscheinen erst, wenn mindestens ein Eintrag einem Abenteuer zugeordnet ist.</li>
+    <li>Was <a href="#dnd-claude">Claude</a> für ein Abenteuer schickt, ist schon zugeordnet. Wird ein Eintrag neu importiert, behält er seine Abenteuer und bekommt neue dazu.</li>
+  </ul>
 
   <h3>Text-Knöpfe</h3>
   <p>Damit Würfel und Verweise im Spiel anklickbar werden, braucht der Regeltext eine bestimmte Schreibweise. Die musst du nicht kennen: Text markieren, Knopf drücken. Ohne Markierung fügt der Knopf ein Beispiel ein, das du gleich überschreibst.</p>
@@ -1300,7 +1313,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Wunsch</th><th>Was passiert</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Abenteuer planen</b></td><td>Ihr baut das Abenteuer im Gespräch: Claude schlägt vor, zeigt Lücken auf und hält alles in einer <span class="term">Abenteuer-Bibel</span> fest — Welt, Story, Orte, NPCs, Gegenstände, Geheimnisse. Daraus entsteht am Ende alles zusammenpassend auf einmal oder Stück für Stück.</td></tr>
+      <tr><td class="k"><b>Abenteuer planen</b></td><td>Ihr baut das Abenteuer im Gespräch: Claude schlägt vor, zeigt Lücken auf und hält alles in einer <span class="term">Abenteuer-Bibel</span> fest — Welt, Story, Orte, NPCs, Gegenstände, Geheimnisse. Daraus entsteht am Ende alles zusammenpassend auf einmal oder Stück für Stück. Zu Beginn fragt Claude einmal, in welche deiner Kampagnen das Abenteuer gehört (oder legt eine neue an), und merkt es sich. Danach landet alles von selbst dort, ohne dass du etwas importierst.</td></tr>
       <tr><td class="k"><b>Abenteuer fortsetzen</b></td><td>In einem neuen Chat den Namen des Abenteuers nennen. Claude liest die Bibel und macht dort weiter. Mehrere Abenteuer nebeneinander gehen.</td></tr>
       <tr><td class="k"><b>Einzelnes Homebrew</b></td><td>„Mach mir einen Dolch, der …“ — Claude baut genau diesen Eintrag als <a href="#dnd-homebrew">Homebrew-Datei</a>. Geht für alles, was es im Homebrew gibt: NPCs, Monster, Items, Zauber, Klassen, Handouts und mehr.</td></tr>
       <tr><td class="k"><b>Karte bauen</b></td><td>Beschreib die Karte. Claude zeichnet sie und richtet Ebenen, Wände, Türen, Fenster, Lichter, Treppen und auf Wunsch <a href="#dnd-vtt-marker">DM-Marker</a> ein. Willst du, stellt Claude NPCs und Monster gleich auf („stell die Wachen schon ans Tor, versteckt“); Spielerfiguren setzt du selbst. Dafür braucht Claude die Code-Ausführung, die du in den Einstellungen von Claude einschaltest.</td></tr>
@@ -1319,7 +1332,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ul>
     <li><b>Homebrew:</b> <span class="ui">Homebrew importieren</span> im Hinweis öffnet das <a href="#dnd-homebrew">Import-Fenster</a> mit allem von Claude schon ausgewählt — prüfen und <span class="ui">Übernehmen</span>. Später findest du die Dateien im Homebrew unter <span class="ui">Importieren</span> im Kasten <span class="ui">Von Claude</span>; der Knopf zeigt, wie viele warten.</li>
     <li><b>Karten:</b> übernimmt die Spielleitung im Spieltisch im Panel <span class="ui">🗺 Karten</span> unter <span class="ui">Von Claude</span> mit <span class="ui">Importieren</span> — samt Ebenen, Wänden, Lichtern und DM-Markern.</li>
-    <li><b>Für eine deiner Kampagnen:</b> Homebrew landet sofort in deinem Homebrew, sobald NerdShelf läuft. Karten kommen von selbst in die Kampagne, sobald ihr Spieltisch offen ist; ist er zu, steht im Hinweis <span class="ui">Spieltisch öffnen</span>. Claude erfährt jeweils, ob alles geklappt hat.</li>
+    <li><b>Für eine deiner Kampagnen:</b> Homebrew landet sofort in deinem Homebrew, Karten sofort in der Kampagne, sobald NerdShelf läuft und du angemeldet bist. Der Spieltisch muss dafür nicht offen sein: NerdShelf spielt die Karte im Hintergrund ein, unten rechts steht danach, was angekommen ist. Öffnest du währenddessen einen Spieltisch, steht dort kurz <span class="ui">Eine Karte von Claude wird gerade in eine Kampagne eingespielt</span>, dann geht es weiter. Ist gerade der Spieltisch einer anderen Kampagne offen, wartet die Karte, bis du ihn schließt. Claude erfährt jeweils, ob alles geklappt hat.</li>
+    <li><b>Abenteuer:</b> Was Claude für ein Abenteuer baut, ist im Homebrew diesem Abenteuer zugeordnet, samt Kategorien wie „Akt 1“ oder „Kupferau“. So findest du es im Homebrew, im Kompendium und im Journal mit dem Filter <span class="ui">Abenteuer</span> wieder (siehe <a href="#dnd-homebrew">Homebrew</a>).</li>
     <li>Übernommenes räumt NerdShelf selbst beiseite. <span class="ui">Ausblenden</span> blendet nur den Hinweis aus; die Dateien bleiben im Homebrew und im Spieltisch abrufbar.</li>
     <li><b>Als Download:</b> Sehr große Karten, die Claude in seiner Code-Umgebung zeichnet, bekommst du in Claude als Datei zum Herunterladen, ebenso alles aus Claude im Browser oder am Handy. Lädst du sie am Rechner herunter, holt NerdShelf neue Karten- und Homebrew-Dateien selbst aus dem Download-Ordner und behandelt sie wie geschickte (unten rechts: <span class="ui">Aus dem Download-Ordner übernommen</span>). Die Datei im Download-Ordner bleibt liegen. Ein- und ausschalten unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> <span class="mono">›</span> <b>Claude</b>; sobald die Erweiterung verbunden ist, ist es an.</li>
   </ul>
@@ -1338,7 +1352,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <ol class="steps">
     <li>Im Spieltisch das Panel <span class="ui">🗺 Karten</span> öffnen und neben der Karte auf <span class="ui">An Claude</span> klicken. NerdShelf legt die Karte samt Vorschaubildern für Claude bereit und kopiert einen fertigen Auftrag.</li>
     <li>In Claude einfügen und dazuschreiben, was sich ändern soll. Du kannst Claude auch einfach sagen, welche Karte welcher Kampagne es holen soll.</li>
-    <li>Claude schickt die geänderte Karte zurück. Bei offenem Spieltisch ersetzt sie die alte sofort: Ebenen, Wände, Türen, Lichter, Gelände, Treppen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben. Figuren, die Claude neu aufgestellt hat, kommen dazu; solche, die schon auf der Karte stehen, bleiben, wo ihr sie hingezogen habt.</li>
+    <li>Claude schickt die geänderte Karte zurück und sie ersetzt die alte sofort, auch bei geschlossenem Spieltisch: Ebenen, Wände, Türen, Lichter, Gelände, Treppen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben. Figuren, die Claude neu aufgestellt hat, kommen dazu; solche, die schon auf der Karte stehen, bleiben, wo ihr sie hingezogen habt.</li>
   </ol>
   <div class="note"><span class="lbl">Sicherung</span>
     <p>Vor jedem Ersetzen speichert NerdShelf den alten Stand der Karte im Arbeitsordner unter <b>Kampagnen</b> <span class="mono">›</span> <i>Name der Kampagne</i> <span class="mono">›</span> <b>frueher</b>. Mit <span class="ui">+ Kartendatei</span> holst du ihn bei Bedarf zurück; der Import fragt dann, ob er die Karte ersetzen oder als neue anlegen soll.</p></div>
@@ -1348,7 +1362,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Ordner</th><th>Was drin liegt</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Abenteuer</b></td><td>Eine Bibel pro Abenteuer. Die letzten 20 Stände liegen als Sicherung im Unterordner „frueher“.</td></tr>
+      <tr><td class="k"><b>Abenteuer</b></td><td>Eine Bibel pro Abenteuer, dazu, zu welcher Kampagne es gehört. Die letzten 20 Stände der Bibel liegen als Sicherung im Unterordner „frueher“.</td></tr>
       <tr><td class="k"><b>Bilder</b></td><td>Deine eigenen Kartenbilder für Claude und die Bilder, die NerdShelf für Claude erzeugt hat.</td></tr>
       <tr><td class="k"><b>Eingang</b></td><td>Was Claude geschickt hat. Übernommene Dateien wandern nach „erledigt“, solche mit Fehlern nach „fehler“.</td></tr>
       <tr><td class="k"><b>Kampagnen</b></td><td>Was Claude über deine Kampagnen wissen darf, Karten, die du mit <span class="ui">An Claude</span> bereitgelegt hast, und die Sicherungen ersetzter Karten. NerdShelf hält den Ordner selbst aktuell.</td></tr>
@@ -1358,7 +1372,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </table></div>
 
   <div class="note"><span class="lbl">Gut zu wissen</span>
-    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist; Bilder erzeugt sie, solange sie läuft.</p>
+    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist; Bilder erzeugt sie, solange sie läuft. Läuft gerade eine Session mit angehakten Netzwerkadressen (<a href="#dnd-vtt-technik">direkt im selben Netzwerk</a>), liegt der Kartenstand bei deinem Spieltisch: Dann kommen Karten erst an, wenn er offen ist; der Hinweis unten rechts bietet dafür <span class="ui">Spieltisch öffnen</span> an. Nach dem Beenden der Session geht es wieder ohne.</p>
     <p>Verbinden geht nur aus der Desktop-App. In der Web-Version gibt es an derselben Stelle einen Download der Erweiterung: Sie bringt den Stand dieser Version mit, aktualisiert sich aber nicht selbst, und was Claude schickt, importierst du von Hand aus dem Eingang-Ordner. Für das Handy gibt es Claude Desktop nicht.</p></div>
 </section>
 <section id="mtg" data-c="mtg">

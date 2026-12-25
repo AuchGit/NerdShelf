@@ -37,6 +37,8 @@
 //
 // Alle Konverter sind rein — keine IO, damit sie testbar bleiben.
 
+import { homebrewTagFields } from './homebrewTags'
+
 const num = (v, dflt) => {
   const n = parseInt(v, 10)
   return Number.isFinite(n) ? n : dflt
@@ -101,6 +103,7 @@ export function homebrewClassToListEntry(hb) {
     classTableGroups: hb.classTableGroups || [],
     multiclassing: hb.multiclassing || null,
     ...extras(hb),
+    ...homebrewTagFields(hb),
     _isHomebrew: true,
   }
 }

@@ -42,7 +42,7 @@ const SOURCES = { 'nsmap.py': 'docs/kartenformat/nsmap.py', 'beispiel_taverne.py
 
 const VALIDATE_ENTRY = `
 export { parseNsMap, isNsMap } from ${JSON.stringify(pathToFileURL(join(ROOT, 'src/features/dnd/vtt/lib/nsMap.js')).href)}
-export { parseHomebrewFile, isHomebrewFile, describeCounts } from ${JSON.stringify(pathToFileURL(join(ROOT, 'src/features/dnd/homebrew/lib/homebrewFile.js')).href)}
+export { parseHomebrewFile, isHomebrewFile, describeCounts, addAdventure } from ${JSON.stringify(pathToFileURL(join(ROOT, 'src/features/dnd/homebrew/lib/homebrewFile.js')).href)}
 `
 
 // ── Zip (nur das Nötigste: Deflate, UTF-8-Namen, feste Zeitstempel) ──

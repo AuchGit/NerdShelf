@@ -1,8 +1,9 @@
 // Hinweis unten rechts, wenn Claude Dateien an NerdShelf geschickt hat
 // (Eingang im Claude-Arbeitsordner). Homebrew lässt sich von hier aus
 // importieren; Karten übernimmt die Spielleitung im Spieltisch. Dateien mit
-// Kampagnen-Ziel übernimmt NerdShelf selbst: Homebrew sofort, Karten sobald der
-// Spieltisch der Kampagne offen ist — dafür gibt es hier „Spieltisch öffnen".
+// Kampagnen-Ziel übernimmt NerdShelf selbst: Homebrew sofort, Karten im
+// Cloud-Modus ebenfalls (notfalls im Hintergrund), sonst sobald der Spieltisch
+// der Kampagne offen ist — dafür gibt es hier „Spieltisch öffnen".
 // Erzeugt die App gerade Bilder für Claude, steht hier der Fortschritt.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -52,8 +53,10 @@ export default function ClaudeInboxNotice() {
   }, [])
 
   if (!claudeAvailable()) return null
-  // Mit Ziel: Homebrew übernimmt der Hintergrund-Dienst, Karten der offene Spieltisch.
-  const auto = (f) => !!f.ziel?.kampagne && (/\.nsbrew$/i.test(f.name) || app.spieltisch === f.ziel.kampagne)
+  // Mit Ziel: Homebrew übernimmt der Hintergrund-Dienst, Karten der offene
+  // Spieltisch — im Cloud-Modus ohne offenen Spieltisch ebenfalls der Hintergrund.
+  const auto = (f) => !!f.ziel?.kampagne && (/\.nsbrew$/i.test(f.name) || app.spieltisch === f.ziel.kampagne
+    || (app.kartenOhneSpieltisch && !app.spieltisch))
   const fresh = files.filter((f) => !seen.has(keyOf(f)) && !auto(f))
   const showImages = imagesBusy && hiddenBatch !== images.schub
   if (!fresh.length && !results.length && !showImages) return null
@@ -103,7 +106,11 @@ export default function ClaudeInboxNotice() {
               Karte „{f.ziel.karteName || f.name.replace(/\.nsmap$/i, '')}" für „{f.ziel.kampagneName || 'Kampagne'}"
             </div>
           ))}
-          <div style={S.muted}>Kommt automatisch rein, sobald du den Spieltisch dieser Kampagne öffnest.</div>
+          <div style={S.muted}>
+            {app.kartenOhneSpieltisch
+              ? 'Kommt automatisch rein, sobald du den offenen Spieltisch schließt oder den dieser Kampagne öffnest.'
+              : 'Kommt automatisch rein, sobald du den Spieltisch dieser Kampagne öffnest.'}
+          </div>
         </div>
       )}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap', marginTop: 4 }}>

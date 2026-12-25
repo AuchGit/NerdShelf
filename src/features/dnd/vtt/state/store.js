@@ -91,6 +91,18 @@ if (typeof window !== 'undefined') window.__vtt = getState;
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { state = { ...state }; listeners.forEach((fn) => fn()); }
 
+// Leerer Stand ohne Verbindung — nach einem Spieltisch im Hintergrund, damit
+// der nächste Spieltisch nicht kurz den fremden Stand zeigt.
+export function resetState() {
+  if (adapter) adapter.onMessage(() => {});
+  adapter = null;
+  markerSink = null;
+  state = freshState();
+  undoStack = []; redoStack = []; undoGroup = null; updateRun = [];
+  versions.walls++; versions.lights++; versions.maps++;
+  emit();
+}
+
 // ---- sync wiring -----------------------------------------------------------
 // On connect we run a snapshot handshake so a LATE JOINER gets current state:
 // the new client broadcasts `__reqState`; any existing peer replies with a full

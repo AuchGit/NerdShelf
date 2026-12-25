@@ -105,9 +105,12 @@ Unbekannte Felder werden ignoriert.
 
 - `ziel` muss der **erste Schlüssel** der Datei sein. Die App liest nur den
   Anfang der Datei, um zu erkennen, wohin sie gehört.
-- Eine Datei mit `ziel` im Claude-Eingang übernimmt die App selbst, sobald
-  der Spieltisch dieser Kampagne offen ist (nur für Kampagnen, die du
-  leitest). Vorher wartet sie im Eingang.
+- Eine Datei mit `ziel` im Claude-Eingang übernimmt die App selbst (nur für
+  Kampagnen, die du leitest). Bei Verbindung über das Internet geschieht das
+  sofort, auch wenn der Spieltisch zu ist; die App spielt die Karte dann im
+  Hintergrund ein. Im LAN-Modus oder wenn gerade der Spieltisch einer anderen
+  Kampagne offen ist, wartet sie im Eingang, bis der Spieltisch dieser
+  Kampagne offen ist.
 - Mit `karte` **ersetzt** die Datei diese Karte: Ebenen, Raster, Wände,
   Lichter, Gelände, Dunkelheit, Übergänge, Marker und Einstellungen kommen
   aus der Datei. Figuren, aufgedeckter Nebel und Journal bleiben. Ebenen

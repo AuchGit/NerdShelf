@@ -42,9 +42,33 @@ export class SupabaseAdapter {
     // haben — vorher setzte JEDE Änderung u.a. die aktive Karte neu und warf
     // Spieler aus der Karte, die sie gerade ansahen.
     this._meta = {};
+    // Laufende DB-Schreibvorgänge — drain() wartet darauf (Spieltisch im
+    // Hintergrund: erst abbauen, wenn alles gespeichert ist).
+    this._inflight = new Set();
+    // Erfüllt, sobald nach dem Verbinden der zweite Snapshot geladen ist (oder
+    // es keinen gibt) — danach überschreibt kein Hydrate mehr eigene Änderungen.
+    this.converged = new Promise((resolve) => { this._resolveConverged = resolve; });
   }
 
   onMessage(fn) { this.handler = fn; }
+
+  _track(p) {
+    this._inflight.add(p);
+    p.finally(() => this._inflight.delete(p));
+    return p;
+  }
+
+  /** Alles Ausstehende jetzt schreiben und warten, bis es gespeichert ist. */
+  async drain(timeoutMs = 30000) {
+    this._hot.flush();
+    this._hot.flushPersist();
+    for (const id of [...this._moveTimers.keys()]) this._writeMove(id);
+    const until = Date.now() + timeoutMs;
+    while (this._inflight.size && Date.now() < until) {
+      await Promise.race([Promise.allSettled([...this._inflight]), new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())))]);
+    }
+    return this._inflight.size === 0;
+  }
 
   publicUrl(path) {
     if (!path) return null;
@@ -82,7 +106,10 @@ export class SupabaseAdapter {
           // Identisch mit dem ersten Laden (der Normalfall) → kein zweiter
           // kompletter Neuaufbau aller Licht-/Sicht-Caches.
           .then((s) => { if (safeJson(s) !== this._snapJson) this.handler?.({ type: '__snapshot', snapshot: s }); })
-          .catch(() => { /* backstop + next op will still converge */ });
+          .catch(() => { /* backstop + next op will still converge */ })
+          .finally(() => this._resolveConverged());
+      } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+        this._resolveConverged();
       }
     });
   }
@@ -104,9 +131,9 @@ export class SupabaseAdapter {
   }
 
   _persistReport(op) {
-    this.persist(op)
+    this._track(this.persist(op)
       .then((res) => { if (res?.error) { console.warn('[vtt] persist error', op.type, res.error.message); toast(`Änderung nicht gespeichert (${op.type}) — ${res.error.message}`); } })
-      .catch((err) => { console.warn('[vtt] persist failed', op.type, err?.message); toast(`Änderung nicht gespeichert (${op.type})`); });
+      .catch((err) => { console.warn('[vtt] persist failed', op.type, err?.message); toast(`Änderung nicht gespeichert (${op.type})`); }));
   }
 
   debouncedMove(op) {
@@ -120,8 +147,8 @@ export class SupabaseAdapter {
     if (!e) return;
     this._moveTimers.delete(id);
     clearTimeout(e.timer);
-    this.sb.from('vtt_tokens').update({ x: e.op.x, y: e.op.y }).eq('id', id)
-      .then(({ error }) => error && console.warn('[vtt] move write', error.message));
+    this._track(Promise.resolve(this.sb.from('vtt_tokens').update({ x: e.op.x, y: e.op.y }).eq('id', id))
+      .then(({ error }) => error && console.warn('[vtt] move write', error.message), (err) => console.warn('[vtt] move write', err?.message)));
   }
 
   async persist(op) {

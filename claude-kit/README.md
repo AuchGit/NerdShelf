@@ -25,24 +25,38 @@ umbenennen).
 | Ordner / Datei | Schreibt | Inhalt |
 | --- | --- | --- |
 | `Kit\` | App | Kit, bei jedem Start neu |
-| `Abenteuer\` | Claude / Benutzer | Abenteuer-Bibeln |
+| `Abenteuer\` | Claude / Benutzer | pro Abenteuer `bibel.md` (vorige Fassungen in `frueher\`) und `abenteuer.json`: Anzeigename und Kampagne in NerdShelf |
 | `Bilder\` | Claude, Benutzer, App | Kartenbilder; Bilder, die die App für Claude erzeugt; `.warteschlange.json` (nur die App schreibt sie) |
 | `Eingang\` | Claude | fertige `.nsmap`/`.nsbrew`; übernommen nach `erledigt\` oder `fehler\`, dazu `<Datei>.ergebnis.json` |
 | `Kampagnen\` | App | `kampagnen.json` (Spiegel der Kampagnen, die der Benutzer leitet), pro Kampagne exportierte Karten, `vorschau\`, Sicherungen in `frueher\` |
 | `Anfragen\` | Claude, App | `<id>.json` als Frage an die laufende App, `<id>.antwort.json` als Antwort |
 | `verbindung.json` | Server | Lebenszeichen des Servers |
-| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit, ob ein Bilddienst-Schlüssel gesetzt ist |
+| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit, ob ein Bilddienst-Schlüssel gesetzt ist, ob Karten ohne offenen Spieltisch übernommen werden (`kartenOhneSpieltisch`, falsch im LAN-Modus) |
 | `downloads.json` | App | Abholen aus dem Download-Ordner: ein/aus, seit wann, schon abgeholte Dateien |
 
 - Eine Datei mit `ziel` als erstem Schlüssel gehört zu einer Kampagne. Rust
   liest nur den Anfang (`peek_ziel` in `src-tauri/src/claude.rs`).
-  Homebrew übernimmt die App sofort (`src/features/dnd/claude/claudeAgent.js`),
-  Karten erst bei offenem Spieltisch dieser Kampagne
-  (`src/features/dnd/vtt/lib/claudeMaps.js`), weil der Kartenstand im
-  LAN-Modus nur dort vollständig vorliegt.
+  Homebrew übernimmt die App sofort (`src/features/dnd/claude/claudeAgent.js`).
+  Karten übernimmt der offene Spieltisch dieser Kampagne
+  (`src/features/dnd/vtt/lib/claudeMaps.js`). Ist kein Spieltisch offen,
+  lädt die App die Kampagne kurz im Hintergrund
+  (`src/features/dnd/vtt/lib/backgroundTable.js`): Spieltisch-Zustand
+  belegen (`state/storeLock.js`), Stand laden, Karte einspielen, warten, bis
+  alles gespeichert ist (`drain()` der Sync-Klassen), wieder abbauen. Öffnet
+  der Benutzer währenddessen einen Spieltisch, wartet der kurz. Im LAN-Modus
+  liegt der Kartenstand nur beim offenen Spieltisch vor; dort bleibt es beim
+  Warten.
 - Anfragen (`kampagnen`, `kampagne_anlegen`, `karte_holen`) beantwortet
-  `claudeAgent.js`. Der Server wartet nur, wenn `nerdshelf.json` frisch ist,
-  sonst nimmt er `kampagnen.json` oder meldet, dass die App nicht läuft.
+  `claudeAgent.js` (`karte_holen` ebenfalls über den Hintergrund-Spieltisch).
+  Der Server wartet nur, wenn `nerdshelf.json` frisch ist, sonst nimmt er
+  `kampagnen.json` oder meldet, dass die App nicht läuft.
+- **Abenteuer und Kampagne.** `abenteuer_bibel_speichern` mit `kampagne`
+  merkt sich die Kampagne in `abenteuer.json`. `nerdshelf_senden` mit
+  `abenteuer` schickt an diese Kampagne und trägt das Abenteuer bei jedem
+  Eintrag ein (`addAdventure` aus `homebrewFile.js`, auch im `homebrew`-Block
+  von Karten). Karten und Abenteuer-Dateien ohne Kampagne lehnt der Server ab,
+  damit Claude einmal nachfragt (`ohne_kampagne` nur auf ausdrücklichen
+  Wunsch).
 - Die App bemerkt Änderungen über einen Beobachter in `claude.rs`
   (Ereignis `claude-changed`), nicht per Abfrage aus dem Fenster.
 - **Bilder.** `nerdshelf_bilder_erzeugen` schreibt eine Anfrage `art: "bilder"`.

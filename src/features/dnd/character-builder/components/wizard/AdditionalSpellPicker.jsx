@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { loadSpellList, loadClassSpellNames } from '../../lib/dataLoader'
 import { parseTags } from '../../lib/tagParser'
 import usePwaMobile from '../../../../../shared/hooks/usePwaMobile'
+import AdventureFilter from '../../../homebrew/components/AdventureFilter'
+import { useAdventureFilter } from '../../../homebrew/lib/useAdventureFilter'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SCHOOL NORMALIZATION
@@ -706,17 +708,19 @@ export function UniversalSpellList({
   const displayed = hovered ?? pinned
 
   const done = max !== Infinity && selected.length >= max
+  // Homebrew-Zauber eines Abenteuers (Filter nur, wenn welche zugeordnet sind).
+  const adventure = useAdventureFilter(spells)
 
   const filtered = useMemo(() => {
     const q    = search.toLowerCase()
     const seen = new Set()
-    return spells.filter(s => {
+    return (adventure.filtered || []).filter(s => {
       if (seen.has(s.name)) return false
       if (q && !s.name.toLowerCase().includes(q)) return false
       seen.add(s.name)
       return true
     })
-  }, [spells, search])
+  }, [adventure.filtered, search])
 
   function isActive(spell) {
     if (grantedSpells[spell.name]) return false   // already owned elsewhere
@@ -773,6 +777,7 @@ export function UniversalSpellList({
         value={search}
         onChange={e => setSearch(e.target.value)}
       />
+      <AdventureFilter filter={adventure} style={{ ...ss.searchInput, width: 'auto' }} />
 
       <div style={ss.uslLayout}>
         {/* ── Left: compact spell list ─────────────────────────────── */}

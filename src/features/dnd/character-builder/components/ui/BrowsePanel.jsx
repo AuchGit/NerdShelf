@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useLanguage } from '../../lib/i18n'
+import AdventureFilter from '../../../homebrew/components/AdventureFilter'
+import { useAdventureFilter } from '../../../homebrew/lib/useAdventureFilter'
 import './BrowsePanel.css'
 
 export default function BrowsePanel({
@@ -16,9 +18,11 @@ export default function BrowsePanel({
   const [search, setSearch] = useState('')
   const [activeFilters, setActiveFilters] = useState({})
   const [detailItem, setDetailItem] = useState(null)
+  // Homebrew eines Abenteuers: Filter erscheint nur, wenn Einträge zugeordnet sind.
+  const adventure = useAdventureFilter(items)
 
   const filtered = useMemo(() => {
-    let result = items
+    let result = adventure.filtered || []
     if (search.trim()) {
       const q = search.toLowerCase()
       result = result.filter(item =>
@@ -31,7 +35,7 @@ export default function BrowsePanel({
       }
     }
     return result
-  }, [items, search, activeFilters])
+  }, [adventure.filtered, search, activeFilters])
 
   const selectedDetail = detailItem || items.find(i => i.id === selectedId) || null
 
@@ -54,8 +58,9 @@ export default function BrowsePanel({
               onChange={e => setSearch(e.target.value)}
               autoFocus
             />
-            {filters.length > 0 && (
+            {(filters.length > 0 || adventure.options.length > 0) && (
               <div className="dnd-browse-filter-row" style={styles.filterRow}>
+                <AdventureFilter filter={adventure} style={styles.filterSelect} />
                 {filters.map(f => (
                   <select
                     key={f.key}

@@ -41,6 +41,25 @@ export class MarkerSync {
     this.local = !supabase || !campaignId; // ohne Kampagne: nur lokal
     this._timers = new Map();
     this._closed = false;
+    this._inflight = new Set();
+  }
+
+  _track(p) {
+    const q = Promise.resolve(p);
+    this._inflight.add(q);
+    q.finally(() => this._inflight.delete(q));
+    return q;
+  }
+
+  /** Ausstehende Marker jetzt schreiben und warten, bis sie gespeichert sind. */
+  async drain(timeoutMs = 20000) {
+    for (const id of [...this._timers.keys()]) { clearTimeout(this._timers.get(id)); this._write(id); }
+    if (this.local) { this._saveLocal(); return true; }
+    const until = Date.now() + timeoutMs;
+    while (this._inflight.size && Date.now() < until) {
+      await Promise.race([Promise.allSettled([...this._inflight]), new Promise((r) => setTimeout(r, Math.max(0, until - Date.now())))]);
+    }
+    return this._inflight.size === 0;
   }
 
   _lsKey() { return LS_PREFIX + (this.campaignId || 'local'); }
@@ -106,7 +125,7 @@ export class MarkerSync {
     if (this.local) { this._saveLocal(); return; }
     if (op.type === 'marker/remove') {
       clearTimeout(this._timers.get(op.id)); this._timers.delete(op.id);
-      this.sb.from(TABLE).delete().eq('id', op.id).then(({ error }) => this._report(error));
+      this._track(this.sb.from(TABLE).delete().eq('id', op.id).then(({ error }) => this._report(error)));
       return;
     }
     const id = op.type === 'marker/add' ? op.marker?.id : op.id;
@@ -121,7 +140,7 @@ export class MarkerSync {
     this._timers.delete(id);
     const m = this.getMarkers()?.[id];
     if (!m) return;
-    this.sb.from(TABLE).upsert(markerToRow(m, this.campaignId)).then(({ error }) => this._report(error));
+    this._track(this.sb.from(TABLE).upsert(markerToRow(m, this.campaignId)).then(({ error }) => this._report(error)));
   }
 
   _report(error) {

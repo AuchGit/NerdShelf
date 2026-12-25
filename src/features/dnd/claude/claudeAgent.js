@@ -8,7 +8,9 @@
 //    hat (Feld „ziel"), ohne Rückfrage ins eigene Homebrew — wenn nötig, erst
 //    nachdem die bestellten Bilder fertig sind
 //  • „bilder": Bilder für Claude erzeugen (shared/claude/claudeImages.js)
-// Karten mit Ziel übernimmt der Spieltisch selbst (dort lebt der Kartenzustand).
+//  • Karten mit Ziel: übernimmt der offene Spieltisch der Kampagne; ist er zu,
+//    lädt NerdShelf die Kampagne kurz im Hintergrund (Cloud-Modus, siehe
+//    vtt/lib/claudeMaps.js → offerBackgroundMaps). „karte_holen" ebenso.
 import { supabase } from '../character-builder/lib/supabase'
 import { createCampaign, updateCampaign } from '../character-builder/lib/campaigns'
 import { loadBaseItems } from '../character-builder/lib/dataLoader'
@@ -16,7 +18,8 @@ import { convertHomebrewInput, applyBaseItems } from '../homebrew/lib/convert'
 import { importHomebrewEntries } from '../homebrew/lib/homebrewImport'
 import { getState } from '../vtt/state/store'
 import { levelGeometry, mapLevels } from '../vtt/lib/nsMapExport'
-import { exportMapForClaude, MIRROR_EVENT } from '../vtt/lib/claudeMaps'
+import { exportMapForClaude, MIRROR_EVENT, offerBackgroundMaps, withCampaignTable } from '../vtt/lib/claudeMaps'
+import { backgroundPossible } from '../vtt/lib/backgroundTable'
 import {
   CLAUDE_RESULT_EVENT, claudeAvailable, claudeAnswer, claudeRequests, claudeStatus, claudeWrite, getClaudeAppState, markClaudeInboxDone,
   onClaudeChanged, onClaudeDownloads, readClaudeInbox, setClaudeAppState, subscribeClaudeInbox,
@@ -44,7 +47,7 @@ export function startClaudeAgent() {
 
 function onAuth(session) {
   const id = session?.user?.id || null
-  setClaudeAppState({ angemeldet: !!id, laeuft: true })
+  setClaudeAppState({ angemeldet: !!id, laeuft: true, kartenOhneSpieltisch: backgroundPossible() })
   if (id === userId) return
   userId = id
   campaigns = []
@@ -193,23 +196,29 @@ async function createOrUpdateCampaign(req) {
   return { ok: true, neu: true, kampagne: { id: c.id, name: c.name, edition: c.edition, beitrittscode: c.join_token } }
 }
 
+const tableCtx = () => ({ userId, name: 'Spielleitung' })
+
 async function mapForClaude(req) {
   const camp = await findCampaign(req.kampagne)
   if (!camp) return { ok: false, fehler: `Keine eigene Kampagne „${req.kampagne}". Vorhanden: ${campaignNames()}.` }
+  // Über den offenen Spieltisch der Kampagne, sonst kurz im Hintergrund geladen.
+  const run = await withCampaignTable({ id: camp.id, name: camp.name, edition: camp.edition }, tableCtx(), async () => {
+    const s = getState()
+    const all = Object.values(s.maps)
+    const want = String(req.karte || '').trim().toLowerCase()
+    const map = s.maps[req.karte] || all.find((m) => (m.name || '').trim().toLowerCase() === want) || (!want && all.length === 1 ? all[0] : null)
+    if (!map) return { ok: false, fehler: `Keine Karte „${req.karte || ''}" in „${camp.name}". Vorhanden: ${all.map((m) => m.name).join(', ') || 'keine'}.` }
+    const res = await exportMapForClaude(map.id, { id: camp.id, name: camp.name })
+    return { ok: true, kampagne: { id: camp.id, name: camp.name }, ...res }
+  })
+  if (run) return run.value
   const app = getClaudeAppState()
-  const s = getState()
-  if (app.spieltisch !== camp.id || !app.spieltischBereit || s.session.campaignId !== camp.id) {
-    return {
-      ok: false, grund: 'spieltisch',
-      fehler: `Der Spieltisch von „${camp.name}" ist in NerdShelf gerade nicht offen. Bitte in NerdShelf die Kampagne öffnen, „VTT vorbereiten" klicken und es dann noch einmal versuchen.`,
-    }
+  return {
+    ok: false, grund: 'spieltisch',
+    fehler: backgroundPossible() && app.spieltisch
+      ? `In NerdShelf ist gerade der Spieltisch einer anderen Kampagne offen. Bitte ihn schließen (oder den von „${camp.name}" öffnen) und es dann noch einmal versuchen.`
+      : `In NerdShelf läuft eine Session im LAN-Direkt-Modus: dann geht das nur bei offenem Spieltisch. Bitte in NerdShelf den Spieltisch von „${camp.name}" öffnen und es dann noch einmal versuchen.`,
   }
-  const all = Object.values(s.maps)
-  const want = String(req.karte || '').trim().toLowerCase()
-  const map = s.maps[req.karte] || all.find((m) => (m.name || '').trim().toLowerCase() === want) || (!want && all.length === 1 ? all[0] : null)
-  if (!map) return { ok: false, fehler: `Keine Karte „${req.karte || ''}" in „${camp.name}". Vorhanden: ${all.map((m) => m.name).join(', ') || 'keine'}.` }
-  const res = await exportMapForClaude(map.id, { id: camp.id, name: camp.name })
-  return { ok: true, kampagne: { id: camp.id, name: camp.name }, ...res }
 }
 
 let busy = false
@@ -252,10 +261,19 @@ let lastInbox = []
 async function handleInbox(list) {
   lastInbox = list
   if (!userId) return
+  setClaudeAppState({ kartenOhneSpieltisch: backgroundPossible() })
   const fresh = list.filter((f) => /\.nsbrew$/i.test(f.name) && f.ziel?.kampagne && !handledBrews.has(`${f.name}|${f.modified}`) && !waitsForImages(f))
   // Erst alle vormerken: ein zweiter Aufruf währenddessen nimmt sie nicht noch einmal.
   for (const f of fresh) handledBrews.add(`${f.name}|${f.modified}`)
   for (const f of fresh) await importBrew(f)
+  // Karten erst nach dem Homebrew derselben Lieferung: Marker verweisen darauf.
+  // Auch ohne Karten aufrufen: Gelöschtes fällt so aus der Warteliste.
+  const maps = list.filter((f) => /\.nsmap$/i.test(f.name) && f.ziel?.kampagne)
+  offerBackgroundMaps(maps, {
+    ...tableCtx(),
+    campaignOf: async (id) => { const c = await findCampaign(id); return c ? { id: c.id, name: c.name, edition: c.edition } : null },
+    tell: (text, tone) => { tellUi({ text, error: tone === 'error' }); scheduleMirror() },
+  })
 }
 
 async function importBrew(f) {

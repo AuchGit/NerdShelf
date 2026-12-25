@@ -8,8 +8,11 @@
 //    umzuschalten) oder als Ersatz einer vorhandenen (Spielstand bleibt, die
 //    alte Fassung landet vorher in Kampagnen\<Kampagne>\frueher\). Bestellte
 //    Bilder, auf die die Datei verweist, wartet es vorher ab.
-// Beides läuft über den geladenen Spieltisch: im LAN-Direkt-Modus lebt der
-// Kartenzustand auf diesem Rechner, nicht in der Cloud.
+//  • offerBackgroundMaps: dasselbe ohne offenen Spieltisch — NerdShelf lädt
+//    die Kampagne kurz im Hintergrund (backgroundTable.js). Nur im Cloud-Modus
+//    und nur, solange kein anderer Spieltisch offen ist; sonst wartet die Karte.
+// Im LAN-Direkt-Modus lebt der Kartenzustand auf diesem Rechner, nicht in der
+// Cloud — dort übernimmt nur der offene Spieltisch.
 import { useEffect, useState } from 'react';
 import { getState } from '../state/store';
 import { useVtt } from '../state/useVtt';
@@ -22,6 +25,8 @@ import {
   claudeAvailable, claudeSlug, claudeWrite, markClaudeInboxDone, readClaudeInbox, setClaudeAppState, useClaudeInbox,
 } from '../../../../shared/claude/claudeBridge';
 import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages';
+import { backgroundPossible, withBackgroundTable } from './backgroundTable';
+import { storeOwner, subscribeStoreLock } from '../state/storeLock';
 
 export const MIRROR_EVENT = 'nerdshelf:claude-mirror';
 const notifyMirror = () => window.dispatchEvent(new Event(MIRROR_EVENT));
@@ -182,10 +187,12 @@ function findTarget(ziel) {
   return Object.values(maps).find((m) => (m.name || '').trim().toLowerCase() === want)?.id || null;
 }
 
-async function importOne(f, campaignId) {
+// say: Meldung für die Spielleitung — im Spieltisch als Toast, im Hintergrund
+// über den Hinweis unten rechts (claudeAgent).
+async function importOne(f, campaignId, say = toast) {
   if (getState().session.campaignId !== campaignId) { handled.delete(`${f.name}|${f.modified}`); return; }
   const fail = (fehler, probleme) => {
-    toast(`Karte von Claude nicht übernommen (${f.name}): ${fehler}`);
+    say(`Karte von Claude nicht übernommen (${f.name}): ${fehler}`, 'error');
     return markClaudeInboxDone(f.name, { fehler: true, ergebnis: { ok: false, fehler, probleme: probleme || null } });
   };
   let data;
@@ -197,7 +204,7 @@ async function importOne(f, campaignId) {
   const hinweise = [];
   if ((ziel.karte || ziel.karteName) && !target) hinweise.push(`Die Karte „${ziel.karteName || ziel.karte}" gibt es nicht (mehr) — als neue Karte angelegt.`);
   const name = data.name || f.name.replace(/\.nsmap$/i, '');
-  toast(`Karte von Claude: „${name}" wird ${target ? 'ersetzt' : 'angelegt'} …`, 'info');
+  say(`Karte von Claude: „${name}" wird ${target ? 'ersetzt' : 'angelegt'} …`, 'info');
   try {
     let sicherung = null;
     if (target) {
@@ -213,7 +220,7 @@ async function importOne(f, campaignId) {
         karte: { id: res.mapId, name: getState().maps[res.mapId]?.name || name }, zahlen: res.counts, sicherung, hinweise,
       },
     });
-    toast(`Karte von Claude ${target ? 'ersetzt' : 'angelegt'}: „${name}"${hinweise.length ? ` — ${hinweise.length} Hinweis(e), siehe Konsole` : ''}.`, 'success');
+    say(`Karte von Claude ${target ? 'ersetzt' : 'angelegt'}: „${name}"${say === toast ? '' : ` in „${campaign.name}"`}${hinweise.length ? ` — ${hinweise.length} Hinweis(e), siehe Konsole` : ''}.`, 'success');
     if (hinweise.length) console.warn('[claude] Karte', name, hinweise);
     notifyMirror();
   } catch (e) {
@@ -265,4 +272,82 @@ export function useClaudeMapImports(campaignId, enabled) {
     for (const f of mine) { handled.add(`${f.name}|${f.modified}`); queue.push({ f, campaignId }); }
     runQueue();
   }, [ready, files, campaignId, images]);
+}
+
+// ── Ohne offenen Spieltisch (Cloud-Modus) ───────────────────────────
+
+const bgPending = new Map(); // name|modified -> Datei
+let bgRunning = false;
+let bgCtx = null;
+let bgLockWatch = null;
+
+/**
+ * Vom Claude-Agenten (läuft app-weit): Karten mit Ziel einer eigenen Kampagne
+ * übernehmen, auch wenn deren Spieltisch zu ist.
+ * @param files  Eingangsdateien (.nsmap mit ziel.kampagne)
+ * @param ctx    { userId, name, campaignOf(id) → Promise<{ id, name, edition } | null>, tell(text, tone) }
+ */
+export function offerBackgroundMaps(files, ctx) {
+  bgCtx = ctx;
+  bgLockWatch ||= subscribeStoreLock(() => { if (!storeOwner()) pumpBackground(); });
+  // Nicht mehr im Eingang (gelöscht, ersetzt): nicht mehr warten.
+  const current = new Set(files.map((f) => `${f.name}|${f.modified}`));
+  for (const key of [...bgPending.keys()]) if (!current.has(key)) bgPending.delete(key);
+  for (const f of files) {
+    const key = `${f.name}|${f.modified}`;
+    if (!/\.nsmap$/i.test(f.name) || !f.ziel?.kampagne || handled.has(key) || waitsForImages(f)) continue;
+    bgPending.set(key, f);
+  }
+  pumpBackground();
+}
+
+/** Karten, die auf einen Spieltisch warten (LAN-Direkt oder ein anderer Spieltisch ist offen). */
+export const backgroundWaiting = () => [...bgPending.values()];
+
+async function pumpBackground() {
+  if (bgRunning || !bgCtx) return;
+  bgRunning = true;
+  try {
+    for (const [key, f] of [...bgPending]) {
+      if (handled.has(key)) { bgPending.delete(key); continue; }
+      // Ein Spieltisch ist offen: ist es der richtige, übernimmt er (useClaudeMapImports);
+      // sonst warten, bis er zu ist. LAN-Direkt: nur der offene Spieltisch.
+      if (storeOwner() || !backgroundPossible()) continue;
+      const ctx = bgCtx;
+      const cid = f.ziel.kampagne;
+      const camp = await ctx.campaignOf(cid).catch(() => null);
+      if (!camp) { bgPending.delete(key); continue; } // keine eigene Kampagne: von Hand importierbar
+      if (storeOwner() || handled.has(key)) continue;
+      handled.add(key);
+      bgPending.delete(key);
+      const say = (text, tone) => { if (tone !== 'info') ctx.tell?.(text, tone); };
+      try {
+        const r = await withBackgroundTable({ campaignId: cid, userId: ctx.userId, edition: camp.edition, name: ctx.name },
+          () => importOne(f, cid, say));
+        if (r.busy) { handled.delete(key); bgPending.set(key, f); }
+      } catch (e) {
+        const fehler = `Kampagne „${camp.name}" konnte nicht geladen werden: ${e?.message || e}`;
+        say(`Karte von Claude nicht übernommen (${f.name}): ${fehler}`, 'error');
+        await markClaudeInboxDone(f.name, { fehler: true, ergebnis: { ok: false, fehler } }).catch(() => {});
+      }
+    }
+  } finally {
+    bgRunning = false;
+  }
+}
+
+/**
+ * Aufgabe mit dem Stand einer Kampagne: über den offenen Spieltisch, sonst im
+ * Hintergrund. null, wenn das gerade nicht geht (anderer Spieltisch offen,
+ * LAN-Direkt ohne offenen Spieltisch).
+ */
+export async function withCampaignTable(campaign, ctx, task) {
+  const s = getState();
+  if (storeOwner() === 'vtt') {
+    if (s.session.campaignId === campaign.id && s.ui.hydratedFor === campaign.id) return { value: await task() };
+    return null;
+  }
+  if (storeOwner() || !backgroundPossible()) return null;
+  const r = await withBackgroundTable({ campaignId: campaign.id, userId: ctx.userId, edition: campaign.edition, name: ctx.name }, task);
+  return r.busy ? null : r;
 }

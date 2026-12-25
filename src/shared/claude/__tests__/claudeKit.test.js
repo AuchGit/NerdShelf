@@ -133,13 +133,18 @@ describe('MCP-Server', () => {
     copyFileSync(join(ROOT, 'claude-kit', 'taverne-vorschau.jpg'), join(base, 'Bilder', 'karte eins.jpg'))
     const map = JSON.parse(readFileSync(join(ROOT, 'docs', 'kartenformat', 'vorlage.nsmap'), 'utf8'))
     map.levels.forEach((l) => { l.image = 'bild:karte eins.jpg' })
-    const sent = await call('nerdshelf_senden', { dateiname: 'turm.json', inhalt: JSON.stringify(map) })
+    // Karte ohne Kampagne → nur, wenn ausdrücklich gewollt.
+    const refused = await call('nerdshelf_senden', { dateiname: 'turm.json', inhalt: JSON.stringify(map) })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toMatch(/einmal, in welche Kampagne/)
+    expect(existsSync(join(base, 'Eingang', 'turm.nsmap'))).toBe(false)
+    const sent = await call('nerdshelf_senden', { dateiname: 'turm.json', inhalt: JSON.stringify(map), ohne_kampagne: true })
     expect(sent.isError).toBeFalsy()
     const file = JSON.parse(readFileSync(join(base, 'Eingang', 'turm.nsmap'), 'utf8'))
     expect(file.levels[0].image).toMatch(/^data:image\/jpeg;base64,\/9j\//)
     // Fehlendes Bild → nichts geschickt.
     map.levels[1].image = 'bild:fehlt.png'
-    const missing = await call('nerdshelf_senden', { dateiname: 'kaputt.nsmap', inhalt: JSON.stringify(map) })
+    const missing = await call('nerdshelf_senden', { dateiname: 'kaputt.nsmap', inhalt: JSON.stringify(map), ohne_kampagne: true })
     expect(missing.isError).toBe(true)
     expect(existsSync(join(base, 'Eingang', 'kaputt.nsmap'))).toBe(false)
     // Kein Pfad als Dateiname.
@@ -160,7 +165,7 @@ describe('MCP-Server', () => {
     expect((await call('abenteuer_bibel_lesen', { kurzname: 'DER FOLTERKELLER' })).text).toMatch(/Zweite Fassung/)
     expect(readdirSync(join(base, 'Abenteuer', 'der-folterkeller', 'frueher'))).toHaveLength(1)
     expect((await call('abenteuer_bibel_speichern', { kurzname: 'x', inhalt: 'kurz' })).isError).toBe(true)
-    expect((await call('nerdshelf_start', {})).text).toMatch(/der-folterkeller — zuletzt geändert/)
+    expect((await call('nerdshelf_start', {})).text).toMatch(/der-folterkeller — „Bibel", Kampagne: noch keine .* — zuletzt geändert/)
   })
 
   it('meldet unbekannte Werkzeuge und Methoden als Fehler', async () => {
@@ -312,7 +317,8 @@ describe('Kampagnen über die laufende App', () => {
     const queued = await tool('nerdshelf_senden', { dateiname: 'keller', inhalt: JSON.stringify(map), kampagne: 'Der Folterkeller', karte: 'kellergewölbe' })
     expect(queued.isError).toBeFalsy()
     expect(queued.text).toMatch(/ersetzt die Karte „Kellergewölbe"/)
-    expect(queued.text).toMatch(/sobald der Nutzer ihn öffnet/)
+    expect(queued.text).toMatch(/sobald der Nutzer den Spieltisch dieser Kampagne öffnet/)
+    expect(queued.text).not.toMatch(/LAN/)
     const raw = readFileSync(join(appBase, 'Eingang', 'keller.nsmap'), 'utf8')
     expect(raw.startsWith('{"ziel":{"kampagne":"c-1","kampagneName":"Der Folterkeller","karte":"map_1","karteName":"Kellergewölbe"}')).toBe(true)
     // Spieltisch offen → wartet auf das Ergebnis.
@@ -330,7 +336,89 @@ describe('Kampagnen über die laufende App', () => {
     const bad = await tool('nerdshelf_senden', { dateiname: 'x.nsmap', inhalt: JSON.stringify(map), kampagne: 'Gibt es nicht' })
     expect(bad.isError).toBe(true)
     expect(bad.text).toMatch(/Vorhanden: „Der Folterkeller"/)
-    expect((await tool('nerdshelf_senden', { dateiname: 'y.nsmap', inhalt: JSON.stringify(map), karte: 'map_1' })).text).toMatch(/auch "kampagne"/)
+    expect((await tool('nerdshelf_senden', { dateiname: 'y.nsmap', inhalt: JSON.stringify(map), karte: 'map_1', ohne_kampagne: true })).text).toMatch(/auch "kampagne"/)
+  })
+
+  it('spielt Karten bei geschlossenem Spieltisch im Hintergrund ein, außer im LAN-Modus', async () => {
+    const map = JSON.parse(readFileSync(join(ROOT, 'docs', 'kartenformat', 'vorlage.nsmap'), 'utf8'))
+    map.levels.forEach((l) => { l.image = 'bild:k.jpg' })
+    handler = (req) => (req.art === 'kampagnen' ? { ok: true, stand: new Date().toISOString(), kampagnen: [CAMP] } : { ok: false })
+    const done = join(appBase, 'Eingang', 'erledigt')
+    // Online, Spieltisch zu → wartet auf das Ergebnis der App.
+    alive({ spieltisch: null, kartenOhneSpieltisch: true })
+    setTimeout(() => {
+      mkdirSync(done, { recursive: true })
+      writeFileSync(join(done, 'hof.nsmap.ergebnis.json'), JSON.stringify({ ok: true, art: 'neu', kampagne: { name: 'Der Folterkeller' }, karte: { name: 'Hof' }, zahlen: { levels: 2 } }))
+    }, 150)
+    const bg = await tool('nerdshelf_senden', { dateiname: 'hof', inhalt: JSON.stringify(map), kampagne: 'c-1' })
+    expect(bg.isError).toBeFalsy()
+    expect(bg.text).toMatch(/„Hof"/)
+    expect(bg.text).not.toMatch(/Spieltisch dieser Kampagne öffnet/)
+    // Spieltisch einer anderen Kampagne offen → wartet, bis er zu ist.
+    alive({ spieltisch: 'c-9', kartenOhneSpieltisch: true })
+    expect((await tool('nerdshelf_senden', { dateiname: 'hof2', inhalt: JSON.stringify(map), kampagne: 'c-1' })).text).toMatch(/anderen Kampagne offen/)
+    // LAN-Modus → erst beim Öffnen.
+    alive({ spieltisch: null, kartenOhneSpieltisch: false })
+    expect((await tool('nerdshelf_senden', { dateiname: 'hof3', inhalt: JSON.stringify(map), kampagne: 'c-1' })).text).toMatch(/LAN-Direkt-Modus/)
+  })
+
+  it('merkt sich die Kampagne eines Abenteuers und ordnet beim Senden alles zu', async () => {
+    alive({ spieltisch: null, kartenOhneSpieltisch: true })
+    handler = (req) => (req.art === 'kampagnen' ? { ok: true, stand: new Date().toISOString(), kampagnen: [CAMP] } : { ok: false })
+    const bibel = '# Abenteuer-Bibel: Die dreizehnte Glocke\n\nEine Glocke schlägt dreizehn.'
+    // Ohne Kampagne → Hinweis, einmal zu fragen; Senden mit abenteuer wird abgelehnt.
+    const first = await tool('abenteuer_bibel_speichern', { kurzname: 'dreizehn', inhalt: bibel })
+    expect(first.text).toMatch(/noch keine Kampagne fest/)
+    expect((await tool('nerdshelf_start', {})).text).toMatch(/dreizehn — „Die dreizehnte Glocke", Kampagne: noch keine/)
+    const brew = { format: 'nerdshelf-homebrew', version: 2, _meta: { sources: [{ json: 'DREIZEHN' }] },
+      monster: [{ name: 'Glöckner', size: ['M'], type: 'humanoid', ac: [12], hp: { average: 9, formula: '2d8' }, speed: { walk: 30 },
+        str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, cr: '1/2', kategorie: 'Kupferau' }],
+      handout: [{ name: 'Brief', body: 'Komm zur Glocke.', category: 'Akt 1' }] }
+    const no = await tool('nerdshelf_senden', { dateiname: 'dreizehn-homebrew', inhalt: JSON.stringify(brew), abenteuer: 'dreizehn' })
+    expect(no.isError).toBe(true)
+    expect(no.text).toMatch(/Für das Abenteuer „Die dreizehnte Glocke" steht noch keine Kampagne fest/)
+    expect(existsSync(join(appBase, 'Eingang', 'dreizehn-homebrew.nsbrew'))).toBe(false)
+    // Unbekannte Kampagne → nicht zugeordnet.
+    expect((await tool('abenteuer_bibel_speichern', { kurzname: 'dreizehn', inhalt: bibel, kampagne: 'Gibt es nicht' })).text).toMatch(/nicht gefunden/)
+    // Kampagne einmal angeben → gemerkt.
+    const saved = await tool('abenteuer_bibel_speichern', { kurzname: 'dreizehn', inhalt: bibel, name: 'Die 13. Glocke', kampagne: 'Folterkeller' })
+    expect(saved.text).toMatch(/gehört zur Kampagne „Der Folterkeller"/)
+    const meta = JSON.parse(readFileSync(join(appBase, 'Abenteuer', 'dreizehn', 'abenteuer.json'), 'utf8'))
+    expect(meta).toMatchObject({ kurzname: 'dreizehn', name: 'Die 13. Glocke', kampagne: { id: 'c-1', name: 'Der Folterkeller' } })
+    // Später ohne kampagne gespeichert → bleibt.
+    await tool('abenteuer_bibel_speichern', { kurzname: 'dreizehn', inhalt: `${bibel}\nMehr.` })
+    expect(JSON.parse(readFileSync(join(appBase, 'Abenteuer', 'dreizehn', 'abenteuer.json'), 'utf8')).kampagne.id).toBe('c-1')
+    // Senden mit abenteuer → Ziel aus dem Abenteuer, Einträge zugeordnet, Kategorien bleiben.
+    setTimeout(() => {
+      const done = join(appBase, 'Eingang', 'erledigt')
+      mkdirSync(done, { recursive: true })
+      writeFileSync(join(done, 'dreizehn-homebrew.nsbrew.ergebnis.json'), JSON.stringify({ ok: true, art: 'homebrew', kampagne: { name: 'Der Folterkeller' }, zahlen: { monster: 1, handout: 1 } }))
+    }, 150)
+    const ok = await tool('nerdshelf_senden', { dateiname: 'dreizehn-homebrew', inhalt: JSON.stringify(brew), abenteuer: 'Dreizehn' })
+    expect(ok.isError).toBeFalsy()
+    expect(ok.text).toMatch(/dem Abenteuer „Die 13\. Glocke" zugeordnet/)
+    const file = JSON.parse(readFileSync(join(appBase, 'Eingang', 'dreizehn-homebrew.nsbrew'), 'utf8'))
+    expect(Object.keys(file)[0]).toBe('ziel')
+    expect(file.ziel).toEqual({ kampagne: 'c-1', kampagneName: 'Der Folterkeller' })
+    expect(file.monster[0]).toMatchObject({ abenteuer: ['Die 13. Glocke'], kategorie: 'Kupferau' })
+    expect(file.handout[0]).toMatchObject({ abenteuer: ['Die 13. Glocke'], category: 'Akt 1' })
+    // Karten mit abenteuer: auch der homebrew-Block wird zugeordnet.
+    const map = JSON.parse(readFileSync(join(ROOT, 'docs', 'kartenformat', 'vorlage.nsmap'), 'utf8'))
+    map.levels.forEach((l) => { l.image = 'bild:k.jpg' })
+    map.homebrew = { monster: [brew.monster[0]] }
+    setTimeout(() => {
+      const done = join(appBase, 'Eingang', 'erledigt')
+      writeFileSync(join(done, 'dreizehn-hof.nsmap.ergebnis.json'), JSON.stringify({ ok: true, art: 'neu', kampagne: { name: 'Der Folterkeller' }, karte: { name: 'Hof' }, zahlen: {} }))
+    }, 150)
+    const m = await tool('nerdshelf_senden', { dateiname: 'dreizehn-hof', inhalt: JSON.stringify(map), abenteuer: 'dreizehn' })
+    expect(m.isError).toBeFalsy()
+    const mf = JSON.parse(readFileSync(join(appBase, 'Eingang', 'dreizehn-hof.nsmap'), 'utf8'))
+    expect(mf.ziel.kampagne).toBe('c-1')
+    expect(mf.homebrew.monster[0].abenteuer).toEqual(['Die 13. Glocke'])
+    // Unbekanntes Abenteuer → nichts geschickt.
+    const bad = await tool('nerdshelf_senden', { dateiname: 'x', inhalt: JSON.stringify(brew), abenteuer: 'gibtsnicht' })
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toMatch(/Vorhanden: dreizehn/)
   })
 
   it('holt Karten samt Vorschaubild', async () => {

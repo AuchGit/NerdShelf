@@ -5,12 +5,16 @@
 // Homebrew eingeschlossen.
 import { SCHOOL_NAMES } from '../../character-builder/lib/sheetUtils';
 import { languageLabel } from './fantasyLanguage';
+import { NONE, adventuresOf, categoryOf } from '../../homebrew/lib/homebrewTags';
 
 export const COMPENDIUM_KINDS = ['monster', 'items', 'spells', 'handouts', 'rules'];
 
 const arr = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
 const lc = (v) => String(v ?? '').trim().toLowerCase();
 const cap = (s) => (s ? String(s).charAt(0).toUpperCase() + String(s).slice(1) : '');
+
+/** Wert der Auswahl „Ohne …" (der leere Wert heißt dort „Alle"). */
+export const NONE_VALUE = NONE;
 
 /** Eindeutiger Schlüssel eines Eintrags (für Favoriten, Zuletzt, Auswahl). */
 export const entryKey = (e) => `${lc(e?.name)}|${lc(e?._localMeta?.originalSource || e?.source)}`;
@@ -161,20 +165,37 @@ function fullText(e) {
 // ── Facetten je Art ──────────────────────────────────────────────────────
 // select = eine Auswahl, chips = mehrere wählbar, range = von–bis, flag = an/aus.
 const SCHOOL_ORDER = Object.keys(SCHOOL_NAMES);
+// Ordnen aus dem Homebrew (homebrewTags.js): erscheinen erst, wenn Einträge
+// einem Abenteuer bzw. einer Kategorie zugeordnet sind.
+const ADVENTURE_FACET = {
+  id: 'abenteuer', label: 'Abenteuer', type: 'select',
+  values: (e) => { const a = adventuresOf(e); return a.length ? a : ['']; },
+  labelOf: (v) => v || 'Ohne Abenteuer', emptyLast: true,
+};
+const categoryFacet = (kind) => ({
+  id: 'kategorie', label: 'Kategorie', type: 'select',
+  values: (e) => [categoryOf(kind, e)], labelOf: (v) => v || 'Ohne Kategorie', emptyLast: true,
+});
 export const FACETS = {
   monster: [
+    ADVENTURE_FACET,
+    categoryFacet('monster'),
     { id: 'cr', label: 'CR', type: 'range', value: crValue, fmt: crLabel },
     { id: 'type', label: 'Typ', type: 'select', values: monsterTypes, labelOf: cap },
     { id: 'size', label: 'Größe', type: 'chips', values: monsterSizes, order: SIZE_ORDER, labelOf: (v) => SIZE_LABEL[v] || v },
     { id: 'environment', label: 'Umgebung', type: 'select', values: monsterEnvironments, labelOf: cap },
   ],
   items: [
+    ADVENTURE_FACET,
+    categoryFacet('items'),
     { id: 'category', label: 'Art', type: 'select', values: (i, ctx) => [itemCategory(i, ctx?.typeNames)] },
     { id: 'rarity', label: 'Seltenheit', type: 'select', values: (i) => [rarityOf(i)], order: RARITY_ORDER, labelOf: rarityLabel },
     { id: 'magic', label: 'Magisch', type: 'flag', test: isMagicItem },
     { id: 'attune', label: 'Attunement', type: 'flag', test: (i) => !!i?.reqAttune },
   ],
   spells: [
+    ADVENTURE_FACET,
+    categoryFacet('spells'),
     { id: 'level', label: 'Grad', type: 'chips', values: (s) => [String(s?.level ?? 0)], numeric: true, labelOf: (v) => (v === '0' ? 'Cantrip' : v) },
     { id: 'school', label: 'Schule', type: 'select', values: (s) => [String(s?.school || '')].filter(Boolean), order: SCHOOL_ORDER, labelOf: (v) => SCHOOL_NAMES[v] || v },
     { id: 'class', label: 'Klasse', type: 'select', values: (s) => arr(s?.classes).map(String) },
@@ -182,6 +203,7 @@ export const FACETS = {
     { id: 'ritual', label: 'Ritual', type: 'flag', test: (s) => !!s?.ritual },
   ],
   handouts: [
+    ADVENTURE_FACET,
     { id: 'category', label: 'Kategorie', type: 'select', values: (h) => [handoutCategory(h)], labelOf: (v) => v || 'Ohne Kategorie', emptyLast: true },
     { id: 'language', label: 'Sprache', type: 'select', values: (h) => [h?.language || 'common'], labelOf: (v) => (v === 'common' ? 'Common' : languageLabel(v)) },
     { id: 'unshown', label: 'Noch nicht gezeigt', type: 'flag', test: (h, ctx) => !ctx?.inJournal?.(h) },
@@ -290,7 +312,7 @@ export function applyFilters(kind, list, query, filters, ctx) {
       }
       const have = f.values(e, ctx);
       if (f.type === 'chips') { if (!want.some((w) => have.includes(w))) return false; continue; }
-      if (!have.includes(want)) return false;
+      if (!have.includes(want === NONE_VALUE ? '' : want)) return false;
     }
     return true;
   });
@@ -355,16 +377,17 @@ export function groupEntries(kind, list, groupId, sortId, ctx) {
 
 /** Kurzinfo rechts in der Zeile. */
 export function rowMeta(kind, e, ctx) {
+  const own = categoryOf(kind, e) || null;
   if (kind === 'monster') {
     const v = crValue(e);
     const t = monsterTypes(e)[0];
-    return [v != null ? `CR ${crLabel(v)}` : null, t ? cap(t) : null].filter(Boolean).join(' · ');
+    return [v != null ? `CR ${crLabel(v)}` : null, t ? cap(t) : null, own].filter(Boolean).join(' · ');
   }
   if (kind === 'items') {
     const r = rarityOf(e);
-    return [itemCategory(e, ctx?.typeNames), r !== 'none' ? cap(r) : null].filter(Boolean).join(' · ');
+    return [itemCategory(e, ctx?.typeNames), r !== 'none' ? cap(r) : null, own].filter(Boolean).join(' · ');
   }
-  if (kind === 'spells') return e?.level ? `Grad ${e.level}` : 'Cantrip';
+  if (kind === 'spells') return [e?.level ? `Grad ${e.level}` : 'Cantrip', own].filter(Boolean).join(' · ');
   if (kind === 'handouts') return handoutCategory(e);
   if (kind === 'rules') return RULE_SECTIONS.find(([id]) => id === ruleSection(e))?.[1] || '';
   return '';

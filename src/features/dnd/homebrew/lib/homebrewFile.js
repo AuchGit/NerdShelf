@@ -30,6 +30,7 @@ import { validateHomebrew } from './homebrewValidate'
 import { tagCreature, tagSpell } from './statblockTags'
 import { resolveClassLists } from './convert/fivetoolsClass'
 import { INGAME_LANGUAGES, normLang } from '../../vtt/lib/fantasyLanguage'
+import { categoryOf, mergeAdventures, normalizeAdventures, withTags } from './homebrewTags'
 
 export const HOMEBREW_FILE_FORMAT = 'nerdshelf-homebrew'
 export const HOMEBREW_FILE_VERSION = 2
@@ -107,6 +108,8 @@ export function parseHomebrewFile(data) {
   }
   const metaSource = str(data._meta?.sources?.[0]?.json)
   const source = metaSource || 'HB'
+  // „abenteuer" auf oberster Ebene gilt für alle Einträge der Datei.
+  const fileAdventures = normalizeAdventures(data.abenteuer)
   const entries = []
   const counts = {}
   const seen = new Set()
@@ -149,6 +152,8 @@ export function parseHomebrewFile(data) {
       if (kind === 'creatures') normalizeCreatureExtras(entry, where, warnings)
       if (kind === 'spells') normalizeSpellClasses(entry)
       if (NORMALIZE[kind] && NORMALIZE[kind](entry, where, warnings) === false) return
+      // Ordnen: Abenteuer (auch aus der Datei) und Kategorie in die gespeicherte Form.
+      entry = withTags(kind, entry, { abenteuer: mergeAdventures(entry.abenteuer, ...fileAdventures), kategorie: categoryOf(kind, entry) })
       const key = `${kind}|${entry.name.toLowerCase()}|${entry.source.toLowerCase()}`
         + (kind === 'subclasses' || kind === 'features' ? `|${String(entry.className || '').toLowerCase()}` : '')
         + (kind === 'features' ? `|${entry.level}` : '')
@@ -167,6 +172,21 @@ export function parseHomebrewFile(data) {
   if (!entries.length) throw new HomebrewFileError(['Die Datei enthält keine importierbaren Einträge.', ...warnings])
 
   return { name: str(data.name) || str(data._meta?.sources?.[0]?.full) || 'Homebrew', source, entries, warnings, counts }
+}
+
+/**
+ * Alle Einträge einer Homebrew-Datei (oder des „homebrew"-Blocks einer
+ * Kartendatei) einem Abenteuer zuordnen.
+ */
+export function addAdventure(file, name) {
+  const n = str(name)
+  if (!n || !file || typeof file !== 'object') return file
+  const out = { ...file }
+  for (const k of [...Object.keys(FILE_KINDS), ...HELPER_KEYS]) {
+    if (!Array.isArray(out[k])) continue
+    out[k] = out[k].map((e) => (e && typeof e === 'object' && !Array.isArray(e) ? { ...e, abenteuer: mergeAdventures(e.abenteuer, n) } : e))
+  }
+  return out
 }
 
 // NerdShelf-Zusätze am Monster prüfen und in die gespeicherte Form bringen.

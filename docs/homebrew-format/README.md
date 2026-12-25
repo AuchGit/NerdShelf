@@ -91,6 +91,7 @@ importieren, auch solche mit Klassen und Subklassen.
 | `optionalfeature` | optionale Features (Abschnitt 9)                                  |
 | `handout`         | Handouts für den Spieltisch (Abschnitt 10)                        |
 | `ziel`            | Kampagne, für die die Datei gedacht ist (unten)                   |
+| `abenteuer`       | Abenteuer, zu dem alle Einträge gehören (unten, „Ordnen“)         |
 
 Alle Felder sind optional. \* Ohne `format` wird die Datei erkannt, sobald
 sie mindestens eine der Listen enthält.
@@ -108,6 +109,33 @@ Jeder Eintrag braucht einen `name`. `source` ist optional, Standard ist
 `_meta.sources[0].json`, sonst `HB`. Unbekannte Felder werden übernommen und
 stören nicht. Beschreibungen (`entries`) dürfen die üblichen 5etools-Tags
 enthalten (`{@spell hold person}`, `{@condition grappled}`, `{@dice 2d4}` …).
+
+### Ordnen: Abenteuer und Kategorie
+
+Jeder Eintrag darf zwei Felder zum Ordnen tragen. Die Homebrew-Seite, das
+Kompendium im Spieltisch, das Journal und die Auswahllisten der
+Charakter-Erstellung filtern und gruppieren danach.
+
+| Feld        | Bedeutung                                                                 |
+|-------------|---------------------------------------------------------------------------|
+| `abenteuer` | Liste der Abenteuer, zu denen der Eintrag gehört (`["Die dreizehnte Glocke"]`); ein einzelner Text geht auch. Höchstens 12 |
+| `kategorie` | eigene Kategorie, z. B. ein Akt, ein Ort oder eine Rolle (`"Akt 1"`, `"Kultisten"`); höchstens 60 Zeichen. Handouts nutzen dafür ihr Feld `category` (Abschnitt 10) |
+
+`abenteuer` ganz oben in der Datei (neben `name`) gilt für **alle** Einträge
+der Datei und kommt zu den Abenteuern hinzu, die ein Eintrag selbst nennt.
+Wird ein vorhandener Eintrag neu importiert, behält er seine bisherigen
+Abenteuer und bekommt die neuen dazu; seine Kategorie bleibt, wenn die neue
+Fassung keine nennt.
+
+```json
+{
+  "format": "nerdshelf-homebrew",
+  "version": 2,
+  "abenteuer": "Die dreizehnte Glocke",
+  "monster": [{ "name": "Glöckner Arvid", "kategorie": "Kupferau", … }],
+  "handout": [{ "name": "Brief an Arvid", "category": "Akt 1", … }]
+}
+```
 
 **Nicht importiert** werden 5etools-Listen ohne Gegenstück in NerdShelf
 (etwa `deity`, `vehicle`, `trap`); der Import nennt sie. Einträge mit `_copy`

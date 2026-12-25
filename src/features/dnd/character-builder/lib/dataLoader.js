@@ -1,5 +1,6 @@
 import { parseTags } from './tagParser'
 import { applyHomebrewToData, listHomebrew } from '../../homebrew/lib/homebrewStore'
+import { homebrewTagFields } from '../../homebrew/lib/homebrewTags'
 import { tagCreature, tagEntries } from '../../homebrew/lib/statblockTags'
 import {
   homebrewClassToListEntry, homebrewClassToClassData,
@@ -129,6 +130,7 @@ export async function loadRaceList(edition) {
       _versions: race._versions || null,   // FIX: needed by choiceParser for variant-aware descriptor assignment
       hasSubraces: false,
       subraces: [],
+      ...homebrewTagFields(race),
     })
   }
 
@@ -573,6 +575,7 @@ export async function loadBackgroundList(edition) {
       ability: bg.ability || [],
       entries: bg.entries || [],
       startingEquipment: bg.startingEquipment || null,
+      ...homebrewTagFields(bg),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -639,6 +642,7 @@ export async function loadFeatList(edition) {
       _versions:                  f._versions                  || null,
       // 5.5e new fields
       skillToolLanguageProficiencies: f.skillToolLanguageProficiencies || [],
+      ...homebrewTagFields(f),
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -835,6 +839,7 @@ export async function loadSpellList(edition) {
       _isHomebrew: true,
       // Von wem (Homebrew aus einer Kampagne) — für den Herkunft-Filter.
       _owner: spell._localMeta?.owner || null,
+      ...homebrewTagFields(spell),
     })
   }
 

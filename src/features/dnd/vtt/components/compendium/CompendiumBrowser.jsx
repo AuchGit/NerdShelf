@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react';
 import { useVtt } from '../../state/useVtt';
 import usePersistedState from '../../../../../shared/hooks/usePersistedState';
 import {
-  FACETS, DEFAULT_GROUP, applyFilters, activeFilterCount, emptyFilters, entryKey, facetOptions,
+  FACETS, DEFAULT_GROUP, NONE_VALUE, applyFilters, activeFilterCount, emptyFilters, entryKey, facetOptions,
   groupEntries, groupOptions, originOf, originOptions, rowMeta, sortOptions,
 } from '../../lib/compendium';
 import { toggleFavorite, useCompendiumFavorites, useCompendiumRecent } from '../../lib/compendiumPrefs';
@@ -225,7 +225,9 @@ function FacetControl({ facet, options, value, onChange }) {
       <span style={S.lbl}>{facet.label}</span>
       <select value={value ?? ''} onChange={(e) => onChange(e.target.value)} style={S.input}>
         <option value="">Alle</option>
-        {opts.map((o) => <option key={o.value} value={o.value}>{o.label} ({o.count})</option>)}
+        {/* Der leere Wert („Ohne …") bekommt einen eigenen, sonst wäre er „Alle". */}
+        {opts.map((o) => <option key={o.value} value={o.value === '' ? NONE_VALUE : o.value}>{o.label} ({o.count})</option>)}
+        {value && value !== NONE_VALUE && !opts.some((o) => o.value === value) && <option value={value}>{value} (0)</option>}
       </select>
     </label>
   );

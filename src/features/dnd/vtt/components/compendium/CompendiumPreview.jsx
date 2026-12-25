@@ -15,18 +15,27 @@ import { sanitizeHtml } from '../../lib/sanitizeHtml';
 import { languageLabel } from '../../lib/fantasyLanguage';
 import { handoutToJournal, journalEntryFor, placeHandout } from '../../lib/handoutActions';
 import { originOf, entryKey } from '../../lib/compendium';
+import { adventuresOf, categoryOf } from '../../../homebrew/lib/homebrewTags';
 import { pushRecent } from '../../lib/compendiumPrefs';
 
 const bodyHtml = (body) => (/<[a-z][\s\S]*>/i.test(body || '') ? sanitizeHtml(body) : sanitizeHtml(renderMarkdown(body || '')));
 
 export default function CompendiumPreview({ kind, entry, edition, give }) {
   const origin = originOf(entry);
+  const adventures = adventuresOf(entry);
+  const own = kind !== 'handouts' ? categoryOf(kind, entry) : '';
   return (
     <div style={S.box}>
       {kind === 'monster' && <MonsterActions entry={entry} />}
       {(kind === 'items' || kind === 'spells') && give}
       {kind === 'handouts' && <HandoutActions entry={entry} />}
       {origin.kind !== 'official' && <div style={S.origin}>{origin.label}</div>}
+      {(adventures.length > 0 || own) && (
+        <div style={S.tags}>
+          {adventures.map((a) => <span key={a} style={S.tag} title="Abenteuer">{a}</span>)}
+          {own && <span style={{ ...S.tag, ...S.tagPlain }} title="Kategorie">{own}</span>}
+        </div>
+      )}
       <div style={S.body}>
         {kind === 'monster' && entry.tokenUrl && <img src={entry.tokenUrl} alt="" style={S.portrait} />}
         {kind === 'monster' && <NpcStatblock m={entry} token={null} />}
@@ -108,6 +117,7 @@ const S = {
   body: { fontSize: 13, lineHeight: 1.5, overflowWrap: 'anywhere' },
   tags: { display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 },
   tag: { padding: '0 6px', fontSize: 10, fontWeight: 700, borderRadius: 999, color: 'var(--color-accent)', border: '1px solid color-mix(in srgb, var(--color-accent) 55%, transparent)' },
+  tagPlain: { color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' },
   notes: { fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 6 },
   img: { maxWidth: '100%', borderRadius: 6, marginBottom: 6 },
   portrait: { display: 'block', width: 96, height: 96, objectFit: 'cover', borderRadius: '50%', border: '1px solid var(--color-border)', margin: '0 auto 6px' },

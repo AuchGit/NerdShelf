@@ -18,7 +18,8 @@
 | Ton | <düster, heiter, Horror, Intrige …> |
 | Bildstil | <englisch, für alle Bilder gleich, z. B. "ink and watercolor, muted earthy colors, soft light"> |
 | Spielleitung | <Name> |
-| Kampagne in NerdShelf | <Name der Kampagne (nerdshelf_kampagnen), in die gebaute Dateien gehen, oder „noch keine“> |
+| Kampagne in NerdShelf | <Name der Kampagne (nerdshelf_kampagnen), in die alles geht. Einmal beim Anlegen fragen, dann mit abenteuer_bibel_speichern und kampagne merken> |
+| Kategorien | <wiederverwendete Kategorien für NSCs, Items, Handouts …, z. B. „Akt 1“, „Kupferau“, „Kultisten“> |
 
 ## Worum es geht
 
@@ -54,6 +55,7 @@
 - Werte: <CR, Vorlage z. B. „wie Bandit Captain“, Besonderheiten, Angriffe>
 - Haltung zur Gruppe: <hostile / neutral / friendly>
 - Taucht auf in: <Szenen, Orte>
+- Kategorie: <aus den Eckdaten>
 
 ## Gegenstände
 
@@ -62,6 +64,7 @@
 - Aussehen (für das Bild):
 - Wirkung (Regeln):
 - Geschichte, wer ihn hat, wo er liegt:
+- Kategorie: <aus den Eckdaten>
 
 ## Weitere Regelinhalte
 
@@ -73,6 +76,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 ### <Titel>
 - Art (Brief, Inschrift, Aushang, Bild), Sprache:
 - Wann und wo die Gruppe ihn findet:
+- Kategorie: <aus den Eckdaten>
 - Text:
 
 ## Fraktionen und Beziehungen

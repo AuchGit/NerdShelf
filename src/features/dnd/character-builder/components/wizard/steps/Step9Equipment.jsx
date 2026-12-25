@@ -10,6 +10,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { loadItemIndex, loadClassList, loadBackgroundList, parseStartingEquipment, resolveItemRef, normalizeWeaponProperties } from '../../../lib/dataLoader'
 import { useLanguage } from '../../../lib/i18n'
+import AdventureFilter from '../../../../homebrew/components/AdventureFilter'
+import { useAdventureFilter } from '../../../../homebrew/lib/useAdventureFilter'
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -169,9 +171,12 @@ export default function Step9Equipment({ character, updateCharacter }) {
   const [viewItem,  setViewItem]  = useState(null)
   const [goldInput, setGoldInput] = useState('')
 
+  // Homebrew eines Abenteuers (Filter nur, wenn Items zugeordnet sind).
+  const adventure = useAdventureFilter(itemIndex)
+
   // ── Filtered items for browser ────────────────────────────────────────────
   const filteredItems = useMemo(() => {
-    let items = itemIndex.filter(i => !i._isMagicVariant) // hide variant templates
+    let items = (adventure.filtered || []).filter(i => !i._isMagicVariant) // hide variant templates
     if (search.trim()) {
       const q = search.toLowerCase()
       items = items.filter(i => i.name.toLowerCase().includes(q))
@@ -188,7 +193,7 @@ export default function Step9Equipment({ character, updateCharacter }) {
         (r === 'mundane' && ['none','mundane'].includes((i.rarity||'').toLowerCase())))
     }
     return items.slice(0, 100) // cap for performance
-  }, [itemIndex, search, category, rarity])
+  }, [adventure.filtered, search, category, rarity])
 
   // ── Handlers ──────────────────────────────────────────────────────────────
 
@@ -759,6 +764,7 @@ function makeInventoryItem(item, grantedBy) {
           <select style={S.filterSelect} value={rarity} onChange={e => setRarity(e.target.value)}>
             {FILTER_RARITIES.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
           </select>
+          <AdventureFilter filter={adventure} style={S.filterSelect} />
         </div>
 
         {/* Results */}
