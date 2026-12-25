@@ -130,12 +130,12 @@ export async function importNsMap(data, campaignId, onProgress, { activate = tru
   if (ents.lights.length) A.addLights(mapId, ents.lights);
   for (const t of ents.transitions) A.addTransition({ mapId, ...t });
 
-  const { homebrewCount, markerCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
+  const { homebrewCount, markerCount, tokenCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
 
   return {
     mapId,
     warnings,
-    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, homebrew: homebrewCount },
+    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, tokens: tokenCount, homebrew: homebrewCount },
   };
 }
 
@@ -213,12 +213,12 @@ export async function replaceNsMap(data, campaignId, mapId, onProgress) {
   if (ents.lights.length) A.addLights(mapId, ents.lights);
   for (const t of ents.transitions) A.addTransition({ mapId, ...t });
 
-  const { homebrewCount, markerCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
+  const { homebrewCount, markerCount, tokenCount } = await addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, onProgress);
 
   return {
     mapId,
     warnings,
-    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, homebrew: homebrewCount },
+    counts: { levels: levels.length, walls: ents.walls.length, lights: ents.lights.length, transitions: ents.transitions.length, terrain: ents.terrain.length, markers: markerCount, tokens: tokenCount, homebrew: homebrewCount },
   };
 }
 
@@ -247,7 +247,36 @@ async function addHomebrewAndMarkers(spec, ents, mapId, campaignId, warnings, on
       if (A.addMarker({ ...m, mapId, entries })) markerCount++;
     }
   }
-  return { homebrewCount, markerCount };
+  const tokenCount = await placeFileTokens(ents.tokens || [], hbForRefs, mapId, warnings, onProgress);
+  return { homebrewCount, markerCount, tokenCount };
+}
+
+// Fertig aufgestellte NPCs/Monster. Beim Ersetzen einer Karte bleiben Figuren,
+// die es dort schon gibt (gleicher Name), wo sie im Spiel hingezogen wurden;
+// nur fehlende kommen dazu.
+async function placeFileTokens(list, hb, mapId, warnings, onProgress) {
+  if (!list.length) return 0;
+  onProgress?.('Figuren aufstellen');
+  const resolver = makeResolver(hb, getState().session.edition || '5e');
+  const have = new Map();
+  for (const t of Object.values(getState().tokens || {})) {
+    if (t.mapId === mapId) have.set(t.name, (have.get(t.name) || 0) + 1);
+  }
+  let placed = 0;
+  for (const t of list) {
+    let sb = t.statblock || null;
+    if (!sb) {
+      const found = await resolver.creature(t.ref);
+      if (!found) { warnings.push(`Token „${t.name || t.ref}": NPC/Monster „${t.ref}" nicht gefunden — nicht aufgestellt.`); continue; }
+      sb = clone(found);
+      delete sb.token;
+      delete sb._localMeta;
+    }
+    const name = t.name || sb.name || t.ref || 'NPC';
+    if ((have.get(name) || 0) > 0) { have.set(name, have.get(name) - 1); continue; }
+    if (A.placeStatblockToken(sb, { mapId, level: t.level, x: t.x, y: t.y, name, disposition: t.disposition, hidden: t.hidden })) placed++;
+  }
+  return placed;
 }
 
 // Item-/NPC-Verweise per Name: erst die Datei selbst, dann eigenes Homebrew

@@ -11,6 +11,7 @@
 // localStorage dieses Geräts erhalten, bis die Migration läuft.
 import { toast } from '../lib/toast';
 import { normalizeMarker } from '../lib/markers';
+import { selectCampaignRows } from './selectAll';
 
 const TABLE = 'vtt_markers';
 const WRITE_DEBOUNCE_MS = 300;
@@ -62,7 +63,7 @@ export class MarkerSync {
 
   async connect() {
     if (this.local) { this._emitSet(this._loadLocal()); return; }
-    const { data, error } = await this.sb.from(TABLE).select('*').eq('campaign_id', this.campaignId);
+    const { data, error } = await selectCampaignRows(this.sb, TABLE, this.campaignId);
     if (this._closed) return;
     if (error) {
       if (isMissingTable(error)) {

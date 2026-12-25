@@ -6,8 +6,9 @@
 // Start), installiert die Erweiterung (installClaudeExtension) und liest den
 // Eingang, in den Claude fertige Dateien legt. Dazu beantwortet sie Anfragen
 // der Erweiterung (Kampagnen lesen/anlegen, Karte holen — siehe
-// features/dnd/claude/claudeAgent.js) und meldet in nerdshelf.json, ob sie
-// läuft. Rust-Seite: src-tauri/src/claude.rs (beobachtet die Ordner und meldet
+// features/dnd/claude/claudeAgent.js; Bilder erzeugen — siehe claudeImages.js)
+// und meldet in nerdshelf.json, ob sie läuft. Auf Wunsch holt sie neue
+// NerdShelf-Dateien aus dem Download-Ordner in den Eingang. Rust-Seite: src-tauri/src/claude.rs (beobachtet die Ordner und meldet
 // Änderungen als Ereignis "claude-changed").
 // Kit und Erweiterung baut scripts/build-claude-kit.mjs nach public/claude/.
 import { useEffect, useState, useSyncExternalStore } from 'react'
@@ -92,7 +93,18 @@ export async function claudeStatus() {
 }
 
 export const openClaudeFolder = (sub) => call('claude_open_folder', { sub: sub || null })
+/** Datei aus dem Eingang; Verweise "bild:<name>" sind durch die Bilder aus Claude\Bilder ersetzt. */
 export const readClaudeInbox = (name) => call('claude_inbox_read', { name })
+
+/** Erzeugtes Bild unter Claude\Bilder\<name> ablegen. */
+export const saveClaudeImage = (name, bytes) => call('claude_image_save', { name, data: Array.from(bytes) })
+/** Warteschlange der bestellten Bilder lesen (ohne text) oder ersetzen. */
+export const claudeImageQueue = (text) => call('claude_image_queue', { text: typeof text === 'string' ? text : null })
+/**
+ * Abholen aus dem Download-Ordner: Stand lesen oder (mit an) umschalten.
+ * @returns {Promise<{ an: boolean, ordner: string|null }>}
+ */
+export const claudeDownloads = (an) => call('claude_downloads', { an: typeof an === 'boolean' ? an : null })
 
 // ── Ereignis vom Ordner-Wächter (Rust) ─────────────────────────────────
 
@@ -104,12 +116,24 @@ function ensureListening() {
     .then(({ listen }) => listen('claude-changed', () => changeListeners.forEach((fn) => fn())))
     .catch((e) => { console.warn('[claude] Ereignis nicht verfügbar:', e); listening = null })
 }
-/** fn läuft, sobald sich Eingang oder Anfragen ändern (auch bei verdecktem Fenster). */
+/** fn läuft, sobald sich Eingang, Anfragen oder Bilder ändern (auch bei verdecktem Fenster). */
 export function onClaudeChanged(fn) {
   if (!claudeAvailable()) return () => {}
   changeListeners.add(fn)
   ensureListening()
   return () => changeListeners.delete(fn)
+}
+
+/** fn(namen) läuft, wenn der Wächter Dateien aus dem Download-Ordner in den Eingang geholt hat. */
+export function onClaudeDownloads(fn) {
+  if (!claudeAvailable()) return () => {}
+  let off = null
+  let gone = false
+  import('@tauri-apps/api/event')
+    .then(({ listen }) => listen('claude-downloads', (e) => fn(Array.isArray(e.payload) ? e.payload : [])))
+    .then((u) => { if (gone) u(); else off = u })
+    .catch(() => {})
+  return () => { gone = true; off?.() }
 }
 
 // ── Anfragen der Erweiterung und Dateien für Claude ───────────────────
@@ -196,7 +220,8 @@ export async function markClaudeInboxDone(name, { ergebnis, fehler } = {}) {
  * Dateien im Eingang, optional nur eine Endung (".nsbrew" / ".nsmap").
  * `ziel` ({ kampagne, kampagneName, karte, karteName }) steht da, wenn Claude
  * die Datei für eine Kampagne geschickt hat — die übernimmt NerdShelf selbst.
- * @returns {{ name: string, size: number, modified: number, ziel: object|null }[]}
+ * `bilder`: Verweise "bild:<name>", deren Bild in Claude\Bilder (noch) fehlt.
+ * @returns {{ name: string, size: number, modified: number, ziel: object|null, bilder: string[] }[]}
  */
 export function useClaudeInbox(ext) {
   const [list, setList] = useState(inbox)

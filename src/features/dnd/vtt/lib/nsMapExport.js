@@ -162,16 +162,26 @@ function exportSettings(map) {
   return s;
 }
 
+// NPC-Figur → { ref, at, name?, hidden? } (ref = Name des Statblocks).
+function exportToken(t, C) {
+  const out = { ref: t.statblock.name, at: C(t) };
+  if (t.name && t.name !== t.statblock.name) out.name = t.name;
+  if ((t.conditions || []).includes('invisible')) out.hidden = true;
+  return out;
+}
+
 /**
  * @param o.map          Karte aus dem Store
  * @param o.walls        Wände der Karte (alle Ebenen)
  * @param o.lights       Lichter der Karte
  * @param o.transitions  Übergangsfelder der Karte
  * @param o.markers      DM-Marker der Karte
+ * @param [o.tokens]     Figuren der Karte; NPCs mit Statblock gehen als tokens mit
+ *                       (Name als Verweis), damit Claude sieht, wer wo steht
  * @param [o.ziel]       { kampagne, kampagneName } — wohin die Datei zurück soll
  * @returns {{ data: object, levels: { key, name, geo }[] }}
  */
-export function exportNsMap({ map, walls = [], lights = [], transitions = [], markers = [], ziel = null }) {
+export function exportNsMap({ map, walls = [], lights = [], transitions = [], markers = [], tokens = [], ziel = null }) {
   const levels = mapLevels(map);
   const baseId = levels[0].id;
   const baseGeo = levelGeometry(map, levels[0]);
@@ -196,6 +206,8 @@ export function exportNsMap({ map, walls = [], lights = [], transitions = [], ma
     if (ds.length) out.darkness = ds;
     const ms = onLevel(markers, l.id).map((m) => exportMarker(m, C));
     if (ms.length) out.markers = ms;
+    const tk = onLevel(tokens.filter((t) => t.kind === 'npc' && t.statblock?.name), l.id).map((t) => exportToken(t, C));
+    if (tk.length) out.tokens = tk;
     outLevels.push(out);
     info.push({ key: out.id, id: l.id, name: out.name, geo });
   }

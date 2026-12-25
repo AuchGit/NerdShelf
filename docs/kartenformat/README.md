@@ -13,6 +13,8 @@ Spieltisch (VTT) von NerdShelf in einer einzigen Datei:
 - die Licht- und Nebel-Einstellungen der Karte,
 - optional **DM-Marker** (Notizen, Würfe, Briefe, Items, NPCs an Orten der
   Karte, nur für den DM sichtbar) und die dazugehörigen **NPCs und Items**.
+- optional fertig aufgestellte **Figuren** (NPCs und Monster), auf Wunsch
+  versteckt, bis der DM sie aufdeckt.
 
 Import im Spieltisch: Panel **🗺 Karten → + Kartendatei**. Danach fehlen nur
 noch die Spielerfiguren.
@@ -66,6 +68,9 @@ In diesem Ordner:
 }
 ```
 
+Pro Ebene kommen bei Bedarf `markers` (Abschnitt 11) und `tokens`
+(Abschnitt 12) dazu.
+
 | Feld          | Pflicht | Bedeutung                                       |
 |---------------|---------|-------------------------------------------------|
 | `format`      | ja      | immer `"nerdshelf-map"`                         |
@@ -113,6 +118,10 @@ Unbekannte Felder werden ignoriert.
 - Ohne `ziel` oder beim Import von Hand über **+ Kartendatei** entsteht wie
   bisher eine neue Karte. Passt `ziel.karte` zu einer Karte der offenen
   Kampagne, fragt der Import, ob er sie ersetzen soll.
+- Landet die Datei im **Download-Ordner** (etwa als Download aus Claude im
+  Browser), holt die Desktop-App sie in den Claude-Eingang, wenn das Abholen
+  eingeschaltet ist (Einstellungen → DnD → Claude). Von dort geht es weiter wie
+  oben. Die Datei im Download-Ordner bleibt liegen.
 
 **Karte aus der App holen.** **An Claude** in der Kartenliste schreibt eine
 vorhandene Karte als `.nsmap` (mit `ziel`) und eine Vorschau pro Ebene in den
@@ -178,7 +187,7 @@ setze `milky: true`.
 | `name`     | Anzeigename                                                                                                  |
 | `floor`    | Stockwerk als ganze Zahl: 0 = Erdgeschoss, 1, 2 … darüber, -1, -2 … darunter                                 |
 | `image`    | Kartenbild als Data-URL (`data:image/png;base64,…`, JPEG oder WebP) oder Verweis `nerdshelf:karte/<Karte>/<Ebene>` |
-| `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9, `markers` Abschnitt 11)                                                 |
+| `walls` …  | Inhalt dieser Ebene (Abschnitte 6–9, `markers` Abschnitt 11, `tokens` Abschnitt 12)                          |
 
 - Die Ebene mit `floor: 0` ist die **Basis-Ebene** und **braucht ein Bild**.
   Gibt es keine, wird die erste Ebene zur Basis.
@@ -344,8 +353,17 @@ einen ganzen Kreis.
   **Feldgenau** sind nur Gelände (`terrain`) und Übergangsfelder
   (`transitions`): Sie bestehen aus ganzen Feldern.
 
-`nsmap.py` rechnet die Punkte aus, siehe Abschnitt 12 (`circle`, `arc`,
+`nsmap.py` rechnet die Punkte aus, siehe Abschnitt 14 (`circle`, `arc`,
 `ellipse`, `box`, `segment`).
+
+### Wände schließen dicht an
+
+Ein Wandende, das knapp **neben** einer anderen Wand aufhört statt auf ihr,
+lässt eine Lücke: Licht und Sicht fallen hindurch, auch wenn man sie im Bild
+nicht sieht. Wandenden liegen deshalb genau auf dem Punkt oder der Linie, an
+die sie anschließen (am einfachsten: dieselben Koordinaten verwenden oder
+einen Linienzug durchziehen). Der Import und `nsmap.py check` melden Enden,
+die weniger als 0,75 Felder neben einer Wand aufhören, ohne sie zu berühren.
 
 ---
 
@@ -373,7 +391,9 @@ Ohne Preset und ohne Werte: 20/40 ft, warmweiß.
 
 Ein Licht gehört zu der Ebene, in deren `lights` es steht. Damit Licht einen
 Raum erhellt, sollte es **innerhalb** der Raumwände stehen, nicht genau auf
-einer Wand.
+einer Wand. Eine Fackel an der Wand steht etwa 0,15 Felder vor der Wand; ein
+Licht, das weniger als 0,12 Felder von einer Wand entfernt ist, meldet der
+Import als „sitzt in einer Wand“.
 
 ---
 
@@ -507,9 +527,54 @@ vorbereiteten Handouts, gesucht im `homebrew` der Datei und im Homebrew des DM.
 `handout`, `class`, `feat` …, `format` darf fehlen). Die Einträge landen beim
 Import im Homebrew des DM und stehen danach auch im Kompendium bereit.
 
+**Bilder** im mitgelieferten Homebrew (Porträt `token` bei Monstern, `image`
+bei Items und Handouts) sind eine Data-URL, eine https-Adresse oder ein
+Verweis `bild:<name>.jpg` auf ein Bild, das Claude bei der App bestellt hat
+(siehe [Homebrew-Format](../homebrew-format/README.md#bilder)). Die App setzt
+das fertige Bild beim Übernehmen ein; Dateien mit Verweisen auf Bilder, die
+noch entstehen, warten im Eingang, bis die Bilder da sind.
+
 ---
 
-## 12. Prüfliste
+## 12. Figuren (`tokens`)
+
+Fertig aufgestellte NPCs und Monster, etwa Wachen am Tor oder der Wirt hinter
+der Theke. Sie stehen pro Ebene in `tokens`:
+
+```json
+"tokens": [
+  { "ref": "Goblin", "at": [12.5, 8.5], "name": "Goblin-Wache 1", "disposition": "hostile" },
+  { "ref": "Wärter Grimm", "at": [14.5, 9.5], "hidden": true },
+  { "statblock": { "name": "Ratte", "cr": "0", "hp": { "average": 1 }, "size": ["T"] }, "at": [3.5, 4.5] }
+]
+```
+
+| Feld          | Bedeutung                                                                                   |
+|---------------|---------------------------------------------------------------------------------------------|
+| `at`          | Mitte der Figur in Feldern, meist eine Feldmitte wie `[12.5, 8.5]`                          |
+| `ref`         | Name des NPCs/Monsters, gesucht wie bei Markern: `homebrew` der Datei, eigenes Homebrew, Kompendium |
+| `statblock`   | statt `ref`: kompletter Statblock im 5etools-Format                                         |
+| `name`        | Anzeigename auf der Karte (Standard: Name des Statblocks), z. B. „Goblin 2“                 |
+| `hidden`      | `true`: nur der DM sieht die Figur, bis er sie aufdeckt                                     |
+| `disposition` | `hostile`, `neutral` oder `friendly` (Farbe des Rings)                                      |
+
+- Die Figur bekommt Werte, Trefferpunkte und Porträt aus dem Statblock. Ein
+  NPC aus dem `homebrew` der Datei bringt sein Porträt (`token`) gleich mit.
+- Spielerfiguren gehören nicht in die Datei; die stellen die Spieler selbst
+  auf.
+- Wird `ref` nicht gefunden, bleibt die Figur weg und der Import meldet es.
+- **Beim Ersetzen einer Karte** (`ziel.karte`) bleiben Figuren, die es auf
+  der Karte schon gibt, wo sie im Spiel hingezogen wurden. Gezählt wird nach
+  Namen: Stehen zwei „Goblin-Wache“ in der Datei und eine schon auf der
+  Karte, kommt nur eine dazu. Eine Figur, die im Spiel besiegt und entfernt
+  wurde, kommt beim nächsten Ersetzen also wieder; dann den Eintrag aus der
+  Datei nehmen.
+- `nsmap.py preview` zeichnet Figuren als weiße Kreise mit Namen. In der
+  Vorschau von **An Claude** sind NPCs weiß und Spielerfiguren blau.
+
+---
+
+## 13. Prüfliste
 
 - [ ] `format` ist `"nerdshelf-map"`, `grid.cols`/`grid.rows` sind gesetzt.
 - [ ] Jedes Bild hat das Seitenverhältnis `cols : rows`.
@@ -521,19 +586,25 @@ Import im Homebrew des DM und stehen danach auch im Kompendium bereit.
 - [ ] Geschlossene Formen im Freien haben `noRoof: true`.
 - [ ] Bäume, Felsen, Wagen, Säulen und Büsche haben zusätzlich
       `seeThrough: true`, sonst sind sie für Spieler schwarze Flecken.
-- [ ] Jeder Raum ist über mindestens eine Tür erreichbar.
-- [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen.
+- [ ] Wandenden schließen dicht an die nächste Wand an (keine Lücke unter
+      0,75 Feldern, durch die Licht fällt).
+- [ ] Jeder Raum ist über mindestens eine Tür erreichbar; ein geschlossener
+      Raum mit Lichtern, Markern oder Figuren hat eine Tür, ein Fenster oder
+      eine Treppe.
+- [ ] Lichter stehen innerhalb der Räume, die sie beleuchten sollen, und
+      nicht in einer Wand.
 - [ ] Übergänge verweisen auf vorhandene Ebenen-`id`s, das Feld ist im Bild
       als Treppe, Leiter oder Portal erkennbar.
-- [ ] Marker liegen auf der richtigen Ebene; jedes `ref` hat einen passenden
-      Eintrag in `homebrew` oder ist ein offizieller Name.
+- [ ] Marker und Figuren liegen auf der richtigen Ebene; jedes `ref` hat
+      einen passenden Eintrag in `homebrew` oder ist ein offizieller Name.
 - [ ] Bei einer geänderten Karte aus **An Claude**: `ziel` steht ganz oben,
       Ebenen-`id`s und `nerdshelf:karte/…`-Verweise sind unverändert.
-- [ ] `python nsmap.py check karte.nsmap` meldet `OK`.
+- [ ] `python nsmap.py check karte.nsmap` meldet `OK` und keine Hinweise zu
+      Wänden.
 
 ---
 
-## 13. `nsmap.py`
+## 14. `nsmap.py`
 
 Python 3, nur Standardbibliothek. Für Vorschaubilder und Bilder aus Pillow wird
 [Pillow](https://pypi.org/project/pillow/) gebraucht (`pip install pillow`).
@@ -549,7 +620,12 @@ python nsmap.py preview karte.nsmap -o vorschau.png
 Übersicht aus. `preview` zeichnet alle Ebenen nebeneinander. Darauf sind
 Wände rot, sichtbare Hindernisse orange, Türen gelb, Fenster türkis, Zäune
 blau, Büsche grün und Schattenwände lila. Lichter erscheinen als Kreis mit ihrer dämmrigen
-Reichweite, Übergänge als lila Feld mit Buchstabe, Gelände als Fläche.
+Reichweite, Übergänge als lila Feld mit Buchstabe, Gelände als Fläche, Figuren
+als weiße Kreise.
+
+`check` meldet außerdem typische Versehen beim Wändeziehen, dieselben wie der
+Import: Wandenden knapp neben einer Wand (Lücke), Lichter in einer Wand und
+geschlossene Räume mit Inhalt, aber ohne Tür, Fenster oder Treppe.
 
 ### Als Bibliothek
 
@@ -634,6 +710,23 @@ eg.marker((5.5, 9.5), "Eingang", icon="note", pin=("Ladenschild", "Mira – Krä
 `check` meldet Verweise, die nicht im `homebrew` der Datei stehen (die müssen
 dann beim DM im Homebrew oder Kompendium vorhanden sein). `preview` zeichnet
 Marker als Punkte mit Titel.
+
+**Figuren aufstellen** (Abschnitt 12):
+
+```python
+eg.token((12.5, 8.5), "Wärter Grimm", disposition="hostile")
+eg.token((3.5, 4.5), "Goblin", name="Goblin-Wache 1", hidden=True)
+eg.token((4.5, 4.5), "Goblin", name="Goblin-Wache 2", hidden=True)
+```
+
+**Ziel festlegen** (Abschnitt 2, `ziel`): `target` setzt `ziel` als erstes
+Feld. Damit übernimmt NerdShelf die Karte in diese Kampagne, auch wenn die
+Datei im Download-Ordner landet und dort abgeholt wird.
+
+```python
+m.target("8f3c…", name="Der alte Laden")                      # neue Karte in der Kampagne
+m.target("8f3c…", karte="1b7e…", karte_name="Waldtaverne")     # vorhandene Karte ersetzen
+```
 
 ### Aus anderen Formaten umwandeln
 

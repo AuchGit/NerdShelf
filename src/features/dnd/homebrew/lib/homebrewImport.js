@@ -42,8 +42,8 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
         catch (err) { warnings.push(`${entry.name}: Token-Bild nicht hochgeladen (${err?.message || err}).`) }
         delete e.token
       }
-      if (kind === 'handouts' && e.image) {
-        try { e.imageUrl = await uploadTokenImage(e.image, 'handouts') }
+      if ((kind === 'handouts' || kind === 'items') && e.image) {
+        try { e.imageUrl = await uploadTokenImage(e.image, kind) }
         catch (err) { warnings.push(`${entry.name}: Bild nicht hochgeladen (${err?.message || err}).`) }
         delete e.image
       }

@@ -6,7 +6,8 @@
 //  • useClaudeMapImports: Karten, die Claude für DIESE Kampagne geschickt hat
 //    (Feld „ziel"), automatisch übernehmen — als neue Karte (ohne die Ansicht
 //    umzuschalten) oder als Ersatz einer vorhandenen (Spielstand bleibt, die
-//    alte Fassung landet vorher in Kampagnen\<Kampagne>\frueher\).
+//    alte Fassung landet vorher in Kampagnen\<Kampagne>\frueher\). Bestellte
+//    Bilder, auf die die Datei verweist, wartet es vorher ab.
 // Beides läuft über den geladenen Spieltisch: im LAN-Direkt-Modus lebt der
 // Kartenzustand auf diesem Rechner, nicht in der Cloud.
 import { useEffect, useState } from 'react';
@@ -20,6 +21,7 @@ import { getCampaign } from '../../character-builder/lib/campaigns';
 import {
   claudeAvailable, claudeSlug, claudeWrite, markClaudeInboxDone, readClaudeInbox, setClaudeAppState, useClaudeInbox,
 } from '../../../../shared/claude/claudeBridge';
+import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages';
 
 export const MIRROR_EVENT = 'nerdshelf:claude-mirror';
 const notifyMirror = () => window.dispatchEvent(new Event(MIRROR_EVENT));
@@ -43,7 +45,7 @@ function buildExport(mapId, campaign) {
   if (!map) throw new Error('Diese Karte gibt es nicht.');
   return exportNsMap({
     map, walls: ofMap(s.walls, mapId), lights: ofMap(s.lights, mapId), transitions: ofMap(s.transitions, mapId),
-    markers: ofMap(s.markers, mapId), ziel: { kampagne: campaign.id, kampagneName: campaign.name },
+    markers: ofMap(s.markers, mapId), tokens: ofMap(s.tokens, mapId), ziel: { kampagne: campaign.id, kampagneName: campaign.name },
   });
 }
 
@@ -90,6 +92,12 @@ async function renderPreview(geo, layer) {
     ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
     ctx.fillStyle = '#ff4fd8'; ctx.fill(); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
   }
+  // Figuren: Kreis in Token-Größe (Spieler blau, NPCs weiß).
+  for (const t of layer.tokens || []) {
+    const r = Math.max(5, ((t.sizeCells || 1) * geo.sx * k) / 2 - 2);
+    ctx.beginPath(); ctx.arc(t.x * k, t.y * k, r, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = t.kind === 'player' ? '#4aa3ff' : '#ffffff'; ctx.stroke();
+  }
 
   // Beschriftung der Rasterlinien (alle 5 Felder) — gleiche Zahlen wie in der Datei.
   ctx.font = 'bold 12px sans-serif';
@@ -127,6 +135,7 @@ export async function exportMapForClaude(mapId, campaign) {
       const layer = {
         walls: onLevel(ofMap(s.walls, mapId), lv.id), lights: onLevel(ofMap(s.lights, mapId), lv.id),
         transitions: onLevel(ofMap(s.transitions, mapId), lv.id), markers: onLevel(ofMap(s.markers, mapId), lv.id),
+        tokens: onLevel(ofMap(s.tokens, mapId), lv.id),
       };
       const blob = await renderPreview(lv.geo, layer);
       const p = `${folder}/vorschau/${mapSlug}-${claudeSlug(lv.name) || claudeSlug(lv.key) || 'ebene'}.jpg`;
@@ -231,6 +240,8 @@ async function runQueue() {
 export function useClaudeMapImports(campaignId, enabled) {
   const on = !!enabled && claudeAvailable() && !!campaignId;
   const files = useClaudeInbox('.nsmap');
+  // Bestellte Bilder fertig → wartende Karten noch einmal ansehen.
+  const images = useClaudeImages();
   const hydratedFor = useVtt((s) => s.ui.hydratedFor);
   // Kommt (LAN-Direkt ohne gespeicherten Stand) nie ein Snapshot, nach 10 s trotzdem.
   const [waitedFor, setWaitedFor] = useState(null);
@@ -249,9 +260,9 @@ export function useClaudeMapImports(campaignId, enabled) {
 
   useEffect(() => {
     if (!ready) return;
-    const mine = files.filter((f) => f.ziel?.kampagne === campaignId && !handled.has(`${f.name}|${f.modified}`));
+    const mine = files.filter((f) => f.ziel?.kampagne === campaignId && !handled.has(`${f.name}|${f.modified}`) && !waitsForImages(f));
     if (!mine.length) return;
     for (const f of mine) { handled.add(`${f.name}|${f.modified}`); queue.push({ f, campaignId }); }
     runQueue();
-  }, [ready, files, campaignId]);
+  }, [ready, files, campaignId, images]);
 }

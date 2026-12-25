@@ -18,6 +18,7 @@ import { renderMarkdown } from '../../../vtt/lib/miniMarkdown'
 import { sanitizeHtml } from '../../../vtt/lib/sanitizeHtml'
 import EditorExtras from '../EditorExtras'
 import RulesText from './RulesText'
+import ImageGenButton from '../../../../../shared/images/ImageGenButton'
 
 const bodyHtml = (body) => (/<[a-z][\s\S]*>/i.test(body || '') ? sanitizeHtml(body) : sanitizeHtml(renderMarkdown(body || '')))
 
@@ -122,6 +123,8 @@ export default function HandoutEditor({ entry, onSave, onCancel }) {
             <button type="button" style={ek.miniBtn} disabled={uploading} onClick={() => fileRef.current?.click()}>
               {uploading ? 'Lädt hoch…' : draft.imageUrl ? 'Anderes Bild…' : 'Bild wählen…'}
             </button>
+            <ImageGenButton kind="handout" buttonStyle={ek.miniBtn} disabled={uploading}
+              onPick={async (url) => set('imageUrl', await uploadTokenImage(url, 'handouts'))} />
             {draft.imageUrl && <button type="button" style={ek.miniBtn} onClick={() => set('imageUrl', '')}>Entfernen</button>}
           </div>
         </div>

@@ -160,12 +160,13 @@ unverändert. Dasselbe gilt für Schaden in Zauberbeschreibungen.
 
 | Feld          | Werte                                        | Bedeutung                                                     |
 |---------------|----------------------------------------------|---------------------------------------------------------------|
-| `token`       | `data:image/png;base64,…` oder `https://…`   | Token-Bild. Ein data:-Bild wird beim Import hochgeladen.       |
+| `token`       | `data:image/png;base64,…`, `https://…` oder `bild:<name>.jpg` | Porträt und Token-Bild. Ein data:-Bild wird beim Import hochgeladen; `bild:` siehe [Bilder](#bilder). |
 | `disposition` | `hostile`, `neutral`, `friendly`             | Farbe des Tokens beim Setzen (Standard `hostile`)             |
 
-Token-Bilder: quadratisch, 256 bis 512 px, PNG oder WebP mit transparentem
-Hintergrund. Ohne `token` versucht der Spieltisch das 5etools-Token-Bild
-(passt nur für offizielle Monster).
+Token-Bilder: quadratisch, 256 bis 768 px, PNG, WebP oder JPEG. Das Bild ist
+zugleich das Porträt im Statblock, in der Vorschau und im Kompendium. Ohne
+`token` versucht der Spieltisch das 5etools-Token-Bild (passt nur für
+offizielle Monster).
 
 ---
 
@@ -180,6 +181,7 @@ Hintergrund. Ohne `token` versucht der Spieltisch das 5etools-Token-Bild
 | `value`          | `500`                          | Kupferstücke (500 = 5 gp)                                  |
 | `entries`        | `["Öffnet die Zellen …"]`      | Beschreibung, erscheint auf der Karte „Nehmen" und im Sheet |
 | `reqAttune`      | `true`                         | Einstimmung nötig                                          |
+| `image`          | `"data:image/jpeg;base64,…"`   | Bild des Gegenstands: data:-Bild, `https://…` oder `bild:<name>.jpg` ([Bilder](#bilder)). Erscheint auf der Karte „Nehmen", im Inventar und in der Vorschau |
 
 Typcodes: `G` Ausrüstung, `M` Nahkampfwaffe, `R` Fernkampfwaffe, `LA`/`MA`/`HA`
 leichte/mittlere/schwere Rüstung, `S` Schild, `P` Trank, `SC` Schriftrolle,
@@ -451,7 +453,7 @@ Spieler sehen sie erst, wenn du sie im Journal des Spieltischs unter
 |------------|---------------------------------------------------------------------------|
 | `name`     | Titel, Pflicht (`title` geht auch)                                        |
 | `body`     | Text in Markdown (`text` geht auch)                                       |
-| `image`    | Bild als `data:image/…;base64,…` oder `https://…`; ein data:-Bild wird beim Import hochgeladen |
+| `image`    | Bild als `data:image/…;base64,…`, `https://…` oder `bild:<name>.jpg` ([Bilder](#bilder)); ein data:-Bild wird beim Import hochgeladen |
 | `language` | Sprache, in der das Handout geschrieben ist: `dwarvish`, `elvish`, `giant`, `gnomish`, `goblin`, `halfling`, `orc`, `abyssal`, `celestial`, `draconic`, `deepspeech`, `infernal`, `primordial`, `sylvan`, `undercommon`, `druidic`, `thievescant`. Wer sie nicht spricht, sieht Fantasieschrift. |
 | `category` | Kategorie, nach der der Spieltisch Handouts gruppiert, z. B. ein Akt, ein Ort oder „Briefe“; Handouts ohne Kategorie stehen unter „Ohne Kategorie“ |
 | `notes`    | Notiz nur für dich (wo es liegt, was es verrät)                           |
@@ -459,6 +461,27 @@ Spieler sehen sie erst, wenn du sie im Journal des Spieltischs unter
 Ein Handout braucht `body` oder `image`. In einer Kartendatei verweist ein
 DM-Marker mit `"ref": "Brief des Wärters"` auf ein Handout aus dieser Datei
 oder deinem Homebrew.
+
+### Bilder
+
+Porträts (`token` bei `monster`), Gegenstandsbilder (`image` bei `item`) und
+Handout-Bilder (`image` bei `handout`) können auf drei Arten angegeben werden:
+
+| Angabe              | Bedeutung                                                                   |
+|---------------------|-----------------------------------------------------------------------------|
+| `data:image/…;base64,…` | eingebettetes Bild; wird beim Import hochgeladen                        |
+| `https://…`         | Bild im Netz; wird so übernommen                                            |
+| `bild:<name>.jpg`   | Bild, das Claude über den Bilddienst der App bestellt hat (Ordner `Claude\Bilder`) |
+
+Ein `bild:`-Verweis wird beim Übernehmen durch das fertige Bild ersetzt.
+Solange das Bild noch entsteht, wartet die Datei im Claude-Eingang. Fehlt das
+Bild ganz, übernimmt der Import den Eintrag ohne Bild und meldet es. Der
+Name ist der vereinfachte Bildname aus der Bestellung (Kleinbuchstaben,
+Bindestriche, Endung `.jpg`), etwa `bild:warter-grimm.jpg` für „Wärter
+Grimm“. `nerdshelf_senden` bringt Verweise selbst in diese Form.
+
+Im Homebrew-Editor erzeugt **Bild erzeugen…** ein Bild aus einer kurzen
+englischen Beschreibung, für NSCs, Gegenstände und Handouts.
 
 ---
 

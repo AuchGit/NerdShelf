@@ -25,12 +25,14 @@ umbenennen).
 | Ordner / Datei | Schreibt | Inhalt |
 | --- | --- | --- |
 | `Kit\` | App | Kit, bei jedem Start neu |
-| `Abenteuer\`, `Bilder\` | Claude / Benutzer | Abenteuer-Bibeln, Kartenbilder |
+| `Abenteuer\` | Claude / Benutzer | Abenteuer-Bibeln |
+| `Bilder\` | Claude, Benutzer, App | Kartenbilder; Bilder, die die App für Claude erzeugt; `.warteschlange.json` (nur die App schreibt sie) |
 | `Eingang\` | Claude | fertige `.nsmap`/`.nsbrew`; übernommen nach `erledigt\` oder `fehler\`, dazu `<Datei>.ergebnis.json` |
 | `Kampagnen\` | App | `kampagnen.json` (Spiegel der Kampagnen, die der Benutzer leitet), pro Kampagne exportierte Karten, `vorschau\`, Sicherungen in `frueher\` |
 | `Anfragen\` | Claude, App | `<id>.json` als Frage an die laufende App, `<id>.antwort.json` als Antwort |
 | `verbindung.json` | Server | Lebenszeichen des Servers |
-| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit |
+| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit, ob ein Bilddienst-Schlüssel gesetzt ist |
+| `downloads.json` | App | Abholen aus dem Download-Ordner: ein/aus, seit wann, schon abgeholte Dateien |
 
 - Eine Datei mit `ziel` als erstem Schlüssel gehört zu einer Kampagne. Rust
   liest nur den Anfang (`peek_ziel` in `src-tauri/src/claude.rs`).
@@ -43,6 +45,23 @@ umbenennen).
   sonst nimmt er `kampagnen.json` oder meldet, dass die App nicht läuft.
 - Die App bemerkt Änderungen über einen Beobachter in `claude.rs`
   (Ereignis `claude-changed`), nicht per Abfrage aus dem Fenster.
+- **Bilder.** `nerdshelf_bilder_erzeugen` schreibt eine Anfrage `art: "bilder"`.
+  Die App (`src/shared/claude/claudeImages.js`) reiht sie ein, erzeugt die
+  Bilder nacheinander über den Bilddienst (`src/shared/images/imageGen.js`,
+  ohne Schlüssel etwa ein Bild pro 46 s) und speichert sie als JPEG in
+  `Bilder\`. Den Stand schreibt sie nach `Bilder\.warteschlange.json`; die
+  offenen Aufträge stehen ebenfalls dort, damit nach einem Neustart nichts
+  verloren geht. Der Schlüssel bleibt in der App.
+- **`bild:`-Verweise.** `nerdshelf_senden` bettet fertige Bilder ein und
+  lässt Verweise auf Bilder, die noch entstehen, als `bild:<name>.jpg` stehen.
+  Der Beobachter meldet pro Eingangsdatei die fehlenden Bilder (`bilder`);
+  die App übernimmt sie erst, wenn alle da sind. `claude_inbox_read` setzt
+  die Bilder beim Lesen als Data-URL ein.
+- **Download-Ordner.** Ist das Abholen an (Standard, sobald die
+  Erweiterung einmal lief), kopiert der Beobachter neue `.nsmap`/`.nsbrew`
+  (auch `.json`/`.txt` mit passendem `format`) aus dem Download-Ordner in
+  `Eingang\` und meldet sie mit `claude-downloads`. Die Datei im
+  Download-Ordner bleibt.
 
 ## Bauen
 

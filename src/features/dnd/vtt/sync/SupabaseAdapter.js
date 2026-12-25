@@ -16,6 +16,7 @@
 
 import { toast } from '../lib/toast';
 import { HotOps } from './hotOps';
+import { selectCampaignRows } from './selectAll';
 
 const BUCKET = 'vtt-maps';
 const MOVE_DEBOUNCE_MS = 250;
@@ -198,7 +199,8 @@ export class SupabaseAdapter {
 
   async fetchSnapshot() {
     const sb = this.sb, cid = this.campaignId;
-    const eq = (t) => sb.from(t).select('*').eq('campaign_id', cid);
+    // Seitenweise: Supabase liefert pro Anfrage höchstens 1000 Zeilen.
+    const eq = (t) => selectCampaignRows(sb, t, cid);
     const [maps, tokens, zones, walls, transitions, lights, fog, meta] = await Promise.all([
       eq('vtt_maps'), eq('vtt_tokens'), eq('vtt_zones'), eq('vtt_walls'), eq('vtt_transitions'), eq('vtt_lights'), eq('vtt_fog'),
       sb.from('vtt_campaign_state').select('*').eq('campaign_id', cid).maybeSingle(),

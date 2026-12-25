@@ -18,6 +18,7 @@ import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/m
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { persistMapDurable } from '../lib/persistMap';
 import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge';
+import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages';
 
 export default function MapManager() {
   const isDM = useIsDM();
@@ -33,6 +34,7 @@ export default function MapManager() {
   // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App). Dateien mit
   // Ziel „diese Kampagne" übernimmt der Spieltisch von selbst (claudeMaps.js).
   const claudeMaps = useClaudeInbox('.nsmap').filter((f) => f.ziel?.kampagne !== campaignId);
+  useClaudeImages(); // neu zeichnen, wenn bestellte Bilder fertig sind
 
   const onPick = async (e) => {
     const file = e.target.files?.[0];
@@ -88,7 +90,7 @@ export default function MapManager() {
       const { warnings, counts } = replace
         ? await replaceNsMap(data, campaignId, target.id, setProgress)
         : await importNsMap(data, campaignId, setProgress);
-      toast(`Karte ${replace ? 'ersetzt' : 'importiert'}: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
+      toast(`Karte ${replace ? 'ersetzt' : 'importiert'}: ${counts.levels} Ebene(n), ${counts.walls} Wandstücke, ${counts.lights} Lichter, ${counts.transitions} Übergangsfelder${counts.markers ? `, ${counts.markers} DM-Marker` : ''}${counts.tokens ? `, ${counts.tokens} Figuren aufgestellt` : ''}${counts.homebrew ? `, ${counts.homebrew} Homebrew-Einträge` : ''}.`, 'success');
       if (warnings.length) {
         console.warn('[vtt] nsmap warnings', warnings);
         setErr(`Importiert, mit ${warnings.length} Hinweis(en):\n${warnings.slice(0, 5).join('\n')}${warnings.length > 5 ? '\n…' : ''}`);
@@ -202,6 +204,7 @@ export default function MapManager() {
               <span style={{ ...S.name, flex: 1, minWidth: 0, fontSize: 12 }} title={f.name}>
                 {f.name.replace(/\.nsmap$/i, '')}
                 {f.ziel?.kampagneName && <span style={{ color: 'var(--color-text-muted)' }}> (für {f.ziel.kampagneName})</span>}
+                {waitsForImages(f) && <span style={{ color: 'var(--color-text-muted)' }}> — Bilder in Arbeit</span>}
               </span>
               <Button size="sm" disabled={busy} onClick={() => importFromClaude(f.name)}
                 title="Karte mit allen Ebenen, Wänden, Lichtern und Markern in diese Kampagne übernehmen">Importieren</Button>

@@ -16,6 +16,7 @@
 | Gruppe | <Anzahl Spieler, Stufe von–bis> |
 | Länge | <One-Shot, ca. 4 Stunden / Kampagne, 3 Abende …> |
 | Ton | <düster, heiter, Horror, Intrige …> |
+| Bildstil | <englisch, für alle Bilder gleich, z. B. "ink and watercolor, muted earthy colors, soft light"> |
 | Spielleitung | <Name> |
 | Kampagne in NerdShelf | <Name der Kampagne (nerdshelf_kampagnen), in die gebaute Dateien gehen, oder „noch keine“> |
 
@@ -39,6 +40,7 @@
 - Wie es aussieht, Tageszeit, Licht:
 - Räume/Ebenen:
 - Was hier passiert (wird zu DM-Markern):
+- Aufgestellte Figuren (nur wenn gewünscht): <wer wo, versteckt ja/nein>
 - Karte: <geplant / Dateiname>
 
 ## NSCs und Gegner
@@ -46,6 +48,7 @@
 ### <Name>
 - Rolle in der Geschichte:
 - Aussehen, Auftreten, Sprechweise:
+- Bild: <bild:kurzname.jpg — bestellt / fertig / keins>
 - Will / fürchtet / verbirgt:
 - Weiß (und gibt preis, wenn …):
 - Werte: <CR, Vorlage z. B. „wie Bandit Captain“, Besonderheiten, Angriffe>
@@ -56,6 +59,7 @@
 
 ### <Name>
 - Art und Seltenheit, Einstimmung:
+- Aussehen (für das Bild):
 - Wirkung (Regeln):
 - Geschichte, wer ihn hat, wo er liegt:
 
@@ -91,6 +95,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 |-----|-----|-------|-------|
 | <Ort> | Karte (.nsmap) | <kurzname>-<ort>.nsmap | geplant |
 | <NSC> | monster | <kurzname>-homebrew.nsbrew | geplant |
+| Bilder | nerdshelf_bilder_erzeugen | Bilder-Ordner | geplant |
 
 ## Verlauf
 

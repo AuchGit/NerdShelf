@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseNsMap, buildNsMapEntities, isNsMap, levelGridFor, NsMapError } from '../nsMap';
+import { parseNsMap, buildNsMapEntities, isNsMap, levelGridFor, NsMapError, wallChecks } from '../nsMap';
 
 const IMG = 'data:image/png;base64,' + 'A'.repeat(64);
 
@@ -239,5 +239,49 @@ describe('DM-Marker und mitgeliefertes Homebrew', () => {
     const plain = parseNsMap(FILE);
     expect(plain.homebrew).toBeNull();
     expect(plain.levels.every((l) => l.markers.length === 0)).toBe(true);
+  });
+});
+
+describe('Wandprüfungen', () => {
+  const lvl = (extra) => ({ walls: [], lights: [], markers: [], tokens: [], ...extra });
+
+  it('meldet eine Lücke zwischen Wandende und Wand genau einmal', () => {
+    const w = wallChecks(lvl({ walls: [
+      { type: 'wall', points: [[2, 2], [10, 2]] },
+      { type: 'wall', points: [[5, 2.3], [5, 8]] },
+    ] }), 20, 20, [], 'E');
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatch(/Wand 2: Lücke von 0\.30 Feldern/);
+  });
+
+  it('angeschlossene, überstehende und frei stehende Wände sind in Ordnung', () => {
+    const w = wallChecks(lvl({ walls: [
+      { type: 'wall', points: [[2, 2], [10, 2]] },
+      { type: 'wall', points: [[5, 2], [5, 8]] },        // genau angeschlossen
+      { type: 'wall', points: [[7, 1.8], [7, 8]] },      // läuft drüber hinaus
+      { type: 'wall', points: [[15, 10], [15, 14]] },    // frei stehend
+      { type: 'wall', points: [[0, 5], [3, 5]] },        // am Kartenrand
+    ] }), 20, 20, [], 'E');
+    expect(w).toEqual([]);
+  });
+
+  it('meldet ein Licht in der Wand', () => {
+    const w = wallChecks(lvl({ walls: [{ type: 'wall', points: [[2, 2], [10, 2]] }], lights: [{ at: [4, 2.05] }] }), 20, 20, [], 'E');
+    expect(w.join()).toMatch(/Licht 1: sitzt in einer Wand/);
+  });
+
+  it('meldet einen geschlossenen Raum mit Inhalt, aber ohne Zugang', () => {
+    const room = { type: 'wall', points: [[2, 2], [8, 2], [8, 6], [2, 6]], closed: true };
+    const marker = { at: [4, 4] };
+    expect(wallChecks(lvl({ walls: [room], markers: [marker] }), 20, 20, [], 'E').join()).toMatch(/geschlossener Raum/);
+    // mit Tür, mit Treppe hinein oder leer: kein Hinweis
+    expect(wallChecks(lvl({ walls: [room, { type: 'door', from: [4, 2], to: [5, 2] }], markers: [marker] }), 20, 20, [], 'E')).toEqual([]);
+    expect(wallChecks(lvl({ walls: [room], markers: [marker] }), 20, 20, [[3, 3]], 'E')).toEqual([]);
+    expect(wallChecks(lvl({ walls: [room] }), 20, 20, [], 'E')).toEqual([]);
+  });
+
+  it('die Beispieldatei bleibt ohne Wandhinweise', () => {
+    const { warnings } = parseNsMap(FILE);
+    expect(warnings.filter((w) => /Lücke|sitzt in einer Wand|geschlossener Raum/.test(w))).toEqual([]);
   });
 });

@@ -28,6 +28,7 @@ export default function CompendiumPreview({ kind, entry, edition, give }) {
       {kind === 'handouts' && <HandoutActions entry={entry} />}
       {origin.kind !== 'official' && <div style={S.origin}>{origin.label}</div>}
       <div style={S.body}>
+        {kind === 'monster' && entry.tokenUrl && <img src={entry.tokenUrl} alt="" style={S.portrait} />}
         {kind === 'monster' && <NpcStatblock m={entry} token={null} />}
         {kind === 'items' && <GamePreview kind="items" entry={entry} />}
         {kind === 'spells' && <SpellDetails spell={entry} edition={edition} />}
@@ -109,6 +110,7 @@ const S = {
   tag: { padding: '0 6px', fontSize: 10, fontWeight: 700, borderRadius: 999, color: 'var(--color-accent)', border: '1px solid color-mix(in srgb, var(--color-accent) 55%, transparent)' },
   notes: { fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 6 },
   img: { maxWidth: '100%', borderRadius: 6, marginBottom: 6 },
+  portrait: { display: 'block', width: 96, height: 96, objectFit: 'cover', borderRadius: '50%', border: '1px solid var(--color-border)', margin: '0 auto 6px' },
   md: { fontSize: 13, lineHeight: 1.6 },
   rule: { fontSize: 13, lineHeight: 1.55, color: 'var(--color-text)' },
   src: { marginTop: 6, fontSize: 11, color: 'var(--color-text-muted)' },

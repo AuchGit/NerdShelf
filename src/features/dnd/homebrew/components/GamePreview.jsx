@@ -88,12 +88,19 @@ const profText = (blocks) => arr(blocks).map(b => {
   return Object.keys(b).filter(k => b[k] === true).map(cap).join(', ')
 }).filter(Boolean).join('; ')
 
+// Bild aus dem Speicher (…Url) oder frisch aus einer Datei (data:-URL).
+const pic = (v) => (typeof v === 'string' && /^(https?:|data:image\/)/i.test(v) ? v : null)
+
 export default function GamePreview({ kind, entry }) {
   const e = entry || {}
   if (kind === 'creatures') {
+    const portrait = pic(e.tokenUrl) || pic(e.token)
     return (
       <div style={P.statPanel}>
-        <div style={P.statHead}>{e.name || '(ohne Namen)'}</div>
+        <div style={{ ...P.statHead, display: 'flex', alignItems: 'center', gap: 10 }}>
+          {portrait && <img src={portrait} alt="" style={P.portrait} />}
+          {e.name || '(ohne Namen)'}
+        </div>
         <NpcStatblock m={tagCreature(e)} token={null} />
       </div>
     )
@@ -117,8 +124,10 @@ export default function GamePreview({ kind, entry }) {
     const t = itemTypeMeta(e.type)
     const head = [e.wondrous ? 'Wondrous Item' : t.label, e.rarity && e.rarity !== 'none' ? cap(e.rarity) : null]
       .filter(Boolean).join(', ') + (e.reqAttune ? ` (requires attunement${typeof e.reqAttune === 'string' ? ` ${e.reqAttune}` : ''})` : '')
+    const image = pic(e.imageUrl) || pic(e.image)
     return (
       <div style={P.box}>
+        {image && <img src={image} alt="" style={P.itemImage} />}
         <Chips items={[
           e.ac && ['AC', e.ac], e.dmg1 && ['Damage', `${e.dmg1}${e.dmgType ? ` ${e.dmgType}` : ''}`],
           e.weight && ['Weight', `${e.weight} lb.`], e.value && ['Value', `${e.value / 100} gp`],
@@ -187,6 +196,8 @@ const P = {
   box: { padding: 12, borderRadius: 10, background: 'var(--bg-base, #111)', border: '1px solid var(--border)' },
   statPanel: { maxWidth: 380, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)', background: 'var(--bg-elevated)' },
   statHead: { padding: '8px 12px', fontWeight: 700, borderBottom: '1px solid var(--border)' },
+  portrait: { width: 48, height: 48, borderRadius: '50%', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--border)' },
+  itemImage: { display: 'block', width: 120, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 10 },
   title: { fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', marginBottom: 8 },
   sub: { fontSize: 12, fontWeight: 400, color: 'var(--text-dim)' },
   intro: { fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 },

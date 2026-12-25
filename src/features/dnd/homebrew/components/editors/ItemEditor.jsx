@@ -10,7 +10,7 @@
 // extrahiert parseTemplateActions() versuchsweise Actions aus dem
 // entries-Text und befüllt die strukturierten Felder vor.
 
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import EntryRenderer from '../../../character-builder/components/ui/EntryRenderer'
 import GrantSpellPicker, { SpellPickerModal } from './GrantSpellPicker'
 import SpellListLink from './SpellListLink'
@@ -18,6 +18,9 @@ import { DAMAGE_TYPE_COLOR } from '../../../character-builder/lib/spellEffectPar
 import { entriesToText, textToEntries } from './entryText'
 import EditorExtras from '../EditorExtras'
 import RulesText from './RulesText'
+import { uploadTokenImage } from '../../lib/homebrewImport'
+import { shrinkImage } from '../../lib/imageFile'
+import ImageGenButton from '../../../../../shared/images/ImageGenButton'
 
 const TYPE_OPTIONS = [
   { v: 'M',  l: 'M — Melee Weapon' },
@@ -359,6 +362,17 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
   }, [entry?._localMeta?.id, entry?.name])
 
   const set = (k, v) => setDraft(d => ({ ...d, [k]: v }))
+  const imageRef = useRef(null)
+  const [uploading, setUploading] = useState(false)
+  async function pickImage(file) {
+    if (!file) return
+    setUploading(true)
+    try {
+      set('imageUrl', await uploadTokenImage(await shrinkImage(file, 1024), 'items'))
+    } catch (e) {
+      alert('Bild konnte nicht hochgeladen werden: ' + (e?.message || e))
+    } finally { setUploading(false) }
+  }
   const setAction = (id, patch) => setDraft(d => ({
     ...d,
     _hbActions: (d._hbActions || []).map(a => a.id === id ? { ...a, ...patch } : a),
@@ -393,6 +407,8 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
     const out = { ...draft }
     if (!out.weight) delete out.weight
     if (!out.value) delete out.value
+    if (!out.imageUrl) delete out.imageUrl
+    delete out.image
     if (!out.ac) delete out.ac
     if (!out.dmg1) delete out.dmg1
     if (!out.dmgType) delete out.dmgType
@@ -590,6 +606,25 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
         <RulesText value={draft.description || ''} onChange={v => set('description', v)}
           rows={3} placeholder="Flavor-Text. Effekte gehören in die Aktionen-Sektion."
           style={{ ...ed.input, width: '100%', resize: 'vertical', fontFamily: 'inherit' }} />
+      </Section>
+
+      {/* Bild */}
+      <Section title="Bild" accent="#e0af68" subtitle="Erscheint in der Vorschau, beim Verteilen im Spieltisch und im Inventar">
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+          {draft.imageUrl && (
+            <img src={draft.imageUrl} alt="" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 8, border: '1px solid #2a3040' }} />
+          )}
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <input ref={imageRef} type="file" accept="image/*" hidden
+              onChange={e => { pickImage(e.target.files?.[0]); e.target.value = '' }} />
+            <button type="button" style={ed.miniBtn} disabled={uploading} onClick={() => imageRef.current?.click()}>
+              {uploading ? 'Lädt hoch…' : draft.imageUrl ? 'Anderes Bild…' : 'Bild wählen…'}
+            </button>
+            <ImageGenButton kind="item" buttonStyle={ed.miniBtn} disabled={uploading}
+              onPick={async (url) => set('imageUrl', await uploadTokenImage(url, 'items'))} />
+            {draft.imageUrl && <button type="button" style={ed.miniBtn} onClick={() => set('imageUrl', '')}>Entfernen</button>}
+          </div>
+        </div>
       </Section>
 
       {/* Charges */}

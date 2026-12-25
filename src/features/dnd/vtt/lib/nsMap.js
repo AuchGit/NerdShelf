@@ -109,6 +109,7 @@ export function parseNsMap(data) {
       terrain: parseTerrain(l?.terrain, where, cols, rows, problems, warnings),
       darkness: parseDarkness(l?.darkness, where, problems),
       markers: parseMarkers(l?.markers, where, cols, rows, warnings),
+      tokens: parseTokens(l?.tokens, where, cols, rows, warnings),
     };
   });
   // Basis-Ebene = Stockwerk 0 (sonst die erste); sie trägt das Kartenbild.
@@ -119,6 +120,14 @@ export function parseNsMap(data) {
 
   const transitions = parseTransitions(data.transitions, keys, cols, rows, problems, warnings);
   const homebrew = parseHomebrewBlock(data.homebrew, warnings);
+  if (cols >= 1 && rows >= 1) {
+    rawLevels.forEach((l, i) => {
+      const key = String(l?.id ?? `level${i}`);
+      const cells = [];
+      for (const t of transitions) for (const e of [t.a, t.b]) if (e.level === key) cells.push([e.col, e.row]);
+      warnings.push(...wallChecks(l, cols, rows, cells, `Ebene „${l?.name || key}"`));
+    });
+  }
 
   if (problems.length) throw new NsMapError(problems);
   return { name: String(data.name || 'Karte'), cols, rows, gridStyle, settings, levels, transitions, homebrew, ziel: parseZiel(data.ziel), warnings };
@@ -309,7 +318,7 @@ function parseTransitions(list, levelKeys, cols, rows, problems, warnings) {
  *                  verschobenem Raster)
  */
 export function buildNsMapEntities(spec, levelInfo) {
-  const walls = []; const lights = []; const terrain = []; const darkness = []; const markers = [];
+  const walls = []; const lights = []; const terrain = []; const darkness = []; const markers = []; const tokens = [];
   const rid = (p) => p + Math.random().toString(36).slice(2, 10);
   for (const l of spec.levels) {
     const info = levelInfo[l.key];
@@ -321,6 +330,7 @@ export function buildNsMapEntities(spec, levelInfo) {
     const r = (info.sx + info.sy) / 2;
     for (const d of l.darkness) darkness.push({ id: rid('dark_'), ...P(d.at), r: d.radius * r, level: info.id });
     for (const m of l.markers || []) { const { at, ...rest } = m; markers.push({ ...rest, ...P(at), level: info.id }); }
+    for (const t of l.tokens || []) { const { at, ...rest } = t; tokens.push({ ...rest, ...P(at), level: info.id }); }
   }
   // Übergänge: ein Feld je (Ebene, Spalte, Zeile); mehrere Verbindungen am
   // selben Feld sammeln ihre Ausgänge (der Spieler wählt dann beim Betreten).
@@ -342,7 +352,7 @@ export function buildNsMapEntities(spec, levelInfo) {
     add(fa, fb);
     if (!t.oneWay) add(fb, fa);
   }
-  return { walls, lights, terrain, darkness, markers, transitions: [...fields.values()], conflicts };
+  return { walls, lights, terrain, darkness, markers, tokens, transitions: [...fields.values()], conflicts };
 }
 
 // DM-Marker einer Ebene (nur der DM sieht sie; siehe lib/markers.js). Item-
@@ -380,6 +390,137 @@ function parseMarkers(list, where, cols, rows, warnings) {
       marker.entries.push({ ...e, _raw: true });
     });
     out.push(marker);
+  });
+  return out;
+}
+
+// Fertig aufgestellte NPCs und Monster einer Ebene. Verweis per Name
+// („ref"; aufgelöst wie bei Markern) oder mit eigenem Statblock. at ist die
+// Mitte der Figur in Feldern.
+const TOKEN_DISPOSITIONS = ['hostile', 'neutral', 'friendly'];
+function parseTokens(list, where, cols, rows, warnings) {
+  const out = [];
+  if (list != null && !Array.isArray(list)) { warnings.push(`${where}: tokens ist keine Liste — ignoriert.`); return out; }
+  (list || []).forEach((t, i) => {
+    const tag = `${where}, Token ${i + 1}${t?.name || t?.ref ? ` „${t.name || t.ref}"` : ''}`;
+    const at = pt(t?.at);
+    if (!at) { warnings.push(`${tag}: at [x, y] fehlt — übersprungen.`); return; }
+    if (!inBounds(at, cols, rows)) warnings.push(`${tag}: liegt außerhalb der Karte.`);
+    const ref = typeof t.ref === 'string' ? t.ref.trim() : '';
+    const statblock = t.statblock && typeof t.statblock === 'object' ? t.statblock : null;
+    if (!ref && !statblock) { warnings.push(`${tag}: braucht "ref" (Name eines NPCs/Monsters) oder "statblock" — übersprungen.`); return; }
+    const tok = { at };
+    if (ref) tok.ref = ref;
+    if (statblock) tok.statblock = statblock;
+    if (typeof t.name === 'string' && t.name.trim()) tok.name = t.name.trim().slice(0, 80);
+    if (t.hidden === true) tok.hidden = true;
+    if (t.disposition != null) {
+      const d = String(t.disposition).toLowerCase();
+      if (TOKEN_DISPOSITIONS.includes(d)) tok.disposition = d;
+      else warnings.push(`${tag}: disposition „${t.disposition}" unbekannt (${TOKEN_DISPOSITIONS.join(', ')}).`);
+    }
+    out.push(tok);
+  });
+  return out;
+}
+
+// ── Typische Versehen beim Wändeziehen (gleiche Regeln wie nsmap.py) ──
+// Wandenden knapp neben einer Wand (Licht und Sicht fallen durch die Lücke),
+// Lichter in einer Wand, geschlossene Räume mit Inhalt, aber ohne Zugang.
+const BLOCKING = ['wall', 'both'];
+const GAP_MAX = 0.75; // Felder
+const TOUCH = 0.04;
+const LIGHT_IN_WALL = 0.12;
+const typeOf = (w) => String(w?.type || 'wall');
+function rawPts(w) {
+  const pts = Array.isArray(w?.points) ? w.points.map(pt) : [pt(w?.from), pt(w?.to)];
+  return pts.length >= 2 && pts.every(Boolean) ? pts : null;
+}
+function distSeg(p, a, b) {
+  const dx = b.x - a.x; const dy = b.y - a.y; const l2 = dx * dx + dy * dy;
+  const t = l2 < 1e-12 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+function crosses(a, b, c, d) {
+  const o = (p, q, r) => { const v = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x); return Math.abs(v) < 1e-9 ? 0 : Math.sign(v); };
+  return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+}
+function insidePoly(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]; const b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) inside = !inside;
+  }
+  return inside;
+}
+function closedPts(w) {
+  const pts = Array.isArray(w?.points) ? w.points.map(pt) : [];
+  if (pts.length < 3 || !pts.every(Boolean)) return null;
+  if (w.closed) return pts;
+  const f = pts[0]; const l = pts[pts.length - 1];
+  return Math.abs(f.x - l.x) < 1e-6 && Math.abs(f.y - l.y) < 1e-6 ? pts.slice(0, -1) : null;
+}
+const polyArea = (p) => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+function liesOn(p, q, a, b, tol = 0.03) {
+  const dx = b.x - a.x; const dy = b.y - a.y; const l2 = dx * dx + dy * dy;
+  if (l2 < 1e-9) return false;
+  const ln = Math.sqrt(l2);
+  return [p, q].every((v) => {
+    if (Math.abs((v.x - a.x) * dy - (v.y - a.y) * dx) / ln > tol) return false;
+    const t = ((v.x - a.x) * dx + (v.y - a.y) * dy) / l2;
+    return t >= -tol / ln && t <= 1 + tol / ln;
+  });
+}
+const f2 = (n) => n.toFixed(2);
+
+export function wallChecks(level, cols, rows, transitionCells, tag) {
+  const out = [];
+  const walls = Array.isArray(level?.walls) ? level.walls : [];
+  const segs = [];
+  walls.forEach((w, i) => {
+    if (['cover', 'shadow'].includes(typeOf(w))) return;
+    let pts = rawPts(w);
+    if (!pts) return;
+    if (w.closed && pts.length > 2) pts = [...pts, pts[0]];
+    for (let k = 0; k < pts.length - 1; k++) segs.push({ a: pts[k], b: pts[k + 1], i });
+  });
+  const edge = (p) => p.x <= 0.05 || p.y <= 0.05 || p.x >= cols - 0.05 || p.y >= rows - 0.05;
+  const gaps = [];
+  walls.forEach((w, i) => {
+    if (!BLOCKING.includes(typeOf(w)) || w.closed || w.seeThrough) return;
+    const pts = rawPts(w);
+    if (!pts) return;
+    const others = segs.filter((s) => s.i !== i);
+    if (!others.length) return;
+    for (const [end, nxt] of [[pts[0], pts[1]], [pts[pts.length - 1], pts[pts.length - 2]]]) {
+      if (edge(end)) continue;
+      const dist = Math.min(...others.map((s) => distSeg(end, s.a, s.b)));
+      if (dist <= TOUCH || dist >= GAP_MAX) continue;
+      if (others.some((s) => crosses(nxt, end, s.a, s.b))) continue; // läuft über die andere Wand hinaus
+      if (gaps.some((g) => Math.hypot(end.x - g.x, end.y - g.y) <= dist + 0.01)) continue;
+      gaps.push(end);
+      out.push(`${tag}, Wand ${i + 1}: Lücke von ${f2(dist)} Feldern bei (${f2(end.x)}, ${f2(end.y)}) — Licht und Sicht fallen durch. Das Ende genau auf die andere Wand legen oder etwas darüber hinaus ziehen.`);
+    }
+  });
+  const solid = segs.filter((s) => [...BLOCKING, 'door', 'window'].includes(typeOf(walls[s.i])) && !walls[s.i].seeThrough);
+  (Array.isArray(level?.lights) ? level.lights : []).forEach((l, j) => {
+    const p = pt(l?.at);
+    if (p && solid.length && Math.min(...solid.map((s) => distSeg(p, s.a, s.b))) < LIGHT_IN_WALL) {
+      out.push(`${tag}, Licht ${j + 1}: sitzt in einer Wand (${f2(p.x)}, ${f2(p.y)}) — es leuchtet dann nur zu einer Seite. Etwas in den Raum rücken.`);
+    }
+  });
+  const openings = walls.filter((w) => ['door', 'window'].includes(typeOf(w))).map(rawPts).filter(Boolean);
+  const contents = [...(level?.markers || []), ...(level?.tokens || []), ...(level?.lights || [])].map((x) => pt(x?.at)).filter(Boolean);
+  walls.forEach((w, i) => {
+    if (!BLOCKING.includes(typeOf(w)) || w.seeThrough) return;
+    const cp = closedPts(w);
+    if (!cp || polyArea(cp) < 4) return;
+    const edges = cp.map((a, k) => [a, cp[(k + 1) % cp.length]]);
+    if (openings.some((o) => edges.some(([a, b]) => liesOn(o[0], o[1], a, b)))) return;
+    if (transitionCells.some(([c, r]) => insidePoly({ x: c + 0.5, y: r + 0.5 }, cp))) return;
+    if (!contents.some((c) => insidePoly(c, cp))) return;
+    const cx = cp.reduce((s, p) => s + p.x, 0) / cp.length; const cy = cp.reduce((s, p) => s + p.y, 0) / cp.length;
+    out.push(`${tag}, Wand ${i + 1}: geschlossener Raum um (${cx.toFixed(1)}, ${cy.toFixed(1)}) ohne Tür, Fenster oder Treppe, aber mit Inhalt — niemand kommt hinein. Tür auf die Wand setzen oder einen Übergang hinein.`);
   });
   return out;
 }

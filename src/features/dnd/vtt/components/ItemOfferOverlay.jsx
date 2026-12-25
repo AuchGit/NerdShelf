@@ -80,6 +80,7 @@ export default function ItemOfferOverlay({ edition = '5e' }) {
   return (
     <div style={S.card}>
       <div style={S.kicker}>Der DM zeigt einen Gegenstand</div>
+      {it.imageUrl && <img src={it.imageUrl} alt="" style={S.img} />}
       <div style={S.name}>{it.name}</div>
       {metaOf(it) && <div style={S.muted}>{metaOf(it)}</div>}
       {text && <div style={S.text}>{text}</div>}
@@ -101,6 +102,7 @@ const S = {
   dm: { position: 'absolute', top: 160, left: '50%', transform: 'translateX(-50%)', zIndex: 62, display: 'flex', alignItems: 'center', gap: 12, maxWidth: 420, background: 'color-mix(in srgb, var(--color-bg-elevated) 97%, transparent)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg,10px)', boxShadow: '0 6px 20px #0008', padding: '8px 12px', fontSize: 'var(--fs-sm)' },
   kicker: { fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--color-text-muted)' },
   name: { fontSize: 'var(--fs-lg, 18px)', fontWeight: 700, margin: '2px 0' },
+  img: { display: 'block', width: 140, height: 140, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)', margin: '8px auto 6px' },
   text: { fontSize: 'var(--fs-sm)', lineHeight: 1.45, margin: '8px 0', color: 'var(--color-text)' },
   row: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, marginTop: 10 },
   take: { padding: '6px 16px', background: 'var(--color-accent)', color: 'var(--color-bg)', border: 'none', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontWeight: 700 },

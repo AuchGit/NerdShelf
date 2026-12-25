@@ -318,6 +318,25 @@ class Level:
         self.d.setdefault("markers", []).append(mk)
         return mk
 
+    def token(self, at, ref, name=None, hidden=False, disposition=None, statblock=None):
+        """Fertig aufgestellte Figur (NPC/Monster), at = Mitte in Feldern, z. B. (12.5, 8.5).
+        ref = Name aus homebrew(monster=[...]) oder dem Kompendium ("Goblin"). name: Anzeigename
+        ("Goblin 2"). hidden=True: nur der DM sieht sie, bis er sie aufdeckt. disposition:
+        hostile, neutral oder friendly (Farbe)."""
+        t = {"at": _p(at)}
+        if ref:
+            t["ref"] = ref
+        if statblock:
+            t["statblock"] = statblock
+        if name:
+            t["name"] = name
+        if hidden:
+            t["hidden"] = True
+        if disposition:
+            t["disposition"] = disposition
+        self.d.setdefault("tokens", []).append(t)
+        return t
+
 
 # Eintraege fuer Level.marker(...)
 def text(body, title=""):
@@ -394,9 +413,25 @@ class NsMap:
                 return Level(lv)
         raise KeyError(id)
 
+    def target(self, kampagne, name=None, karte=None, karte_name=None):
+        """Ziel in NerdShelf: Kampagne (Id aus nerdshelf_kampagnen), optional die Karte, die ersetzt wird.
+        Steht als erstes Feld in der Datei. NerdShelf uebernimmt die Karte dann selbst, auch als Download
+        (wenn das Abholen aus dem Download-Ordner eingeschaltet ist)."""
+        z = {"kampagne": str(kampagne)}
+        if name:
+            z["kampagneName"] = str(name)
+        if karte:
+            z["karte"] = str(karte)
+        if karte_name:
+            z["karteName"] = str(karte_name)
+        rest = {k: v for k, v in self.d.items() if k != "ziel"}
+        self.d = dict({"ziel": z}, **rest)
+        return z
+
     def homebrew(self, **lists):
         """Mitgeliefertes Homebrew: homebrew(monster=[...], item=[...], handout=[...]) im Aufbau einer .nsbrew.
-        Fuer Token-Bilder: monster["token"] = to_data_url("grimm.png")."""
+        Bilder: monster["token"] / item["image"] / handout["image"] = "bild:<name>.jpg" (bestellt mit
+        nerdshelf_bilder_erzeugen) oder to_data_url("grimm.png")."""
         hb = self.d.setdefault("homebrew", {})
         for k, v in lists.items():
             if k not in HOMEBREW_KEYS:
@@ -495,6 +530,115 @@ def _terrain_cells(t):
             c0, r0, w, h = (int(round(float(v))) for v in r[:4])
             cells |= {(c0 + i, r0 + j) for i in range(w) for j in range(h)}
     return cells
+
+
+BLOCKING = ("wall", "both")
+GAP_MAX = 0.75      # Felder: kleinere Abstaende zwischen Wandende und Wand sind wohl Versehen
+TOUCH = 0.04        # so nah gilt als angeschlossen
+LIGHT_IN_WALL = 0.12
+
+
+def _dist_seg(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    t = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2))
+    return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
+
+
+def _cross(a, b, c, d):
+    """Schneiden sich a-b und c-d (auch beruehrend)?"""
+    def o(p, q, r):
+        v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return 0 if abs(v) < 1e-9 else (1 if v > 0 else -1)
+    o1, o2, o3, o4 = o(a, b, c), o(a, b, d), o(c, d, a), o(c, d, b)
+    if o1 != o2 and o3 != o4:
+        return True
+    return False
+
+
+def _inside(p, poly):
+    x, y = p
+    inside = False
+    for (x1, y1), (x2, y2) in zip(poly, poly[1:] + poly[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def _wall_pts(w):
+    pts = [_pt(p) for p in (w.get("points") or [w.get("from"), w.get("to")])]
+    return pts if len(pts) >= 2 and all(pts) else None
+
+
+def wall_checks(lv, cols, rows, transitions, tag):
+    """Typische Versehen: Wandenden knapp neben einer Wand (Licht faellt durch),
+    Lichter in einer Wand, geschlossene Raeume mit Inhalt, aber ohne Zugang."""
+    W = []
+    walls = lv.get("walls") or []
+    segs = []      # (a, b, index) aller Linien ausser Deckung/Schatten
+    for i, w in enumerate(walls):
+        if w.get("type", "wall") in ("cover", "shadow"):
+            continue
+        pts = _wall_pts(w)
+        if not pts:
+            continue
+        if w.get("closed") and len(pts) > 2:
+            pts = pts + [pts[0]]
+        segs += [(a, b, i) for a, b in zip(pts, pts[1:])]
+    edge = lambda p: p[0] <= 0.05 or p[1] <= 0.05 or p[0] >= cols - 0.05 or p[1] >= rows - 0.05
+    gaps = []      # gemeldete Enden: dieselbe Luecke nur einmal
+    for i, w in enumerate(walls):
+        if w.get("type", "wall") not in BLOCKING or w.get("closed") or w.get("seeThrough"):
+            continue
+        pts = _wall_pts(w)
+        if not pts:
+            continue
+        for end, nxt in ((pts[0], pts[1]), (pts[-1], pts[-2])):
+            if edge(end):
+                continue
+            others = [(a, b) for a, b, j in segs if j != i]
+            if not others:
+                continue
+            dist = min(_dist_seg(end, a, b) for a, b in others)
+            if dist <= TOUCH or dist >= GAP_MAX:
+                continue
+            if any(_cross(nxt, end, a, b) for a, b in others):
+                continue   # laeuft ueber die andere Wand hinaus: angeschlossen
+            if any(math.hypot(end[0] - g[0], end[1] - g[1]) <= dist + 0.01 for g in gaps):
+                continue
+            gaps.append(end)
+            W.append("%s, Wand %d: Luecke von %.2f Feldern bei (%.2f, %.2f) - Licht und Sicht fallen durch. "
+                     "Das Ende genau auf die andere Wand legen oder etwas darueber hinaus ziehen"
+                     % (tag, i + 1, dist, end[0], end[1]))
+    solid = [(a, b) for a, b, j in segs if walls[j].get("type", "wall") in BLOCKING + ("door", "window")
+             and not walls[j].get("seeThrough")]
+    for j, l in enumerate(lv.get("lights") or []):
+        p = _pt(l.get("at"))
+        if p and solid and min(_dist_seg(p, a, b) for a, b in solid) < LIGHT_IN_WALL:
+            W.append("%s, Licht %d: sitzt in einer Wand (%.2f, %.2f) - es leuchtet dann nur zu einer Seite. "
+                     "Etwas in den Raum ruecken" % (tag, j + 1, p[0], p[1]))
+    openings = [_wall_pts(w) for w in walls if w.get("type") in ("door", "window")]
+    openings = [o for o in openings if o]
+    contents = [_pt(x.get("at")) for x in (lv.get("markers") or []) + (lv.get("tokens") or []) + (lv.get("lights") or [])]
+    contents = [c for c in contents if c]
+    for i, w in enumerate(walls):
+        if w.get("type", "wall") not in BLOCKING or w.get("seeThrough"):
+            continue
+        cp = _closed_pts(w)
+        if not cp or _area(cp) < 4:
+            continue
+        edges = list(zip(cp, cp[1:] + cp[:1]))
+        if any(any(_lies_on(o[0], o[1], a, b) for a, b in edges) for o in openings):
+            continue
+        if any(_inside((c + 0.5, r + 0.5), cp) for c, r in transitions):
+            continue
+        if not any(_inside(c, cp) for c in contents):
+            continue
+        cx = sum(p[0] for p in cp) / len(cp)
+        cy = sum(p[1] for p in cp) / len(cp)
+        W.append("%s, Wand %d: geschlossener Raum um (%.1f, %.1f) ohne Tuer, Fenster oder Treppe, aber mit Inhalt - "
+                 "niemand kommt hinein. Tuer auf die Wand setzen oder einen Uebergang hinein" % (tag, i + 1, cx, cy))
+    return W
 
 
 def validate(d):
@@ -599,6 +743,31 @@ def validate(d):
                 continue
             W.append("%s, Wand %d: kleine geschlossene Form ohne seeThrough - fuer Spieler ein schwarzer "
                      "Fleck. Baum, Felsen, Wagen, Saeule: seeThrough + noRoof (Level.obstacle)" % (tag, j + 1))
+        trans = []
+        for t in d.get("transitions") or []:
+            for which in ("from", "to"):
+                e = t.get(which) or {}
+                c = _pt(e.get("cell"))
+                if c and str(e.get("level")) == lid:
+                    trans.append((int(c[0]), int(c[1])))
+        if isinstance(cols, int) and cols < 10 ** 9:
+            W.extend(wall_checks(lv, cols, rows, trans, tag))
+        own_monsters = [str(x.get("name") or "").lower() for x in (d.get("homebrew") or {}).get("monster") or []
+                        if isinstance(x, dict)]
+        for j, t in enumerate(lv.get("tokens") or []):
+            tt = '%s, Token %d "%s"' % (tag, j + 1, t.get("name") or t.get("ref") or "")
+            p = _pt(t.get("at"))
+            if not p:
+                W.append("%s: at fehlt - wird uebersprungen" % tt)
+            elif not inb(p):
+                W.append("%s: ausserhalb der Karte" % tt)
+            if not t.get("ref") and not isinstance(t.get("statblock"), dict):
+                W.append('%s: braucht "ref" (Name eines NPCs/Monsters) oder "statblock"' % tt)
+            if t.get("disposition") is not None and t["disposition"] not in ("hostile", "neutral", "friendly"):
+                W.append("%s: disposition hostile, neutral oder friendly" % tt)
+            if t.get("ref") and str(t["ref"]).split("|")[0].strip().lower() not in own_monsters:
+                W.append('%s: "%s" steht nicht im homebrew der Datei - muss beim DM im Homebrew '
+                         'oder Kompendium stehen' % (tt, t["ref"]))
         for j, l in enumerate(lv.get("lights") or []):
             p = _pt(l.get("at"))
             if not p:
@@ -822,10 +991,11 @@ def summary(d):
             kinds[w.get("type", "wall")] = kinds.get(w.get("type", "wall"), 0) + 1
         img = lv.get("image")
         size = image_size(data_url_bytes(img)) if img and not IMAGE_REF.match(str(img).strip()) else None
-        out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende, %d Marker' % (
+        out.append('  %s (floor %s, Bild %s): %s, %d Lichter, %d Gelaende, %d Marker, %d Figuren' % (
             lv.get("name"), lv.get("floor"), "%dx%d" % size if size else ("Verweis" if img else "-"),
             ", ".join("%d %s" % (n, k) for k, n in sorted(kinds.items())) or "keine Waende",
-            len(lv.get("lights") or []), len(lv.get("terrain") or []), len(lv.get("markers") or [])))
+            len(lv.get("lights") or []), len(lv.get("terrain") or []), len(lv.get("markers") or []),
+            len(lv.get("tokens") or [])))
     out.append("  %d Uebergaenge" % len(d.get("transitions") or []))
     hb = d.get("homebrew") or {}
     if isinstance(hb, dict) and any(isinstance(v, list) and v for v in hb.values()):
@@ -902,6 +1072,14 @@ def preview(d, path, max_width=1600):
             if mk.get("pin"):
                 dr.ellipse([x - rr + 3, y - rr + 3, x + rr - 3, y + rr - 3], outline=(255, 255, 255, 255), width=2)
             dr.text((x + rr + 2, y - 6), str(mk.get("title") or "")[:24], fill=(255, 255, 255, 255))
+        for t in lv.get("tokens") or []:
+            p = _pt(t.get("at"))
+            if not p:
+                continue
+            x, y = P(p)
+            rr = max(5, sx * 0.42)
+            dr.ellipse([x - rr, y - rr, x + rr, y + rr], outline=(255, 255, 255, 255), width=3)
+            dr.text((x + rr + 2, y - 6), str(t.get("name") or t.get("ref") or "")[:20], fill=(255, 255, 255, 255))
         dr.text((6, 4), "%s (floor %s)" % (lv.get("name"), lv.get("floor")), fill=(255, 255, 255, 255))
         tiles.append(im)
     W = sum(t.width for t in tiles) + 10 * (len(tiles) - 1)

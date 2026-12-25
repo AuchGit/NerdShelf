@@ -457,6 +457,7 @@ function makeInventoryItem(item, grantedBy) {
       // Item description / entries from the catalog so the inventory
       // detail panel can render the rules text without re-loading data.
       entries: item.entries || [],
+      ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
       // Wondrous-Flag → Wondrous-Kategorie in der InventoryTab.
       wondrous: !!item.wondrous,
       // Magic-Boni (5etools-Felder) für rulesEngine — siehe lib/itemBonuses.js.

@@ -44,7 +44,7 @@ pub fn run() {
       relay::stop_relay,
       relay::list_local_ips,
       take_handoff,
-      // Claude-Desktop-Erweiterung: Kit-Ordner, Installation, Eingang.
+      // Claude-Desktop-Erweiterung: Kit-Ordner, Installation, Eingang, Bilder, Downloads.
       claude::claude_info,
       claude::claude_sync_kit,
       claude::claude_open_extension,
@@ -55,7 +55,10 @@ pub fn run() {
       claude::claude_requests,
       claude::claude_answer,
       claude::claude_write,
-      claude::claude_set_state
+      claude::claude_set_state,
+      claude::claude_image_save,
+      claude::claude_image_queue,
+      claude::claude_downloads
     ]);
 
   // Setup (log plugin nur im Debug)

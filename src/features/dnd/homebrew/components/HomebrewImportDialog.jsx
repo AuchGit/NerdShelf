@@ -12,6 +12,7 @@ import { KIND_LABELS } from '../lib/homebrewFile'
 import { untagText } from '../lib/statblockTags'
 import { loadBaseItems } from '../../character-builder/lib/dataLoader'
 import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge'
+import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages'
 
 const SIZE_NAMES = { T: 'Tiny', S: 'Small', M: 'Medium', L: 'Large', H: 'Huge', G: 'Gargantuan' }
 const ITEM_TYPE_NAMES = { M: 'Nahkampfwaffe', R: 'Fernkampfwaffe', LA: 'Leichte Rüstung', MA: 'Mittlere Rüstung', HA: 'Schwere Rüstung',
@@ -75,6 +76,7 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
   const [drag, setDrag] = useState(false)
   const fileRef = useRef(null)
   const claudeFiles = useClaudeInbox('.nsbrew')
+  useClaudeImages() // neu zeichnen, wenn bestellte Bilder fertig sind
   const claudeOpen = claudeFiles.filter((c) => !files.some((f) => f.claude === c.name))
 
   const textRes = useMemo(() => (text.trim() ? tryConvert(text) : null), [text])
@@ -176,7 +178,9 @@ export default function HomebrewImportDialog({ open, onClose, onImported, editio
           {claudeOpen.map((c) => (
             <div key={c.name} style={S.claudeRow}>
               <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</span>
-              <span style={S.muted}>{new Date(c.modified).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}</span>
+              <span style={S.muted}>
+                {waitsForImages(c) ? 'Bilder in Arbeit' : new Date(c.modified).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}
+              </span>
               <Button size="sm" onClick={() => addClaude([c])}>Übernehmen</Button>
             </div>
           ))}

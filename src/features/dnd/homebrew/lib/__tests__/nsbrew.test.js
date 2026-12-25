@@ -181,3 +181,24 @@ describe('Subklassen an Klassen hängen', () => {
     expect(collectActiveClassFeatures(low, { Monk: cd }).map((f) => f.name)).not.toContain('Ash Step')
   })
 })
+
+describe('Bilder an Gegenständen und Kreaturen', () => {
+  it('liest item.image, meldet fehlende Bilder verständlich und schreibt imageUrl als image', () => {
+    const res = parseHomebrewFile({
+      format: 'nerdshelf-homebrew', version: 2, _meta: { sources: [{ json: 'BILD' }] },
+      item: [
+        { name: 'Krähenamulett', type: 'W', rarity: 'rare', image: 'data:image/jpeg;base64,AAAA' },
+        { name: 'Rostiges Schwert', type: 'M', rarity: 'none', image: 'bild:schwert.jpg' },
+      ],
+      monster: [{ name: 'Mara', hp: { average: 9 }, cr: '1/2', token: 'bild:mara.jpg' }],
+    })
+    const items = byKind(res, 'items')
+    expect(items[0].image).toBe('data:image/jpeg;base64,AAAA')
+    expect(items[1].image).toBeUndefined()
+    const w = res.warnings.join('\n')
+    expect(w).toMatch(/image „bild:schwert\.jpg" — das Bild fehlt \(noch\)/)
+    expect(w).toMatch(/token „bild:mara\.jpg" — das Bild fehlt \(noch\)/)
+    const f = buildHomebrewFile({ items: [{ name: 'Krähenamulett', source: 'HB', imageUrl: 'https://example.org/k.jpg', _localMeta: { id: 'i' } }] })
+    expect(f.item[0]).toEqual({ name: 'Krähenamulett', source: 'HB', image: 'https://example.org/k.jpg' })
+  })
+})

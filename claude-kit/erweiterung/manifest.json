@@ -30,7 +30,9 @@
     { "name": "nerdshelf_karte_holen", "description": "Vorhandene Karte einer Kampagne zum Bearbeiten holen" },
     { "name": "abenteuer_bibel_lesen", "description": "Gespeicherte Abenteuer-Bibel lesen" },
     { "name": "abenteuer_bibel_speichern", "description": "Abenteuer-Bibel auf dem Rechner speichern" },
-    { "name": "nerdshelf_bild", "description": "Kartenbild aus dem Bilder-Ordner ansehen" }
+    { "name": "nerdshelf_bild", "description": "Bild aus dem Bilder-Ordner ansehen" },
+    { "name": "nerdshelf_bilder_erzeugen", "description": "Porträts, Gegenstände und Handouts als Bilder erzeugen lassen" },
+    { "name": "nerdshelf_bilder_stand", "description": "Stand der bestellten Bilder" }
   ],
   "tools_generated": true,
   "prompts_generated": true,

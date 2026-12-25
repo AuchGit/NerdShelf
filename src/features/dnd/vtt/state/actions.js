@@ -208,6 +208,23 @@ export function placeTokenFromStatblock(monster, x, y) {
   return addToken({ ...def, x: spot.x, y: spot.y });
 }
 
+// Fertig aufgestellte Figur aus einer Kartendatei: auf eine bestimmte Karte
+// und Ebene, Mitte (x, y) in Pixeln, aufs Raster gerastet. hidden = nur der
+// DM sieht sie (Zustand „Invisible", per Rechtsklick aufdeckbar).
+export function placeStatblockToken(monster, { mapId, level, x, y, name, disposition, hidden } = {}) {
+  const s = getState();
+  const map = s.maps[mapId];
+  if (!map || !monster) return null;
+  const def = statblockTokenDef(monster);
+  const spot = snapToGrid(x, y, map.grid, def.sizeCells || 1);
+  const color = disposition ? DISPOSITIONS.find((d) => d.id === disposition)?.color : null;
+  return addToken({
+    ...def, mapId, level: level || null, x: spot.x, y: spot.y,
+    ...(name ? { name } : {}), ...(color ? { color } : {}),
+    conditions: hidden ? ['invisible'] : [],
+  });
+}
+
 function statblockTokenDef(monster) {
   const sizeKey = Array.isArray(monster.size) ? monster.size[0] : monster.size;
   const sizeCells = SIZE_CELLS[sizeKey] || 1;

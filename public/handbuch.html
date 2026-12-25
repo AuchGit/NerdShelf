@@ -565,7 +565,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>General</b></td><td>Auf Updates prüfen und die letzten Versionen mit ihren Änderungen ansehen.</td></tr>
       <tr><td class="k"><b>Account</b></td><td>E-Mail (nur Anzeige), Player-Name ändern, Passwort-Reset anfordern.</td></tr>
       <tr><td class="k"><b>Theme</b></td><td><b>System</b>, <b>Hell</b>, <b>Dunkel</b> oder <b>Benutzerdefiniert</b> mit eigenen Farben — pro Gerät gespeichert, mit <span class="ui">Zurücksetzen</span>.</td></tr>
-      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Verbindung zu <a href="#dnd-claude">Claude</a> (nur Desktop-App) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
+      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Verbindung zu <a href="#dnd-claude">Claude</a> (nur Desktop-App) · <b>Bilddienst</b>: optionaler Schlüssel für erzeugte Bilder, nur auf diesem Gerät (siehe <a href="#dnd-homebrew">Bilder erzeugen</a>) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
       <tr><td class="k"><b>MTG</b></td><td><b>Sprache der Karten</b> — in welcher Sprache Kartenbilder in Vorschau und Vollbild gezeigt werden · <b>Neue Decks mit allen teilen</b> — ob neue Decks gleich für alle sichtbar starten · <b>Farbe im Match HUD</b> — deine Startfarbe in Matches · Preis-Warnschwellen: ab welchem Betrag eine <b>einzelne Karte</b> und ab welchem Betrag ein <b>ganzes Deck</b> markiert wird (in EUR).</td></tr>
     </tbody>
   </table></div>
@@ -853,7 +853,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <h3>Karten</h3>
   <ol class="steps">
-    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu; danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit. Karten, die Claude für dich gebaut hat, stehen in der Desktop-App darunter unter <span class="ui">Von Claude</span>; Karten, die Claude direkt für diese Kampagne gebaut hat, kommen von selbst. <span class="ui">An Claude</span> neben einer Karte gibt sie Claude zum Überarbeiten — siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</li>
+    <li><b>Importieren.</b> Im Panel <span class="ui">🗺 Karten</span> ein Bild wählen — es wird automatisch komprimiert. Oder über <span class="ui">+ Kartendatei</span> eine fertig eingerichtete Karte laden: Eine <span class="term" data-def="Kartendatei des Spieltischs (.nsmap). Sie enthält alle Ebenen mit ihren Bildern und die komplette Einrichtung: Raster, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale sowie die Licht- und Nebel-Einstellungen.">NerdShelf-Kartendatei</span> bringt alle Ebenen samt Bildern, Wände, Türen, Fenster, Lichter, Gelände, Treppen, Leitern, Portale und die Licht- und Nebel-Einstellungen mit, auf Wunsch auch <a href="#dnd-vtt-marker">DM-Marker</a> samt den NPCs und Items dazu und schon aufgestellte NPCs und Monster (auf Wunsch versteckt, bis du sie aufdeckst); danach setzt du nur noch die Spielerfiguren. Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> geht über denselben Knopf: Raster, Wände, Türen und Lichter kommen dann fertig mit. Karten, die Claude für dich gebaut hat, stehen in der Desktop-App darunter unter <span class="ui">Von Claude</span>; Karten, die Claude direkt für diese Kampagne gebaut hat, kommen von selbst. <span class="ui">An Claude</span> neben einer Karte gibt sie Claude zum Überarbeiten — siehe <a href="#dnd-claude">Mit Claude erstellen</a>.</li>
     <li><b>Aktivieren.</b> Die aktive Karte ist die, auf der gespielt wird — sie erscheint bei allen.</li>
     <li><b>Sichtbar machen.</b> Zusätzlich kannst du einzelne Karten für die Spieler freigeben. Sie bekommen dann oben eine Auswahl und dürfen selbst zwischen den freigegebenen Karten blättern; die aktive ist mit <span class="ui">● aktiv</span> markiert.</li>
     <li><b>Geteilte Karten.</b> Im selben Panel kannst du die aktive Karte unter einem Namen hochladen und Karten anderer Spielleiter als eigene Kopie in deine Kampagne laden.</li>
@@ -894,7 +894,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Alles fertig eingestellt:</b> Eine <span class="term" data-def="Austauschformat vieler Karten-Generatoren (.uvtt / .dd2vtt). Es enthält neben dem Bild bereits Raster, Wände, Türen und Lichter.">Universal-VTT-Datei</span> bringt Raster, Wände, Türen und Lichter gleich mit. Damit sie genau sitzt, muss das Bild exakt Felder&nbsp;breit × Pixel&nbsp;pro&nbsp;Feld groß sein; das Raster beginnt oben links in der Bildecke. Wände und Türen werden in Feld-Koordinaten angegeben, Lichter mit ihrer Reichweite in Feldern.</li>
     <li><b>Mit mehreren Stockwerken:</b> Eine NerdShelf-Kartendatei kann zusätzlich mehrere Ebenen mit eigenen Bildern, Fenster, Gelände, Treppen, Leitern und Portale sowie die Licht- und Nebel-Einstellungen enthalten. Alle Positionen stehen darin in Feldern, das Raster ergibt sich aus der Feldzahl. Die Formatbeschreibung mit Vorlage und einem Hilfsskript, das auch Universal-VTT-Dateien und Foundry-Szenen umwandelt, liegt im Quellcode-Repository von NerdShelf im Ordner „kartenformat“.</li>
   </ul>
-  <div class="note tip">Nach dem Import einer Kartendatei meldet der Spieltisch, wie viele Ebenen, Wände, Lichter und Übergänge angelegt wurden. Passt etwas nicht ganz, etwa ein Bild, dessen Seitenverhältnis nicht zur Feldzahl passt, steht der Hinweis darunter. Die Karte wird trotzdem angelegt.</div>
+  <div class="note tip">Nach dem Import einer Kartendatei meldet der Spieltisch, wie viele Ebenen, Wände, Lichter, Übergänge und Figuren angelegt wurden. Passt etwas nicht ganz, steht der Hinweis darunter, etwa ein Bild, dessen Seitenverhältnis nicht zur Feldzahl passt, eine Wand, die knapp neben der nächsten aufhört (dort fallen Licht und Sicht durch), oder ein Licht, das in einer Wand sitzt. Die Karte wird trotzdem angelegt.</div>
 
   <h3>Wände, Türen und Fenster</h3>
   <p>Werkzeug <span class="ui">🧱 Wände</span>: klicken setzt Eckpunkte, die Wand wächst als zusammenhängender Zug weiter. <kbd>Esc</kbd>, <kbd>Enter</kbd> oder ein Rechtsklick beendet den Zug, <kbd>Strg</kbd> platziert frei ohne Einrasten. Klickst du beim Zeichnen mitten auf eine bestehende Wand, wird sie dort geteilt und dein Zug dockt an — beide Teile behalten alle Eigenschaften der Wand.</p>
@@ -990,8 +990,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Reiter</th><th>Filter</th><th>Klick auf eine Zeile</th></tr></thead>
     <tbody>
-      <tr><td class="k"><span class="ui">Monster</span></td><td>CR von–bis, Typ, Größe, Umgebung</td><td>Statblock. <span class="ui">Auf die Karte setzen</span>, dann auf ein Feld klicken — oder die Zeile gleich auf die Karte ziehen.</td></tr>
-      <tr><td class="k"><span class="ui">Items</span></td><td>Art, Seltenheit, Magisch, Attunement</td><td>Item-Karte wie im Spiel. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
+      <tr><td class="k"><span class="ui">Monster</span></td><td>CR von–bis, Typ, Größe, Umgebung</td><td>Statblock, bei Homebrew-NPCs mit Porträt. <span class="ui">Auf die Karte setzen</span>, dann auf ein Feld klicken — oder die Zeile gleich auf die Karte ziehen.</td></tr>
+      <tr><td class="k"><span class="ui">Items</span></td><td>Art, Seltenheit, Magisch, Attunement</td><td>Item-Karte wie im Spiel, mit Bild, wenn das Item eins hat. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
       <tr><td class="k"><span class="ui">Spells</span></td><td>Grad, Schule, Klasse, Konzentration, Ritual</td><td>Zauberbeschreibung. Charakter wählen und <span class="ui">Geben</span>.</td></tr>
       <tr><td class="k"><span class="ui">Handouts</span></td><td>Kategorie, Sprache, Noch nicht gezeigt</td><td>Text und Bild. <span class="ui">Zeigen</span> blendet es bei allen ein, <span class="ui">Ins Journal</span> legt es still ab, <span class="ui">Groß ansehen</span> öffnet es nur für dich.</td></tr>
       <tr><td class="k"><span class="ui">Regeln</span></td><td>—</td><td>Der Regeltext zu Zuständen, Aktionen im Kampf, Varianten und Krankheiten.</td></tr>
@@ -1044,7 +1044,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <h3>Gegenstände und Hinweise der Spielleitung</h3>
   <ul>
-    <li><b>Gegenstand nehmen:</b> Zeigt die Spielleitung einen Gegenstand, erscheint eine Karte mit Namen und Beschreibung. <span class="ui">Nehmen</span> meldet, dass du ihn willst; bekommst du ihn, liegt er sofort in deinem Inventar. Ist es ein Einzelstück, bekommt ihn, wer zuerst nimmt. <span class="ui">Liegen lassen</span> schließt die Karte.</li>
+    <li><b>Gegenstand nehmen:</b> Zeigt die Spielleitung einen Gegenstand, erscheint eine Karte mit Namen, Beschreibung und, falls vorhanden, einem Bild. <span class="ui">Nehmen</span> meldet, dass du ihn willst; bekommst du ihn, liegt er sofort in deinem Inventar. Ist es ein Einzelstück, bekommt ihn, wer zuerst nimmt. <span class="ui">Liegen lassen</span> schließt die Karte.</li>
     <li><b>Stecknadeln:</b> Manche Stellen der Karte tragen eine Stecknadel, etwa ein Schild. Ein Klick darauf zeigt den Text.</li>
   </ul>
 
@@ -1147,7 +1147,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Art</th><th>Wo es danach auftaucht</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Items</b></td><td>Waffen, Rüstung, magische Gegenstände — in den Item-Auswahllisten und im Inventar.</td></tr>
+      <tr><td class="k"><b>Items</b></td><td>Waffen, Rüstung, magische Gegenstände, auf Wunsch mit Bild — in den Item-Auswahllisten und im Inventar.</td></tr>
       <tr><td class="k"><b>Spells</b></td><td>Zauber aller Grade — in den Zauber-Auswahllisten der zugewiesenen Klassen.</td></tr>
       <tr><td class="k"><b>Spell-Listen</b></td><td>Zauber-Sammlungen, die die wählbaren Zauber erweitern: Wer vorbereitet, sieht sie beim Vorbereiten, wer lernt, kann sie beim Erstellen und Aufstieg lernen. Direkt einem Charakter zugeordnet oder an ein Volk, einen Hintergrund, eine Klasse, eine Subklasse, ein Feature, ein Talent, ein optionales Feature oder ein Item gehängt (Items wirken, solange sie ausgerüstet sind).</td></tr>
       <tr><td class="k"><b>Backgrounds</b></td><td>Hintergründe samt Fertigkeiten, Werkzeugen und Sprachen.</td></tr>
@@ -1206,9 +1206,25 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Kreaturen für den Spieltisch</h3>
   <ul>
     <li><b>Würfelbare Angriffe:</b> Schreib Aktionen wie in offiziellen Statblöcken, etwa <span class="mono">Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.</span> Beim Speichern erkennt das Programm Trefferbonus, Schaden, DC und Aufladung; im Spieltisch würfelst du sie dann per Klick wie bei mitgelieferten Monstern. Deutsche Texte („+4 zum Treffen … Treffer: 5 (1W6 + 2) Hiebschaden“, „SG 13“) gehen ebenso. Dasselbe gilt für Schaden in Zauberbeschreibungen.</li>
-    <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert). <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
+    <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert); <span class="ui">Bild erzeugen…</span> macht dir eins (siehe unten). Das Bild ist zugleich das Porträt im Statblock und im Kompendium. <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
     <li>Was das Formular nicht kennt — Zauberblöcke, bedingte Resistenzen, mehrere AC-Werte —, bleibt beim Speichern erhalten, solange du den jeweiligen Bereich nicht änderst. Das gilt in allen Editoren: Felder, die du nicht anfasst, bleiben genau wie vorher.</li>
   </ul>
+
+  <h3>Bilder erzeugen</h3>
+  <p>NSCs und Monster, Items und Handouts können ein Bild haben: das Porträt einer Kreatur, wie ein Gegenstand aussieht, die Zeichnung auf einem Brief. Hast du keins, macht NerdShelf dir eins.</p>
+  <ol class="steps">
+    <li>Im Editor im Bereich mit dem Bild (bei Kreaturen <b>Spieltisch</b>, bei Items und Handouts <b>Bild</b>) auf <span class="ui">Bild erzeugen…</span> klicken.</li>
+    <li>Beschreiben, was zu sehen sein soll: Aussehen, Kleidung, Material, Stimmung. Auf Englisch klappt es am besten; Namen und Schrift lässt du weg, die kann der Bilddienst nicht. Unter <span class="ui">Bildstil</span> kannst du einen eigenen Stil eintragen, der für die nächsten Bilder gespeichert bleibt.</li>
+    <li><span class="ui">Erzeugen</span>. Gefällt dir das Bild nicht, <span class="ui">Noch einmal</span>; sonst <span class="ui">Übernehmen</span>.</li>
+  </ol>
+  <p>Mit <span class="ui">Bild wählen…</span> nimmst du stattdessen ein eigenes Bild, <span class="ui">Entfernen</span> nimmt es wieder weg. Das Item-Bild erscheint in der Vorschau, auf der Karte <span class="ui">Nehmen</span> im Spieltisch und im Inventar.</p>
+  <div class="note"><span class="lbl">Bilddienst</span>
+    <p>Die Bilder kommen vom freien Bilddienst Pollinations. Ohne Konto ist er kostenlos, schafft aber nur etwa ein Bild pro Minute und setzt ein kleines Logo in die Ecke. Mit einem eigenen Schlüssel werden die Bilder schneller, besser und kommen ohne Logo:</p>
+    <ol class="steps">
+      <li>Auf <b>enter.pollinations.ai</b> ein kostenloses Konto anlegen und dort einen geheimen Schlüssel erstellen. Er beginnt mit <span class="mono">sk_</span>.</li>
+      <li>In NerdShelf unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> <span class="mono">›</span> <b>Bilddienst</b> einfügen und <span class="ui">Speichern</span>.</li>
+    </ol>
+    <p>Mit Schlüssel verbraucht jedes Bild ein wenig Guthaben des Kontos (etwa 0,2 Cent). Ist das Guthaben aufgebraucht oder der Schlüssel falsch, steht das im Fenster von <span class="ui">Bild erzeugen…</span>; ohne Schlüssel (Feld leeren, <span class="ui">Entfernen</span>) geht es kostenlos weiter. Bilder für Claude erzeugt NerdShelf in dem Fall von selbst ohne Schlüssel weiter und zeigt den Hinweis in den Einstellungen. Der Schlüssel bleibt auf diesem Gerät und geht nur an den Bilddienst.</p></div>
 
   <h3>Importieren und umwandeln</h3>
   <p><span class="ui">Importieren</span> öffnet ein Fenster, das fertiges Homebrew aus verschiedenen Quellen übernimmt. Was du darüber holst, verhält sich wie mitgelieferte Daten: Angriffe, Schaden, Rettungswürfe und Zauberschaden sind im Spieltisch würfelbar. Dasselbe Fenster öffnet im Spieltisch <span class="ui">Homebrew importieren</span> im Panel <span class="ui">🐉 Kompendium</span>.</p>
@@ -1287,12 +1303,13 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Abenteuer planen</b></td><td>Ihr baut das Abenteuer im Gespräch: Claude schlägt vor, zeigt Lücken auf und hält alles in einer <span class="term">Abenteuer-Bibel</span> fest — Welt, Story, Orte, NPCs, Gegenstände, Geheimnisse. Daraus entsteht am Ende alles zusammenpassend auf einmal oder Stück für Stück.</td></tr>
       <tr><td class="k"><b>Abenteuer fortsetzen</b></td><td>In einem neuen Chat den Namen des Abenteuers nennen. Claude liest die Bibel und macht dort weiter. Mehrere Abenteuer nebeneinander gehen.</td></tr>
       <tr><td class="k"><b>Einzelnes Homebrew</b></td><td>„Mach mir einen Dolch, der …“ — Claude baut genau diesen Eintrag als <a href="#dnd-homebrew">Homebrew-Datei</a>. Geht für alles, was es im Homebrew gibt: NPCs, Monster, Items, Zauber, Klassen, Handouts und mehr.</td></tr>
-      <tr><td class="k"><b>Karte bauen</b></td><td>Beschreib die Karte. Claude zeichnet sie und richtet Ebenen, Wände, Türen, Fenster, Lichter, Treppen und auf Wunsch <a href="#dnd-vtt-marker">DM-Marker</a> ein. Dafür braucht Claude die Code-Ausführung, die du in den Einstellungen von Claude einschaltest.</td></tr>
+      <tr><td class="k"><b>Karte bauen</b></td><td>Beschreib die Karte. Claude zeichnet sie und richtet Ebenen, Wände, Türen, Fenster, Lichter, Treppen und auf Wunsch <a href="#dnd-vtt-marker">DM-Marker</a> ein. Willst du, stellt Claude NPCs und Monster gleich auf („stell die Wachen schon ans Tor, versteckt“); Spielerfiguren setzt du selbst. Dafür braucht Claude die Code-Ausführung, die du in den Einstellungen von Claude einschaltest.</td></tr>
       <tr><td class="k"><b>Eigenes Kartenbild</b></td><td>Bild mit <span class="ui">Bilder-Ordner</span> in den Ordner legen und Claude sagen, welches. Claude sieht es sich an und richtet Raster, Wände, Türen und Licht dazu ein — das geht auch ohne Code-Ausführung.</td></tr>
       <tr><td class="k"><b>Umwandeln</b></td><td>Statblock-Text, Foundry- oder Universal-VTT-Daten einfügen; Claude macht NerdShelf-Dateien daraus.</td></tr>
       <tr><td class="k"><b>In einer Kampagne arbeiten</b></td><td>„Was weißt du über meine Kampagne …?“ — Claude liest die Kampagnen, die du leitest: Spieler, Charaktere mit Klasse, Stufe, HP und AC, Karten mit Ebenen und Markern. Karten und Homebrew baut Claude dann passend zur Gruppe und schickt sie direkt in diese Kampagne.</td></tr>
       <tr><td class="k"><b>Kampagne anlegen</b></td><td>„Leg eine Kampagne ‚Der alte Laden‘ an“ — die Kampagne erscheint unter <a href="#dnd-campaigns">Campaigns</a>, du bist die Spielleitung.</td></tr>
       <tr><td class="k"><b>Karte ändern</b></td><td>„Bau in der Taverne einen Keller ein“ — Claude holt die vorhandene Karte, ändert sie und schickt sie zurück. Siehe unten.</td></tr>
+      <tr><td class="k"><b>Bilder</b></td><td>Porträts für NSCs und Monster, Bilder für Gegenstände und Handouts bestellt Claude von selbst mit, wenn es sie baut. Ein Bild nachträglich oder neu: „Mach Grimm ein neues Porträt, älter und mit Augenklappe.“ Siehe unten.</td></tr>
     </tbody>
   </table></div>
   <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span>, <span class="ui">Umwandeln</span>, <span class="ui">In Kampagne arbeiten</span> und <span class="ui">Karte ändern</span>.</p>
@@ -1304,13 +1321,24 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Karten:</b> übernimmt die Spielleitung im Spieltisch im Panel <span class="ui">🗺 Karten</span> unter <span class="ui">Von Claude</span> mit <span class="ui">Importieren</span> — samt Ebenen, Wänden, Lichtern und DM-Markern.</li>
     <li><b>Für eine deiner Kampagnen:</b> Homebrew landet sofort in deinem Homebrew, sobald NerdShelf läuft. Karten kommen von selbst in die Kampagne, sobald ihr Spieltisch offen ist; ist er zu, steht im Hinweis <span class="ui">Spieltisch öffnen</span>. Claude erfährt jeweils, ob alles geklappt hat.</li>
     <li>Übernommenes räumt NerdShelf selbst beiseite. <span class="ui">Ausblenden</span> blendet nur den Hinweis aus; die Dateien bleiben im Homebrew und im Spieltisch abrufbar.</li>
+    <li><b>Als Download:</b> Sehr große Karten, die Claude in seiner Code-Umgebung zeichnet, bekommst du in Claude als Datei zum Herunterladen, ebenso alles aus Claude im Browser oder am Handy. Lädst du sie am Rechner herunter, holt NerdShelf neue Karten- und Homebrew-Dateien selbst aus dem Download-Ordner und behandelt sie wie geschickte (unten rechts: <span class="ui">Aus dem Download-Ordner übernommen</span>). Die Datei im Download-Ordner bleibt liegen. Ein- und ausschalten unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> <span class="mono">›</span> <b>Claude</b>; sobald die Erweiterung verbunden ist, ist es an.</li>
+  </ul>
+
+  <h3>Bilder von Claude</h3>
+  <p>Claude beschreibt die Bilder, NerdShelf erzeugt sie über den <a href="#dnd-homebrew">Bilddienst</a> und gibt sie Claude zurück. Dafür musst du nichts tun, nur NerdShelf offen lassen.</p>
+  <ul>
+    <li>Unten rechts steht, solange NerdShelf Bilder macht, <span class="ui">Erzeuge Bilder für Claude</span> mit der Zahl der offenen Bilder und der Wartezeit bis zum nächsten.</li>
+    <li>Ohne eigenen Schlüssel dauert ein Bild etwa eine Minute; zehn NSCs brauchen also rund zehn Minuten. Claude wartet nicht darauf, sondern arbeitet weiter und schickt die Dateien schon los.</li>
+    <li>Dateien, deren Bilder noch entstehen, warten im Eingang (<span class="ui">Bilder in Arbeit</span>) und werden übernommen, sobald alle fertig sind. Importierst du vorher von Hand, kommen die Einträge ohne die fehlenden Bilder.</li>
+    <li>Schließt du NerdShelf zwischendurch, macht es beim nächsten Start dort weiter.</li>
+    <li>Fertige Bilder liegen im Arbeitsordner unter <b>Bilder</b>. Claude kann sie sich ansehen und ein misslungenes neu bestellen.</li>
   </ul>
 
   <h3>Eine vorhandene Karte ändern</h3>
   <ol class="steps">
     <li>Im Spieltisch das Panel <span class="ui">🗺 Karten</span> öffnen und neben der Karte auf <span class="ui">An Claude</span> klicken. NerdShelf legt die Karte samt Vorschaubildern für Claude bereit und kopiert einen fertigen Auftrag.</li>
     <li>In Claude einfügen und dazuschreiben, was sich ändern soll. Du kannst Claude auch einfach sagen, welche Karte welcher Kampagne es holen soll.</li>
-    <li>Claude schickt die geänderte Karte zurück. Bei offenem Spieltisch ersetzt sie die alte sofort: Ebenen, Wände, Türen, Lichter, Gelände, Treppen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben.</li>
+    <li>Claude schickt die geänderte Karte zurück. Bei offenem Spieltisch ersetzt sie die alte sofort: Ebenen, Wände, Türen, Lichter, Gelände, Treppen und Marker kommen neu; Tokens, aufgedeckter Nebel und Journal bleiben. Figuren, die Claude neu aufgestellt hat, kommen dazu; solche, die schon auf der Karte stehen, bleiben, wo ihr sie hingezogen habt.</li>
   </ol>
   <div class="note"><span class="lbl">Sicherung</span>
     <p>Vor jedem Ersetzen speichert NerdShelf den alten Stand der Karte im Arbeitsordner unter <b>Kampagnen</b> <span class="mono">›</span> <i>Name der Kampagne</i> <span class="mono">›</span> <b>frueher</b>. Mit <span class="ui">+ Kartendatei</span> holst du ihn bei Bedarf zurück; der Import fragt dann, ob er die Karte ersetzen oder als neue anlegen soll.</p></div>
@@ -1321,7 +1349,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <thead><tr><th>Ordner</th><th>Was drin liegt</th></tr></thead>
     <tbody>
       <tr><td class="k"><b>Abenteuer</b></td><td>Eine Bibel pro Abenteuer. Die letzten 20 Stände liegen als Sicherung im Unterordner „frueher“.</td></tr>
-      <tr><td class="k"><b>Bilder</b></td><td>Deine eigenen Kartenbilder für Claude.</td></tr>
+      <tr><td class="k"><b>Bilder</b></td><td>Deine eigenen Kartenbilder für Claude und die Bilder, die NerdShelf für Claude erzeugt hat.</td></tr>
       <tr><td class="k"><b>Eingang</b></td><td>Was Claude geschickt hat. Übernommene Dateien wandern nach „erledigt“, solche mit Fehlern nach „fehler“.</td></tr>
       <tr><td class="k"><b>Kampagnen</b></td><td>Was Claude über deine Kampagnen wissen darf, Karten, die du mit <span class="ui">An Claude</span> bereitgelegt hast, und die Sicherungen ersetzter Karten. NerdShelf hält den Ordner selbst aktuell.</td></tr>
       <tr><td class="k"><b>Anfragen</b></td><td>Fragen, die Claude an das laufende NerdShelf stellt, etwa „Kampagne anlegen“. Räumt sich selbst auf.</td></tr>
@@ -1330,7 +1358,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </table></div>
 
   <div class="note"><span class="lbl">Gut zu wissen</span>
-    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist.</p>
+    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist; Bilder erzeugt sie, solange sie läuft.</p>
     <p>Verbinden geht nur aus der Desktop-App. In der Web-Version gibt es an derselben Stelle einen Download der Erweiterung: Sie bringt den Stand dieser Version mit, aktualisiert sich aber nicht selbst, und was Claude schickt, importierst du von Hand aus dem Eingang-Ordner. Für das Handy gibt es Claude Desktop nicht.</p></div>
 </section>
 <section id="mtg" data-c="mtg">

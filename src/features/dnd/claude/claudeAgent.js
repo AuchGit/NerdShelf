@@ -5,7 +5,9 @@
 //  • hält Kampagnen\kampagnen.json aktuell: Kampagnen, die man selbst leitet,
 //    mit Spielern, Charakteren (Klasse, Stufe, HP, AC) und Karten
 //  • übernimmt Homebrew-Dateien, die Claude für eine eigene Kampagne geschickt
-//    hat (Feld „ziel"), ohne Rückfrage ins eigene Homebrew.
+//    hat (Feld „ziel"), ohne Rückfrage ins eigene Homebrew — wenn nötig, erst
+//    nachdem die bestellten Bilder fertig sind
+//  • „bilder": Bilder für Claude erzeugen (shared/claude/claudeImages.js)
 // Karten mit Ziel übernimmt der Spieltisch selbst (dort lebt der Kartenzustand).
 import { supabase } from '../character-builder/lib/supabase'
 import { createCampaign, updateCampaign } from '../character-builder/lib/campaigns'
@@ -17,8 +19,9 @@ import { levelGeometry, mapLevels } from '../vtt/lib/nsMapExport'
 import { exportMapForClaude, MIRROR_EVENT } from '../vtt/lib/claudeMaps'
 import {
   CLAUDE_RESULT_EVENT, claudeAvailable, claudeAnswer, claudeRequests, claudeStatus, claudeWrite, getClaudeAppState, markClaudeInboxDone,
-  onClaudeChanged, readClaudeInbox, setClaudeAppState, subscribeClaudeInbox,
+  onClaudeChanged, onClaudeDownloads, readClaudeInbox, setClaudeAppState, subscribeClaudeInbox,
 } from '../../../shared/claude/claudeBridge'
+import { queueClaudeImages, startClaudeImages, subscribeClaudeImages, waitsForImages } from '../../../shared/claude/claudeImages'
 
 let started = false
 let userId = null
@@ -31,7 +34,11 @@ export function startClaudeAgent() {
   supabase.auth.onAuthStateChange((_event, session) => onAuth(session))
   onClaudeChanged(() => { processRequests(); if (!linked) scheduleMirror() })
   subscribeClaudeInbox(handleInbox)
+  // Bild fertig oder gescheitert: wartende Dateien noch einmal ansehen.
+  subscribeClaudeImages(() => handleInbox(lastInbox))
+  onClaudeDownloads((names) => names.length && tellUi({ text: `Aus dem Download-Ordner übernommen: ${names.join(', ')}.` }))
   window.addEventListener(MIRROR_EVENT, scheduleMirror)
+  startClaudeImages()
   processRequests()
 }
 
@@ -224,7 +231,9 @@ async function handleRequest({ id, body }) {
   try { req = JSON.parse(body) } catch { return claudeAnswer(id, { ok: false, fehler: 'Anfrage nicht lesbar.' }).catch(() => {}) }
   let res
   try {
-    if (!userId) res = { ok: false, fehler: 'In NerdShelf ist niemand angemeldet. Bitte in NerdShelf anmelden und es dann noch einmal versuchen.' }
+    // Bilder brauchen kein Konto.
+    if (req.art === 'bilder') res = await queueClaudeImages(req)
+    else if (!userId) res = { ok: false, fehler: 'In NerdShelf ist niemand angemeldet. Bitte in NerdShelf anmelden und es dann noch einmal versuchen.' }
     else if (req.art === 'kampagnen') res = { ok: true, ...(await buildMirror()) }
     else if (req.art === 'kampagne_anlegen') res = await createOrUpdateCampaign(req)
     else if (req.art === 'karte_holen') res = await mapForClaude(req)
@@ -239,13 +248,14 @@ async function handleRequest({ id, body }) {
 // ── Homebrew mit Kampagnen-Ziel ─────────────────────────────────────
 
 const handledBrews = new Set()
+let lastInbox = []
 async function handleInbox(list) {
+  lastInbox = list
   if (!userId) return
-  const fresh = list.filter((f) => /\.nsbrew$/i.test(f.name) && f.ziel?.kampagne && !handledBrews.has(`${f.name}|${f.modified}`))
-  for (const f of fresh) {
-    handledBrews.add(`${f.name}|${f.modified}`)
-    await importBrew(f)
-  }
+  const fresh = list.filter((f) => /\.nsbrew$/i.test(f.name) && f.ziel?.kampagne && !handledBrews.has(`${f.name}|${f.modified}`) && !waitsForImages(f))
+  // Erst alle vormerken: ein zweiter Aufruf währenddessen nimmt sie nicht noch einmal.
+  for (const f of fresh) handledBrews.add(`${f.name}|${f.modified}`)
+  for (const f of fresh) await importBrew(f)
 }
 
 async function importBrew(f) {

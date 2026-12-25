@@ -1,8 +1,11 @@
 // Einstellungen → DnD → Claude: Erweiterung für Claude Desktop installieren,
-// Stand der Verbindung, Arbeitsordner öffnen.
+// Stand der Verbindung, Arbeitsordner öffnen, Dateien aus dem Download-Ordner
+// abholen (für Claude im Browser oder am Handy).
 import { useEffect, useState } from 'react'
 import { Button } from '../ui'
-import { CLAUDE_ASSETS, claudeAvailable, claudeStatus, installClaudeExtension, openClaudeFolder, syncClaudeKit } from './claudeBridge'
+import {
+  CLAUDE_ASSETS, claudeAvailable, claudeDownloads, claudeStatus, installClaudeExtension, openClaudeFolder, syncClaudeKit,
+} from './claudeBridge'
 
 const fmt = (iso) => {
   try { return new Date(iso).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }) } catch { return iso }
@@ -14,6 +17,7 @@ export default function ClaudeSettings() {
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [downloads, setDownloads] = useState(null)
 
   // Stand laden — und wieder, wenn das Fenster den Fokus zurückbekommt
   // (nach der Installation startet Claude Desktop die Erweiterung).
@@ -25,6 +29,7 @@ export default function ClaudeSettings() {
       (e) => { if (alive) setMsg({ type: 'error', text: String(e?.message || e) }) },
     )
     load()
+    claudeDownloads().then((d) => { if (alive) setDownloads(d) }, () => {})
     window.addEventListener('focus', load)
     return () => { alive = false; window.removeEventListener('focus', load) }
   }, [desktop])
@@ -41,6 +46,8 @@ export default function ClaudeSettings() {
       setMsg({ type: 'error', text: `Konnte die Erweiterung nicht öffnen: ${e?.message || e}` })
     } finally { setBusy(false) }
   }
+
+  const toggleDownloads = (an) => claudeDownloads(an).then(setDownloads, (e) => setMsg({ type: 'error', text: String(e?.message || e) }))
 
   if (!desktop) {
     return (
@@ -85,6 +92,16 @@ export default function ClaudeSettings() {
           Bilder-Ordner
         </Button>
       </div>
+      {downloads && (
+        <label style={S.check}>
+          <input type="checkbox" checked={downloads.an} onChange={(e) => toggleDownloads(e.target.checked)} />
+          <span>
+            Neue Karten und Homebrew aus dem Download-Ordner übernehmen — für Dateien, die du dir von Claude im Browser oder am
+            Handy herunterlädst (.nsmap, .nsbrew). Sie landen im Eingang wie Dateien aus Claude Desktop; die Datei im
+            Download-Ordner bleibt liegen.
+          </span>
+        </label>
+      )}
       {msg && <div style={{ ...S.small, color: msg.type === 'error' ? 'var(--color-danger)' : 'var(--color-text-muted)', wordBreak: 'break-word' }}>{msg.text}</div>}
     </div>
   )
@@ -94,4 +111,5 @@ const S = {
   text: { fontSize: 'var(--fs-xs)', color: 'var(--color-text-muted)', lineHeight: 1.5 },
   status: { padding: '8px 12px', borderRadius: 'var(--radius-md)', background: 'var(--color-bg-sunken)', border: '1px solid var(--color-border)', fontSize: 'var(--fs-sm)' },
   small: { fontSize: 'var(--fs-xs)', color: 'var(--color-text-muted)', marginTop: 4, wordBreak: 'break-all' },
+  check: { display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 'var(--fs-xs)', color: 'var(--color-text-muted)', lineHeight: 1.5, cursor: 'pointer' },
 }

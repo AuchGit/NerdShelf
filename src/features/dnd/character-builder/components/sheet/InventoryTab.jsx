@@ -256,6 +256,7 @@ export default function InventoryTab({ character, updateCharacter, applyCharacte
       isArmor: !!meta.isArmor || !!entry.isArmor,
       isShield: String(entry.type || '').split('|')[0] === 'S',
       isContainer: isContainerItem(entry),
+      ...(entry.imageUrl ? { imageUrl: entry.imageUrl } : {}),
       // 5.5e weapon mastery — empty array on 5e weapons (the data
       // doesn't carry the field there). Surfaced on the inventory row
       // + attack table so the player sees which mastery they get from
@@ -733,6 +734,9 @@ function ItemRow({ item, moveOptions, onMove, onPatch, onEdit, onRemove, onReord
               />
             )}
           </div>
+          {item.imageUrl && (
+            <img src={item.imageUrl} alt="" style={{ display: 'block', width: 120, height: 120, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)', marginBottom: 8 }} />
+          )}
           {item.properties?.length > 0 && (
             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: 8 }}>
               {item.properties.map((p, i) => <span key={i} style={S.itemTag}>{p}</span>)}

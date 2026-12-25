@@ -23,6 +23,7 @@ import {
   getAllPillColors, setPillColor, resetPillColors,
 } from '../../features/dnd/character-builder/lib/pillColors';
 import ClaudeSettings from '../../shared/claude/ClaudeSettings';
+import ImageServiceSettings from '../../shared/images/ImageServiceSettings';
 
 const TABS = [
   { id: 'general', label: 'General' },
@@ -397,6 +398,11 @@ function DndSettings() {
       {/* ── Claude Desktop: Werkstatt für Abenteuer, Karten, Homebrew ── */}
       <Field label="Claude">
         <ClaudeSettings />
+      </Field>
+
+      {/* ── Bilddienst: Porträts, Gegenstände, Handouts (Schlüssel pro Gerät) ── */}
+      <Field label="Bilddienst">
+        <ImageServiceSettings />
       </Field>
 
       {/* ── Spielleiter — session overview defaults ───────────────────── */}

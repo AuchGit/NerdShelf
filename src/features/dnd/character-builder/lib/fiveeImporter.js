@@ -234,6 +234,8 @@ export function applyImport(applyCharacter, { type, entry, crossEdition, foundEd
       // Wondrous-Flag mitnehmen — entscheidet datadriven über
       // Wondrous-vs-Loot-Kategorie in der InventoryTab.
       wondrous:           !!it.wondrous,
+      // Bild aus dem Homebrew (Inventar-Detail, Item-Karte im Spieltisch).
+      ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}),
       source: it.source || source.toUpperCase(),
       ...meta,
     }

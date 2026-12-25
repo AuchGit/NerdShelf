@@ -14,7 +14,9 @@
 //   }
 //
 // NerdShelf-Zusätze (5etools ignoriert sie):
-//   monster.token        Bild als data:-URL (wird beim Import hochgeladen) oder https-URL
+//   monster.token        Bild als data:-URL (wird beim Import hochgeladen) oder https-URL;
+//                        dient als Token und als Porträt
+//   item.image           Bild des Gegenstands, wie monster.token
 //   monster.disposition  'hostile' | 'neutral' | 'friendly' → Token-Farbe beim Setzen
 //   *.spellLists         Namen von Spell-Listen, die der Eintrag freischaltet
 //   spellList            { name, spells: [Zaubernamen], classes? }
@@ -169,11 +171,7 @@ export function parseHomebrewFile(data) {
 
 // NerdShelf-Zusätze am Monster prüfen und in die gespeicherte Form bringen.
 function normalizeCreatureExtras(entry, where, warnings) {
-  if (entry.token != null) {
-    const t = str(entry.token)
-    if (/^data:image\//i.test(t) || /^https?:\/\//i.test(t)) entry.token = t
-    else { warnings.push(`${where}: token muss eine data:image-URL oder https-Adresse sein — ignoriert.`); delete entry.token }
-  }
+  imageField(entry, 'token', where, warnings)
   if (entry.disposition != null) {
     const d = str(entry.disposition).toLowerCase()
     if (DISPOSITION_IDS.includes(d)) entry.disposition = d
@@ -199,8 +197,24 @@ const featureList = (list) => (Array.isArray(list) ? list : [])
   .map((f) => ({ ...f, name: str(f.name), level: toInt(f.level, 1), entries: Array.isArray(f.entries) ? f.entries : (f.entries ? [f.entries] : []) }))
 const LANGUAGE_IDS = INGAME_LANGUAGES.map((l) => l.id)
 
+// data:image- oder https-Bild in e[key] behalten, sonst mit Hinweis weg.
+function imageField(e, key, where, warnings) {
+  if (e[key] == null) return
+  const t = str(e[key])
+  if (/^data:image\//i.test(t) || /^https?:\/\//i.test(t)) e[key] = t
+  else {
+    warnings.push(/^bild:/i.test(t)
+      ? `${where}: ${key} „${t}" — das Bild fehlt (noch). Ohne Bild übernommen.`
+      : `${where}: ${key} muss eine data:image-URL oder https-Adresse sein — ignoriert.`)
+    delete e[key]
+  }
+}
+
 // Prüfen und in die gespeicherte Form bringen; false = Eintrag überspringen.
 const NORMALIZE = {
+  items(e, where, warnings) {
+    imageField(e, 'image', where, warnings)
+  },
   classes(e) {
     if (typeof e.hd === 'number') e.hd = { faces: e.hd }
     e.classFeatures = featureList(e.classFeatures)
@@ -235,11 +249,7 @@ const NORMALIZE = {
     if (e.body != null && typeof e.body !== 'string') {
       e.body = Array.isArray(e.body) ? e.body.filter((x) => typeof x === 'string').join('\n\n') : ''
     }
-    if (e.image != null) {
-      const t = str(e.image)
-      if (/^data:image\//i.test(t) || /^https?:\/\//i.test(t)) e.image = t
-      else { warnings.push(`${where}: image muss eine data:image-URL oder https-Adresse sein — ignoriert.`); delete e.image }
-    }
+    imageField(e, 'image', where, warnings)
     if (e.language != null) {
       const l = normLang(e.language)
       if (!l || l === 'common') delete e.language
@@ -294,7 +304,7 @@ export function buildHomebrewFile(byKind, { name = 'Homebrew', source = null } =
         delete rest.spellListIds
         if (names.length) rest.spellLists = names
       }
-      if (kind === 'handouts' && rest.imageUrl && !rest.image) {
+      if ((kind === 'handouts' || kind === 'items') && rest.imageUrl && !rest.image) {
         rest.image = rest.imageUrl
         delete rest.imageUrl
       }
