@@ -209,9 +209,13 @@ setze `milky: true`.
   am besten der abgedunkelte Boden darunter oder einfach dunkel.
 - Das Bild ist eine Draufsicht ohne eingezeichnetes Raster (das zeichnet der
   Spieltisch). Texturen wie Holzdielen, Steinplatten, Gras oder Wasser und
-  weiche Schlagschatten machen die Karte lesbar. Helligkeit und Lichtschein
-  rechnet der Spieltisch selbst, ein dezenter Schein um Kamine oder Magie im
-  Bild schadet aber nicht.
+  klare Konturen machen die Karte lesbar.
+- Schatten und Licht gehören nicht ins Bild: keine Schlagschatten, keine
+  Schatten an Mauern, kein Lichtschein um Kamine, Lampen oder Magie, kein
+  Abdunkeln für Nacht oder Höhle. Das alles rechnet der Spieltisch aus den
+  Wänden (`worldShadow`, `heightFt`), den Lichtern und `light`; gemalt würde
+  es sich mit seinen Schatten und Lichtern beißen. Ein gleichmäßig
+  ausgeleuchtetes Bild sieht dort am besten aus.
 
 ---
 

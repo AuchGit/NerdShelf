@@ -6,14 +6,15 @@ Ebenen: Erdgeschoss (floor 0), Obergeschoss (1), Keller (-1).
 
 Zeigt:
   - Texturen: Holzdielen mit Maserung, Steinplatten, Gras, Waldboden, Erdwege,
-    Wasser mit Tiefe, Schindeln, Schlagschatten und Schatten an Waenden
+    Wasser mit Tiefe, Schindeln, Mauern mit Kontur
+  - kein Schatten und kein Licht im Bild: beides rechnet der Spieltisch aus
+    Waenden, Lichtern und den Einstellungen (worldShadow, light)
   - runde Waende aus vielen Punkten (Erker, Gewoelbekammer, Pavillon, Brunnen)
   - frei gedrehte, nicht eingerastete Dinge (Steg, Tische, Kisten, Menhire)
   - Fenster auf runden Wandstuecken (segment), Tueren nur auf geraden Stuecken
   - sichtbare Hindernisse (Level.obstacle): Buesche, Fuhrwerk, Felsen, Saeulen,
     Menhire - man sieht sie, Schatten und Sichtblock nur dahinter
-  - Tageslicht: milchige Fenster, Sonne aus NW passend zu den gemalten Schatten,
-    kurze Welt-Schatten (shadowLength)
+  - Tageslicht: milchige Fenster, Sonne aus NW, kurze Welt-Schatten (shadowLength)
   - Stile (STILE, stilisieren): standard, pergament, aquarell, duester, pixel,
     blaupause - als Nachbearbeitung jedes Ebenenbildes
   - weitere Texturen: tex_sand, tex_snow, tex_cave, tex_cobble
@@ -324,31 +325,10 @@ def ellipse_pts(c, rx, ry=None, n=40):
     return [(c[0] + rx * math.cos(2 * math.pi * i / n), c[1] + ry * math.sin(2 * math.pi * i / n)) for i in range(n)]
 
 
-class Shadows:
-    """Sammelt Umrisse und legt sie als weichen Schlagschatten (Licht von Nordwesten) aufs Bild."""
-    def __init__(self):
-        self.m = Image.new("L", (W, H), 0)
-        self.d = ImageDraw.Draw(self.m)
-
-    def poly(self, pts):
-        self.d.polygon(PP(pts), fill=255)
-
-    def ell(self, c, rx, ry=None):
-        ry = rx if ry is None else ry
-        self.d.ellipse([px(c[0] - rx), px(c[1] - ry), px(c[0] + rx), px(c[1] + ry)], fill=255)
-
-    def line(self, pts, w):
-        self.d.line(PP(pts), fill=255, width=int(px(w)), joint="curve")
-
-    def apply(self, img, off=(0.07, 0.09), blur=0.06, strength=0.45):
-        sh = Image.new("L", (W, H), 0)
-        sh.paste(self.m, (int(px(off[0])), int(px(off[1]))))
-        return darken(img, sh.filter(ImageFilter.GaussianBlur(px(blur))), strength)
-
-
 def draw_walls(img, walls, doors, windows, tex=None):
-    """walls = [(punkte, geschlossen, staerke_in_feldern)]. Malt Mauern mit Textur,
-    Schatten am Boden entlang der Waende, Tuerblaetter und Fensterglas."""
+    """walls = [(punkte, geschlossen, staerke_in_feldern)]. Malt Mauern mit Textur
+    und dunkler Kontur, Tuerblaetter und Fensterglas. Keine Schatten: die
+    rechnet der Spieltisch."""
     m = Image.new("L", (W, H), 0)
     d = ImageDraw.Draw(m)
     wmax = 0
@@ -361,7 +341,6 @@ def draw_walls(img, walls, doors, windows, tex=None):
         wmax = max(wmax, wt)
     for a, b in doors:                                        # Tueroeffnungen frei
         d.line([P(a), P(b)], fill=0, width=int(px(wmax)) + 6)
-    img = darken(img, m.filter(ImageFilter.GaussianBlur(px(0.22))), 0.5)
     paste_mask(img, m, tex or (lambda w, h: tex_flags(w, h, (128, 122, 112), 0.3, (66, 62, 58), 0.5)))
     inner = np.asarray(m.filter(ImageFilter.MinFilter(5))).astype(np.int16)
     edge = Image.fromarray((np.asarray(m).astype(np.int16) - inner).clip(0, 255).astype(np.uint8))
@@ -479,14 +458,6 @@ def blob_canopy(d, c, r, base=(46, 86, 40)):
                       fill=tuple(min(255, int(v * f)) for v in base))
 
 
-def glow(img, c, r, color, strength=0.6):
-    """Dezenter eingezeichneter Lichtschein (das echte Licht rechnet der Spieltisch)."""
-    m = Image.new("L", (W, H), 0)
-    ImageDraw.Draw(m).ellipse([px(c[0] - r), px(c[1] - r), px(c[0] + r), px(c[1] + r)], fill=int(255 * strength))
-    m = m.filter(ImageFilter.GaussianBlur(px(r) / 2))
-    img.paste(Image.new("RGB", (W, H), color), (0, 0), m)
-
-
 def wagon(img, c, angle):
     """Fuhrwerk von oben: Ladeflaeche aus Brettern, Raeder, Deichsel."""
     d = ImageDraw.Draw(img)
@@ -568,7 +539,7 @@ STILE = {
     "standard": "gezeichnet, warm, texturiert (wie die Beispiel-Taverne)",
     "pergament": "Tusche auf altem Papier, Sepia, wie eine handgezeichnete Abenteuerkarte",
     "aquarell": "weiche Farbflaechen, ausgefranste Kanten, Papierstruktur",
-    "duester": "entsaettigt, dunkel, kuehl, schmutzig (Horror, Grimdark)",
+    "duester": "entsaettigt, kuehl, schmutzig (Horror, Grimdark); dunkel wird es ueber das Licht im Spieltisch",
     "pixel": "Pixel-Art, grobe Pixel und wenige Farben",
     "blaupause": "weisse Linien auf blauem Papier, sehr uebersichtlich",
 }
@@ -612,7 +583,7 @@ def stilisieren(img, stil="standard"):
         return to_img(s * (_papier(w, h, (232, 228, 218), (250, 247, 240)) / 245))
     if stil == "duester":
         grau = lum[..., None] * 255
-        out = (grau + (a - grau) * 0.45) * 0.74
+        out = (grau + (a - grau) * 0.45) * 0.92
         out += np.array((-8, -2, 8), np.float32)
         out *= (0.82 + 0.18 * noise(w, h, px(2.5), 4))[..., None]      # Schmutz
         return to_img(out)
@@ -682,12 +653,7 @@ def ground_image():
         for _k in range(3):
             d.line([P((x, y)), (px(x) + rnd.randint(-8, 8), px(y) - rnd.randint(10, 20))],
                    fill=(132 + rnd.randint(-20, 20), 146, 62), width=2)
-    # Flaches: Steg, Brunnen, Pavillonboden (erst Schatten, dann zeichnen)
-    s = Shadows()
-    s.poly(JETTY)
-    s.ell(WELL_C, WELL_R)
-    s.ell(GAZ_C, GAZ_R + 0.15)
-    img = s.apply(img, off=(0.05, 0.07), strength=0.4)
+    # Flaches: Steg, Brunnen, Pavillonboden
     paste_poly(img, JETTY, rotated(lambda w, h: tex_planks(w, h, (140, 106, 66), 0.2, vertical=True), JETTY_ANGLE),
                outline=(70, 50, 28), ow=3)
     d = ImageDraw.Draw(img)
@@ -702,17 +668,6 @@ def ground_image():
     paste_poly(img, circle(GAZ_C, GAZ_R + 0.12, n=48), lambda w, h: tex_planks(w, h, (156, 116, 74), 0.24),
                outline=(84, 60, 34), ow=4)
     # Hohes: Saeulen, Gelaender, Buesche, Holzstapel, dann Pilze obendrauf
-    s = Shadows()
-    for p in GAZ_PILLARS:
-        s.poly(p)
-    s.line(GAZ_RAIL, 0.1)
-    for c, r in BUSHES:
-        s.ell(c, r)
-    s.d.rectangle([px(WOODPILE[0]), px(WOODPILE[1]), px(WOODPILE[2]), px(WOODPILE[3])], fill=255)
-    s.poly(WAGON)
-    for rk in ROCKS:
-        s.poly(rk)
-    img = s.apply(img, off=(0.12, 0.16), blur=0.1, strength=0.45)
     wagon(img, WAGON_C, WAGON_ANGLE)
     d = ImageDraw.Draw(img)
     for rk in ROCKS:
@@ -731,7 +686,7 @@ def ground_image():
         d.ellipse([px(x) - 8, px(y) - 8, px(x) + 8, px(y) + 8], fill=(204, 50, 46), outline=(120, 30, 26))
         d.ellipse([px(x) - 4, px(y) - 5, px(x) - 1, px(y) - 2], fill=(250, 244, 236))
         d.ellipse([px(x) + 2, px(y) - 1, px(x) + 4, px(y) + 1], fill=(250, 244, 236))
-    # Baeume ausserhalb der Lichtung, mit Schatten
+    # Baeume ausserhalb der Lichtung
     trees = []
     for _ in range(170):
         x, y = rnd.uniform(-1.5, COLS + 1.5), rnd.uniform(-1.5, ROWS + 1.5)
@@ -740,10 +695,6 @@ def ground_image():
         if 17 < x < 23 and y > 25:
             continue
         trees.append(((x, y), rnd.uniform(1.2, 2.2)))
-    s = Shadows()
-    for c, r in trees:
-        s.ell(c, r * 0.9)
-    img = s.apply(img, off=(0.45, 0.55), blur=0.35, strength=0.5)
     d = ImageDraw.Draw(img)
     for c, r in sorted(trees, key=lambda t: t[0][1]):
         blob_canopy(d, c, r, base=(40 + rnd.randint(-6, 6), 78 + rnd.randint(-10, 10), 36))
@@ -767,18 +718,7 @@ def eg_image(ground):
     d = ImageDraw.Draw(img)
     d.ellipse([px(12.9), px(11.0), px(15.5), px(12.25)], fill=(118, 46, 40), outline=(196, 160, 88), width=4)  # Teppich
     d.ellipse([px(13.2), px(11.18), px(15.2), px(12.07)], outline=(196, 160, 88), width=2)
-    # Schatten der Moebel, dann Moebel
-    s = Shadows()
-    for kind, c, sz, ang in TAPROOM_TABLES:
-        if kind == "round":
-            s.ell(c, sz)
-        else:
-            s.poly(box(c, sz[0], sz[1], ang))
-    s.ell((10.9, 14.5), 0.65)
-    s.poly(THEKE)
-    s.poly(box(*KITCHEN_TABLE))
-    s.d.rectangle([px(HERD[0]), px(HERD[1]), px(HERD[2]), px(HERD[3])], fill=255)
-    img = s.apply(img)
+    # Moebel
     d = ImageDraw.Draw(img)
     # Kamin an der Nordwand des Schankraums
     d.rectangle([px(13.2), px(10.0), px(15.2), px(10.8)], fill=(116, 110, 102), outline=(64, 60, 56), width=3)
@@ -841,7 +781,6 @@ def eg_image(ground):
     d.rectangle([px(16.6), px(6.25), px(18.6), px(6.75)], fill=(110, 74, 40), outline=(60, 40, 20), width=2)  # Bank
     crate(img, (21.9, 6.65), 0.6, 4)
     img = draw_walls(img, [(OUTER_EG, True, 0.3)] + [(w, False, 0.2) for w in EG_WALLS], EG_DOORS, EG_WINDOWS)
-    glow(img, (14.2, 10.6), 1.2, (255, 150, 60), 0.35)
     return img
 
 
@@ -858,12 +797,6 @@ def og_image(ground):
     d = ImageDraw.Draw(img)
     d.rectangle([px(16.4), px(10.9), px(27.6), px(12.1)], fill=(122, 38, 38), outline=(200, 160, 80), width=3)  # Laeufer
     d.rectangle([px(24.3), px(14.3), px(26.4), px(15.6)], fill=(60, 74, 112), outline=(190, 170, 110), width=3)
-    s = Shadows()
-    for c, w, h, a in BEDS:
-        s.poly(box(c, w, h, a))
-    s.poly(box((16.6, 14.4), 0.9, 0.9, 8))
-    s.poly(box((24.4, 17.2), 1.8, 0.7, -5))
-    img = s.apply(img)
     stairs(ImageDraw.Draw(img), *STAIRS)
     for (c, w, h, a), col in zip(BEDS, BLANKETS):
         bed(img, c, w, h, a, col)
@@ -896,12 +829,6 @@ def keller_image():
     for k in range(12):
         x, y = local(VAULT_C, k * 30, 1.15, 0)
         d.line([(px(x) - 4, px(y) - 4), (px(x) + 4, px(y) + 4)], fill=(110, 190, 190), width=2)
-    s = Shadows()
-    for st in STONES:
-        s.poly(st)
-    for c in KELLER_BARRELS:
-        s.ell(c, 0.34)
-    img = s.apply(img, off=(0.1, 0.13), strength=0.55)
     d = ImageDraw.Draw(img)
     for st, a in zip(STONES, (10, 61, 113, 164, 216, 267, 319)):
         d.polygon(PP(st), fill=(150, 150, 160), outline=(84, 84, 92))
@@ -920,7 +847,6 @@ def keller_image():
     ladder(d, LADDER)
     img = draw_walls(img, [(KELLER, True, 0.36), (VAULT, False, 0.36)], KELLER_DOORS, [],
                      tex=lambda w, h: tex_flags(w, h, (104, 98, 90), 0.28, (48, 44, 40), 0.5))
-    glow(img, VAULT_C, 1.4, (120, 220, 230), 0.25)
     return img
 
 
@@ -943,7 +869,7 @@ def build(stil="standard"):
     ground = ground_image()
     m = NsMap('Waldtaverne "Zum Moosigen Krug"', COLS, ROWS, opacity=0.18, color="#000000")
     m.settings(light="bright", roomsDark=True, fog="dynamic", lighting=True,
-               worldShadow=True, sunFrom="NW", shadowLength=15,   # NW wie die gemalten Schatten
+               worldShadow=True, sunFrom="NW", shadowLength=15,   # Schatten rechnet der Spieltisch
                contrast=0.5, softness=2)
 
     # ---- Erdgeschoss (Basis) ----
