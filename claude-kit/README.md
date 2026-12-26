@@ -26,12 +26,12 @@ umbenennen).
 | --- | --- | --- |
 | `Kit\` | App | Kit, bei jedem Start neu |
 | `Abenteuer\` | Claude / Benutzer | pro Abenteuer `bibel.md` (vorige Fassungen in `frueher\`) und `abenteuer.json`: Anzeigename und Kampagne in NerdShelf |
-| `Bilder\` | Claude, Benutzer, App | Kartenbilder; Bilder, die die App für Claude erzeugt; `.warteschlange.json` (nur die App schreibt sie) |
+| `Bilder\` | Claude, Benutzer | Kartenbilder; SVG-Bilder, die Claude zeichnet (`nerdshelf_svg_speichern`) |
 | `Eingang\` | Claude | fertige `.nsmap`/`.nsbrew`; übernommen nach `erledigt\` oder `fehler\`, dazu `<Datei>.ergebnis.json` |
 | `Kampagnen\` | App | `kampagnen.json` (Spiegel der Kampagnen, die der Benutzer leitet), pro Kampagne exportierte Karten, `vorschau\`, Sicherungen in `frueher\` |
 | `Anfragen\` | Claude, App | `<id>.json` als Frage an die laufende App, `<id>.antwort.json` als Antwort |
 | `verbindung.json` | Server | Lebenszeichen des Servers |
-| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit, ob ein Bilddienst-Schlüssel gesetzt ist, ob Karten ohne offenen Spieltisch übernommen werden (`kartenOhneSpieltisch`, falsch im LAN-Modus) |
+| `nerdshelf.json` | App | Lebenszeichen der App: läuft, angemeldet, offener Spieltisch, Zeit, ob Karten ohne offenen Spieltisch übernommen werden (`kartenOhneSpieltisch`, falsch im LAN-Modus) |
 | `downloads.json` | App | Abholen aus dem Download-Ordner: ein/aus, seit wann, schon abgeholte Dateien |
 
 - Eine Datei mit `ziel` als erstem Schlüssel gehört zu einer Kampagne. Rust
@@ -59,28 +59,22 @@ umbenennen).
   Wunsch).
 - Die App bemerkt Änderungen über einen Beobachter in `claude.rs`
   (Ereignis `claude-changed`), nicht per Abfrage aus dem Fenster.
-- **Bilder.** `nerdshelf_bilder_erzeugen` schreibt eine Anfrage `art: "bilder"`.
-  Die App (`src/shared/claude/claudeImages.js`) reiht sie ein, erzeugt die
-  Bilder nacheinander über den Bilddienst (`src/shared/images/imageGen.js`,
-  ohne Schlüssel etwa ein Bild pro 46 s) und speichert sie als JPEG in
-  `Bilder\`. Den Stand schreibt sie nach `Bilder\.warteschlange.json`; die
-  offenen Aufträge stehen ebenfalls dort, damit nach einem Neustart nichts
-  verloren geht. Der Schlüssel bleibt in der App. Die Prüfung meldet eigene
-  NSCs, Monster und Items ohne Bild als Hinweis (`missingImageHints`), damit
-  Claude die Bilder nicht aufschiebt.
-- **`bild:`-Verweise.** `nerdshelf_senden` bettet fertige Bilder ein und
-  lässt Verweise auf Bilder, die noch entstehen, als `bild:<name>.jpg` stehen.
-  Der Beobachter meldet pro Eingangsdatei die fehlenden Bilder (`bilder`);
-  die App übernimmt sie erst, wenn alle da sind. `claude_inbox_read` setzt
-  die Bilder beim Lesen als Data-URL ein.
-- **SVG-Ersatz.** Kann kein Bild erzeugt werden, zeichnet Claude ein SVG und
-  legt es mit `nerdshelf_svg_speichern` als `Bilder\<name>.svg` ab (Prüfung in
+- **Bilder.** Claude zeichnet Porträts, Gegenstände und Handouts als SVG und
+  legt sie mit `nerdshelf_svg_speichern` als `Bilder\<name>.svg` ab (Prüfung in
   `checkSvg`: viewBox, keine Skripte, kein `foreignObject`, keine Verweise
-  nach außen). Ein Verweis `bild:<name>.jpg`, dessen JPG fehlt und nicht
-  bestellt ist, nimmt das gleichnamige SVG; als Bild einer Kartenebene ist
-  SVG nicht erlaubt. Beim Import rastert die App SVG-Bilder vor dem Hochladen
-  (`src/shared/images/svgImage.js`), weil der Spieltisch SVG-Quellen in WebGL
-  nicht zuverlässig zeichnet.
+  nach außen). Die Prüfung meldet eigene NSCs, Monster und Items ohne Bild als
+  Hinweis (`missingImageHints`), damit Claude die Bilder nicht aufschiebt.
+  Eigene Bilder setzt der Benutzer im Homebrew-Editor ein; beim erneuten
+  Import bleiben sie (`keepImage` in `homebrewImport.js`, Merker `_fileImage`).
+- **`bild:`-Verweise.** `nerdshelf_senden` bettet die Bilder aus `Bilder\`
+  ein; `claude_inbox_read` tut dasselbe für Dateien im Eingang. Ein Verweis
+  auf ein fehlendes Rasterbild (`bild:<name>.jpg`) nimmt das gleichnamige SVG;
+  als Bild einer Kartenebene ist SVG nicht erlaubt. Beim Import rastert die
+  App SVG-Bilder vor dem Hochladen (`src/shared/images/svgImage.js`), weil der
+  Spieltisch SVG-Quellen in WebGL nicht zuverlässig zeichnet.
+- **Fähigkeiten.** `nerdshelf_faehigkeiten` (und die Vorlage „Was kannst du
+  alles?") liefert den Überblick aus `faehigkeiten.md` plus die Werkzeuge und
+  Vorlagen des laufenden Servers. Neue Möglichkeiten dort mit eintragen.
 - **Download-Ordner.** Ist das Abholen an (Standard, sobald die
   Erweiterung einmal lief), kopiert der Beobachter neue `.nsmap`/`.nsbrew`
   (auch `.json`/`.txt` mit passendem `format`) aus dem Download-Ordner in

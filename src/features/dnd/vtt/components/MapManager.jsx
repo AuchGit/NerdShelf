@@ -18,7 +18,6 @@ import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/m
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { persistMapDurable } from '../lib/persistMap';
 import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge';
-import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages';
 
 export default function MapManager() {
   const isDM = useIsDM();
@@ -34,7 +33,6 @@ export default function MapManager() {
   // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App). Dateien mit
   // Ziel „diese Kampagne" übernimmt der Spieltisch von selbst (claudeMaps.js).
   const claudeMaps = useClaudeInbox('.nsmap').filter((f) => f.ziel?.kampagne !== campaignId);
-  useClaudeImages(); // neu zeichnen, wenn bestellte Bilder fertig sind
 
   const onPick = async (e) => {
     const file = e.target.files?.[0];
@@ -204,7 +202,6 @@ export default function MapManager() {
               <span style={{ ...S.name, flex: 1, minWidth: 0, fontSize: 12 }} title={f.name}>
                 {f.name.replace(/\.nsmap$/i, '')}
                 {f.ziel?.kampagneName && <span style={{ color: 'var(--color-text-muted)' }}> (für {f.ziel.kampagneName})</span>}
-                {waitsForImages(f) && <span style={{ color: 'var(--color-text-muted)' }}> — Bilder in Arbeit</span>}
               </span>
               <Button size="sm" disabled={busy} onClick={() => importFromClaude(f.name)}
                 title="Karte mit allen Ebenen, Wänden, Lichtern und Markern in diese Kampagne übernehmen">Importieren</Button>

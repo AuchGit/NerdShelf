@@ -430,8 +430,8 @@ class NsMap:
 
     def homebrew(self, **lists):
         """Mitgeliefertes Homebrew: homebrew(monster=[...], item=[...], handout=[...]) im Aufbau einer .nsbrew.
-        Bilder: monster["token"] / item["image"] / handout["image"] = "bild:<name>.jpg" (bestellt mit
-        nerdshelf_bilder_erzeugen) oder to_data_url("grimm.png")."""
+        Bilder: monster["token"] / item["image"] / handout["image"] = "bild:<name>.svg" (gezeichnet und
+        abgelegt mit nerdshelf_svg_speichern) oder to_data_url("grimm.png")."""
         hb = self.d.setdefault("homebrew", {})
         for k, v in lists.items():
             if k not in HOMEBREW_KEYS:

@@ -11,10 +11,8 @@
 //   Abenteuer\  eine Bibel je Abenteuer: <kurzname>\bibel.md (+ frueher\)
 //   Eingang\    Dateien für NerdShelf (.nsbrew, .nsmap); nach dem Import → erledigt\
 //               (bzw. fehler\), mit <name>.ergebnis.json, wenn NerdShelf sie selbst übernommen hat
-//   Bilder\     eigene Kartenbilder und Bilder, die NerdShelf für Claude erzeugt
-//               (nerdshelf_bilder_erzeugen; Stand in .warteschlange.json, schreibt die App)
-//               und SVG-Bilder, die Claude selbst zeichnet (nerdshelf_svg_speichern);
-//               in Dateien als "bild:<name>" verwendbar
+//   Bilder\     eigene Kartenbilder und SVG-Bilder, die Claude zeichnet
+//               (nerdshelf_svg_speichern); in Dateien als "bild:<name>" verwendbar
 //   Kampagnen\  Stand der eigenen Kampagnen (kampagnen.json) und geholte Karten (schreibt NerdShelf)
 //   Anfragen\   Fragen an NerdShelf (<id>.json) und Antworten (<id>.antwort.json)
 // nerdshelf.json: Lebenszeichen der App (läuft, angemeldet, offener Spieltisch).
@@ -28,7 +26,7 @@ import { join, extname } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createInterface } from 'node:readline'
 
-export const SERVER_VERSION = '1.4.0'
+export const SERVER_VERSION = '1.5.0'
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 const DEFAULT_VERSION = '2025-06-18'
 const REPO_RAW = 'https://raw.githubusercontent.com/AuchGit/NerdShelf'
@@ -39,8 +37,6 @@ const KEEP_BIBLE_VERSIONS = 20
 const APP_FRESH_MS = 45_000 // so alt darf nerdshelf.json sein, solange NerdShelf läuft
 const WAIT_BREW_MS = 30_000
 const WAIT_MAP_MS = 50_000
-const WAIT_IMAGES_MS = 20_000
-const MAX_IMAGE_ORDER = 60
 const LIST_IMAGES = 40
 
 export const FOLDERS = {
@@ -50,15 +46,15 @@ const IMAGE_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/
 // "bild:<dateiname>" — nur mit Bild-Endung, damit Texte wie „Bild: ein Gemälde" bleiben, wie sie sind.
 const IMAGE_REF = /^bild:\s*([^\\/:*?"<>|\r\n]+\.(?:png|jpe?g|webp|svg))\s*$/i
 const isSvgName = (n) => /\.svg$/i.test(String(n || ''))
-const QUEUE_FILE = '.warteschlange.json'
 const IMAGE_ARTS = { portrait: 'Porträt', item: 'Gegenstand', handout: 'Handout' }
 const PLACEHOLDER_IMAGE = `data:image/png;base64,${'A'.repeat(64)}`
 
 const INSTRUCTIONS = 'NerdShelf-Werkstatt: Für alles rund um den NerdShelf-Spieltisch (D&D-Abenteuer planen, '
   + 'Karten (.nsmap) und Homebrew (.nsbrew) bauen, umwandeln, prüfen und an NerdShelf schicken, '
-  + 'Bilder für NSCs, Gegenstände und Handouts erzeugen lassen, '
+  + 'Bilder für NSCs, Gegenstände und Handouts als SVG zeichnen, '
   + 'Kampagnen ansehen und anlegen, Karten einer Kampagne holen und ersetzen) '
-  + 'rufe zuerst nerdshelf_start auf. Es liefert die verbindliche, aktuelle Arbeitsanweisung.'
+  + 'rufe zuerst nerdshelf_start auf. Es liefert die verbindliche, aktuelle Arbeitsanweisung. '
+  + 'Fragt der Nutzer, was du für NerdShelf alles kannst: nerdshelf_faehigkeiten.'
 
 // ── kleine Helfer ──────────────────────────────────────────────────────
 
@@ -88,8 +84,8 @@ export function slug(name) {
 }
 
 /**
- * Dateiname eines bestellten Bilds — wie in NerdShelf (imageFileName): klein, ohne Umlaute, .jpg.
- * Mit ext ".svg" der Name eines selbst gezeichneten SVG-Bilds.
+ * Dateiname eines Bilds: klein, ohne Umlaute und Sonderzeichen, höchstens 60 Zeichen, dazu ext
+ * (".svg" für selbst gezeichnete Bilder).
  */
 export function imageName(name, ext = '.jpg') {
   const b = String(name || '').replace(/^bild:\s*/i, '').trim().replace(/\.(png|jpe?g|webp|svg)$/i, '').toLowerCase().replace(/ß/g, 'ss')
@@ -143,6 +139,14 @@ export function checkSvg(raw, art = '') {
     hints.push(`${art === 'portrait' ? 'Porträts' : 'Gegenstände'} quadratisch anlegen (viewBox="0 0 512 512"): Tokens werden rund ausgeschnitten.`)
   }
   return { svg, problems, hints, width, height }
+}
+
+/** Nur die "## "-Abschnitte, deren Überschrift zum Wunsch passt (plus Einleitung); passt keiner, alles. */
+export function pickSections(md, want) {
+  const parts = String(md).split(/\n(?=## )/)
+  const w = low(want).replace(/e?n$/, '')
+  const hits = w ? parts.slice(1).filter((x) => low(x.split('\n')[0]).includes(w)) : []
+  return hits.length ? [parts[0], ...hits].join('\n') : String(md)
 }
 
 /** Nur ein Dateiname, kein Pfad. */
@@ -313,23 +317,11 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
   const isLevelImage = (path) => path.length === 3 && path[0] === 'levels' && path[2] === 'image'
   const dataUrl = (p) => `data:${IMAGE_MIME[extname(p).toLowerCase()]};base64,${readFileSync(p).toString('base64')}`
 
-  /** Stand der Bilder, die NerdShelf gerade für Claude erzeugt (schreibt die App). */
-  function imageQueue() {
-    const q = readJson(join(dir('bilder'), QUEUE_FILE))
-    return q && Array.isArray(q.bilder) ? q : { bilder: [] }
-  }
-  const openImages = (q = imageQueue()) => q.bilder.filter((b) => b.status !== 'fehler')
   const isImageFile = (n) => !n.startsWith('.') && !!IMAGE_MIME[extname(n).toLowerCase()]
-  function imageEta(q = imageQueue()) {
-    const n = openImages(q).length
-    const secs = n * (Number(q.sekundenProBild) || 50)
-    return n ? (secs < 90 ? `etwa ${Math.max(10, Math.round(secs / 10) * 10)} s` : `etwa ${Math.round(secs / 60)} min`) : null
-  }
 
   /**
-   * Datei prüfen wie NerdShelf beim Import. Bilder: vorhandene setzt real: true
-   * gleich ein; bestellte, noch nicht fertige bleiben als "bild:<name>" stehen —
-   * die setzt NerdShelf ein, sobald sie fertig sind (Liste in `waiting`).
+   * Datei prüfen wie NerdShelf beim Import. Bilder aus dem Bilder-Ordner setzt
+   * real: true gleich ein.
    */
   async function check(raw, { real = false } = {}) {
     let data
@@ -339,19 +331,17 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         return { ok: false, problems: [`Kein gültiges JSON: ${e.message}`] }
       }
     }
-    const pending = new Set(openImages().map((b) => b.name))
-    const waiting = new Set()
     const missing = new Set()
     const svgOnMap = new Set()
-    // Schreibweise an den Dateinamen anpassen ("bild:Hexe Mara.jpg" → "bild:hexe-mara.jpg").
-    // Fehlt ein Bild und ist keins bestellt, springt ein gleichnamiges SVG ein.
+    // Schreibweise an den Dateinamen anpassen ("bild:Hexe Mara.svg" → "bild:hexe-mara.svg").
+    // Fehlt ein Rasterbild (.jpg, .png, .webp), springt ein gleichnamiges SVG ein.
     data = mapImageRefs(data, (ref, path) => {
       const svg = isSvgName(ref)
       if (svg && isLevelImage(path)) { svgOnMap.add(ref); return null }
       if (imagePath(ref)) return null
-      const canon = imageName(ref, svg ? '.svg' : '.jpg')
+      const ext = svg ? '.svg' : (extname(ref).toLowerCase() === '.jpeg' ? '.jpg' : extname(ref).toLowerCase())
+      const canon = imageName(ref, ext)
       if (canon && imagePath(canon)) return `bild:${canon}`
-      if (!svg && canon && pending.has(canon)) { waiting.add(canon); return `bild:${canon}` }
       const alt = !svg && !isLevelImage(path) && imageName(ref, '.svg')
       if (alt && imagePath(alt)) return `bild:${alt}`
       missing.add(ref)
@@ -362,15 +352,14 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         ok: false,
         problems: [
           ...[...svgOnMap].map((n) => `„${n}": SVG geht nur für Porträts, Gegenstände und Handouts, nicht als Bild einer Kartenebene.`),
-          ...[...missing].map((n) => `Bild „${n}" gibt es nicht: weder im Bilder-Ordner (${dir('bilder')}) noch bei NerdShelf bestellt. `
-            + 'Mit nerdshelf_bilder_erzeugen bestellen (Name wie im Verweis), als SVG zeichnen (nerdshelf_svg_speichern) oder den Verweis weglassen.'),
+          ...[...missing].map((n) => `Bild „${n}" gibt es nicht im Bilder-Ordner (${dir('bilder')}). `
+            + 'Als SVG zeichnen und mit nerdshelf_svg_speichern ablegen (Name wie im Verweis) oder den Verweis weglassen.'),
         ],
       }
     }
     if (real) data = mapImageRefs(data, (ref) => { const p = imagePath(ref); return p ? dataUrl(p) : null })
     // Geprüft wird mit Platzhaltern statt der Bilder.
     const resolved = mapImageRefs(data, () => PLACEHOLDER_IMAGE)
-    const wait = [...waiting]
     const val = await v()
     try {
       if (val.isNsMap(resolved)) {
@@ -378,14 +367,14 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         const counts = r.levels.map((l) => `${l.name}: ${l.walls.length} Wände, ${l.lights.length} Lichter`
           + `${l.markers.length ? `, ${l.markers.length} Marker` : ''}${l.tokens?.length ? `, ${l.tokens.length} Figuren` : ''}`)
         return {
-          ok: true, kind: 'nsmap', data, warnings: r.warnings, waiting: wait,
+          ok: true, kind: 'nsmap', data, warnings: r.warnings,
           summary: `Karte „${r.name}", ${r.cols} × ${r.rows} Felder, ${r.levels.length} Ebene(n), ${r.transitions.length} Übergänge.\n${counts.join('\n')}`,
         }
       }
       if (val.isHomebrewFile(resolved)) {
         const r = val.parseHomebrewFile(resolved)
         return {
-          ok: true, kind: 'nsbrew', data, warnings: [...r.warnings, ...missingImageHints(resolved)], waiting: wait,
+          ok: true, kind: 'nsbrew', data, warnings: [...r.warnings, ...missingImageHints(resolved)],
           summary: `Homebrew „${r.name || resolved.name || 'ohne Namen'}" (Quelle ${r.source}): ${val.describeCounts(r.counts) || 'keine Einträge'}.`,
         }
       }
@@ -405,13 +394,12 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     const items = without(file.item, 'image')
     if (!npcs.length && !items.length) return []
     const what = [npcs.length ? `NSCs/Monster: ${few(npcs)}` : '', items.length ? `Items: ${few(items)}` : ''].filter(Boolean).join('; ')
-    return [`Ohne Bild (${what}). Bilder gehören dazu: mit nerdshelf_bilder_erzeugen bestellen und als "bild:<name>.jpg" eintragen `
-      + '(token bzw. image), geht das nicht, SVG-Ersatz. Nur weglassen, wenn der Nutzer ausdrücklich keine Bilder will.']
+    return [`Ohne Bild (${what}). Bilder gehören dazu: als SVG zeichnen, mit nerdshelf_svg_speichern ablegen und als `
+      + '"bild:<name>.svg" eintragen (token bzw. image). Nur weglassen, wenn der Nutzer ausdrücklich keine Bilder will.']
   }
 
   const report = (r) => (r.ok
     ? `OK. ${r.summary}${r.warnings.length ? `\n\nHinweise (${r.warnings.length}):\n- ${r.warnings.join('\n- ')}` : '\nKeine Hinweise.'}`
-      + `${r.waiting?.length ? `\n\nBilder in Arbeit (${r.waiting.length}): ${r.waiting.join(', ')} — NerdShelf setzt sie ein, sobald sie fertig sind.` : ''}`
     : `Nicht in Ordnung (${r.problems.length}):\n- ${r.problems.join('\n- ')}`)
 
   // ── Werkzeuge ──
@@ -425,6 +413,19 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         + 'die Bilder im Bilder-Ordner und den Stand von NerdShelf. Einmal pro Chat reicht.',
       inputSchema: { type: 'object', properties: {}, additionalProperties: false },
       run: () => startText(),
+    },
+    {
+      name: 'nerdshelf_faehigkeiten',
+      title: 'NerdShelf: Was kannst du alles?',
+      description: 'Listet alles auf, was du mit der NerdShelf-Werkstatt kannst: Abenteuer, Karten, Homebrew, Umwandeln, '
+        + 'Kampagnen, Bilder, dazu die Werkzeuge und die Vorlagen im +-Menü. Aufrufen, wenn der Nutzer fragt, was du kannst, '
+        + 'was möglich ist oder welche Optionen es gibt; die Antwort übersichtlich und auf Deutsch an ihn weitergeben.',
+      inputSchema: {
+        type: 'object',
+        properties: { bereich: { type: 'string', description: 'Optional: nur ein Bereich, z. B. "karten", "homebrew", "bilder"' } },
+        additionalProperties: false,
+      },
+      run: ({ bereich } = {}) => capabilities(bereich),
     },
     {
       name: 'nerdshelf_datei',
@@ -444,7 +445,7 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       title: 'NerdShelf: Datei prüfen',
       description: 'Prüft eine Karte (.nsmap) oder Homebrew-Datei (.nsbrew) mit denselben Regeln wie NerdShelf beim Import '
         + 'und meldet Fehler und Hinweise (bei Karten auch Lücken in Wänden, Lichter in Wänden und Räume ohne Zugang). '
-        + 'Bilder aus dem Bilder-Ordner, mit nerdshelf_bilder_erzeugen bestellte und mit nerdshelf_svg_speichern gespeicherte dürfen als "bild:<dateiname>" stehen.',
+        + 'Bilder aus dem Bilder-Ordner, auch mit nerdshelf_svg_speichern gespeicherte, dürfen als "bild:<dateiname>" stehen.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -469,8 +470,7 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
         + 'dann den Nutzer einmal nach der Kampagne fragen. Einzelnes Homebrew ohne Abenteuer und ohne Kampagne meldet NerdShelf zum Importieren. '
         + 'Mit zusätzlich "karte" (Name oder Id) ERSETZT eine Karte die vorhandene: Ebenen, Wände, Lichter und Marker kommen neu, '
         + 'Tokens, aufgedeckter Nebel und Journal bleiben, die alte Fassung wird gesichert. '
-        + 'Eine Datei mit gleichem Namen wird ersetzt. "bild:<dateiname>" wird durch das Bild aus dem Bilder-Ordner ersetzt; '
-        + 'ist ein bestelltes Bild noch nicht fertig, wartet NerdShelf damit und übernimmt die Datei danach von selbst. '
+        + 'Eine Datei mit gleichem Namen wird ersetzt. "bild:<dateiname>" wird durch das Bild aus dem Bilder-Ordner ersetzt. '
         + 'Für Karten mit in der Code-Umgebung gezeichneten Bildern ist die Datei zu groß: die gibst du als Download '
         + '(mit "ziel" vorne in der Datei holt NerdShelf sie aus dem Download-Ordner, wenn der Nutzer das eingeschaltet hat).',
       inputSchema: {
@@ -570,8 +570,8 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     {
       name: 'nerdshelf_bild',
       title: 'NerdShelf: Kartenbild ansehen',
-      description: 'Zeigt ein Bild aus dem Bilder-Ordner (z. B. eine eigene Karte, für die du Wände und Lichter einrichten sollst, '
-        + 'oder ein erzeugtes Porträt, das du prüfen willst). Sehr große Bilder bitte stattdessen in den Chat ziehen lassen.',
+      description: 'Zeigt ein Bild aus dem Bilder-Ordner (z. B. eine eigene Karte, für die du Wände und Lichter einrichten sollst). '
+        + 'Sehr große Bilder bitte stattdessen in den Chat ziehen lassen.',
       inputSchema: {
         type: 'object',
         properties: { name: { type: 'string', description: 'Dateiname im Bilder-Ordner' } },
@@ -580,57 +580,13 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       run: ({ name }) => showImage(name),
     },
     {
-      name: 'nerdshelf_bilder_erzeugen',
-      title: 'NerdShelf: Bilder erzeugen',
-      description: 'Bestellt Bilder bei NerdShelf: Porträts für NSCs und Monster (art "portrait"), Gegenstände ("item") und '
-        + 'Handouts ("handout"). NerdShelf erzeugt sie nacheinander über einen Bilddienst und legt sie in den Bilder-Ordner; '
-        + 'in Dateien verweist du mit "bild:<name>.jpg" darauf (Kreaturen: "token", Gegenstände und Handouts: "image"). '
-        + 'Beschreibungen auf Englisch, konkret und sichtbar (Aussehen, Kleidung, Material, Stimmung), ohne Namen und ohne Schrift im Bild; '
-        + 'den gemeinsamen Bildstil des Abenteuers als "stil". Nicht warten: Dateien mit Verweisen auf noch nicht fertige Bilder '
-        + 'kannst du gleich prüfen und schicken, NerdShelf übernimmt sie, sobald die Bilder da sind. Vorhandene Bilder werden nur mit '
-        + '"neu": true ersetzt. NerdShelf muss dafür laufen (Anmeldung nicht nötig). Stand: nerdshelf_bilder_stand.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          bilder: {
-            type: 'array', minItems: 1, maxItems: MAX_IMAGE_ORDER,
-            items: {
-              type: 'object',
-              properties: {
-                name: { type: 'string', description: 'Dateiname ohne Pfad, z. B. mara-die-hexe (wird zu mara-die-hexe.jpg)' },
-                art: { type: 'string', enum: Object.keys(IMAGE_ARTS), description: 'portrait (NSC, Monster), item (Gegenstand) oder handout' },
-                beschreibung: { type: 'string', description: 'Was zu sehen ist, auf Englisch, 1–3 Sätze' },
-              },
-              required: ['name', 'art', 'beschreibung'], additionalProperties: false,
-            },
-          },
-          stil: { type: 'string', description: 'Gemeinsamer Bildstil auf Englisch (aus der Bibel), z. B. "ink and watercolor, muted earthy colors"' },
-          neu: { type: 'boolean', description: 'Vorhandene Bilder gleichen Namens neu erzeugen (Standard: nein)' },
-        },
-        required: ['bilder'], additionalProperties: false,
-      },
-      run: (a) => orderImages(a),
-    },
-    {
-      name: 'nerdshelf_bilder_stand',
-      title: 'NerdShelf: Stand der Bilder',
-      description: 'Zeigt, welche bestellten Bilder fertig, noch in Arbeit oder gescheitert sind, und die zuletzt erzeugten. '
-        + 'Mit "warten" (Sekunden, höchstens 50) wartet es, bis alle fertig sind.',
-      inputSchema: {
-        type: 'object',
-        properties: { warten: { type: 'number', description: 'Optional: so lange auf fertige Bilder warten (Sekunden, höchstens 50)' } },
-        additionalProperties: false,
-      },
-      run: (a) => imageStatus(a),
-    },
-    {
       name: 'nerdshelf_svg_speichern',
       title: 'NerdShelf: SVG-Bild speichern',
-      description: 'Ersatz, wenn nerdshelf_bilder_erzeugen nicht geht (NerdShelf zu und der Nutzer will es nicht öffnen, Bestellung '
-        + 'gescheitert) oder der Nutzer SVG will: ein selbst gezeichnetes, detailliertes SVG als Porträt, Gegenstand oder Handout '
-        + 'in den Bilder-Ordner legen. Verweis in Dateien: "bild:<name>.svg"; Verweise auf ein fehlendes, nicht bestelltes '
-        + '"bild:<name>.jpg" nehmen ein gleichnamiges SVG von selbst. NerdShelf wandelt es beim Übernehmen in ein normales Bild um. '
-        + 'Eigenständig: viewBox, keine Skripte, kein HTML, keine Verweise nach außen. Nicht für Kartenbilder. Braucht NerdShelf nicht.',
+      description: 'So kommen Bilder für Porträts (NSCs, Monster), Gegenstände und Handouts zu NerdShelf: ein selbst gezeichnetes, '
+        + 'detailliertes SVG in den Bilder-Ordner legen. Verweis in Dateien: "bild:<name>.svg" (Kreatur "token", Gegenstand und '
+        + 'Handout "image"). NerdShelf wandelt es beim Übernehmen in ein normales Bild um; eigene Bilder setzt der Nutzer später '
+        + 'im Homebrew-Editor ein. Eigenständig: viewBox, keine Skripte, kein HTML, keine Verweise nach außen. Nicht für Kartenbilder. '
+        + 'Braucht NerdShelf nicht.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -662,17 +618,11 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       return `- bild:${f.name} — ${size ? `${size.width} × ${size.height} px, ` : ''}${fmtSize(f.size)}`
     })
     if (allImages.length > LIST_IMAGES) images.push(`- … und ${allImages.length - LIST_IMAGES} ältere`)
-    const queue = imageQueue()
-    const open = openImages(queue)
-    const failedImages = queue.bilder.filter((b) => b.status === 'fehler')
     const inbox = listDir(dir('eingang'), (n) => /\.(nsbrew|nsmap)$/i.test(n))
     const app = appState()
     const mirror = readMirror()
     const camps = (mirror?.kampagnen || []).map((c) => `- ${c.name} (${c.edition || '5e'}): ${(c.spieler || []).length} Spieler, ${(c.karten || []).length} Karte(n)`)
     const appLine = !app ? 'läuft gerade nicht' : `läuft${app.angemeldet ? ', angemeldet' : ', NICHT angemeldet'}${app.spieltisch ? ', ein Spieltisch ist offen' : ''}`
-    const imageService = !app ? 'unbekannt (NerdShelf läuft nicht)'
-      : app.bildSchluessel ? 'mit eigenem Schlüssel — schnell, etwa ein Bild alle 5 s'
-        : 'kostenlos ohne Schlüssel — etwa ein Bild pro Minute, kleines Logo in der Ecke'
     const tag = idx.app ? `v${idx.app}` : 'main'
     const sources = Object.entries(idx.quellen || {}).map(([name, path]) => `- ${name}: ${REPO_RAW}/${tag}/${path}`)
     return text([
@@ -693,16 +643,31 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       `### Bilder im Bilder-Ordner (${dir('bilder')}), neueste zuerst`,
       ...(images.length ? images : ['- keine']),
       '',
-      `### Bilder von NerdShelf (nerdshelf_bilder_erzeugen): Bilddienst ${imageService}`,
-      open.length ? `In Arbeit: ${open.length} (${open.map((b) => b.name).join(', ')}), fertig in ${imageEta(queue)}.` : 'Nichts in Arbeit.',
-      ...(failedImages.length ? [`Gescheitert: ${failedImages.map((b) => `${b.name} (${b.fehler || '?'})`).join('; ')}`] : []),
-      '',
       `### Eingang: ${inbox.length ? `${inbox.length} Datei(en) warten auf den Import in NerdShelf (${inbox.map((f) => f.name).join(', ')})` : 'leer'}`,
       '',
       `### NerdShelf: ${appLine}`,
       `Kampagnen, die der Nutzer leitet (Details: nerdshelf_kampagnen)${mirror?.stand ? `, Stand ${fmtDate(Date.parse(mirror.stand))}` : ''}:`,
       ...(camps.length ? camps : [mirror ? '- noch keine' : '- noch unbekannt (NerdShelf einmal öffnen)']),
       ...(sources.length ? ['', '### Downloads für die Code-Umgebung', ...sources] : []),
+    ].join('\n'))
+  }
+
+  /** Was Claude mit der Werkstatt kann: Überblick aus dem Kit, dazu die Werkzeuge und Vorlagen. */
+  function capabilities(bereich) {
+    let overview = ''
+    try { overview = readFileSync(join(kitDir, 'faehigkeiten.md'), 'utf8').trim() } catch { /* älteres Kit */ }
+    const want = low(bereich)
+    if (want && overview) overview = pickSections(overview, want)
+    const showTools = !want || /werkzeug|tool|vorlage|alles/.test(want)
+    return text([
+      `# NerdShelf-Werkstatt: Möglichkeiten (Kit ${kitIndex().version || '?'})`,
+      ...(overview ? ['', overview] : []),
+      ...(showTools ? [
+        '', `## Werkzeuge (${TOOLS.length})`,
+        ...TOOLS.map((t) => `- ${t.name}: ${t.title.replace(/^NerdShelf:\s*/, '')}`),
+        '', '## Vorlagen im +-Menü von Claude',
+        ...PROMPTS.map((p) => `- ${p.title}: ${p.description}`),
+      ] : []),
     ].join('\n'))
   }
 
@@ -812,17 +777,6 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     renameSync(`${target}.tmp`, target)
     const head = `Geschickt: ${name} (${fmtSize(Buffer.byteLength(body))})${replaced ? ', ältere Fassung ersetzt' : ''}`
       + `${adv ? `, Einträge dem Abenteuer „${adv.name}" zugeordnet` : ''}.\n${report(r)}`
-    const app0 = appState()
-    const lanOnly = app0 && !app0.kartenOhneSpieltisch
-
-    if (r.waiting.length) {
-      const eta = imageEta()
-      const then = !t.ziel
-        ? (r.kind === 'nsbrew' ? 'danach in NerdShelf: Homebrew → Importieren.' : 'danach in NerdShelf als Spielleitung: Spieltisch → Karten → Von Claude.')
-        : `danach übernimmt NerdShelf die Datei für „${t.ziel.kampagneName}" von selbst${r.kind === 'nsmap' && lanOnly ? ' (sobald der Spieltisch der Kampagne offen ist)' : ''}.`
-      return text(`${head}\n\nNerdShelf erzeugt noch ${r.waiting.length} Bild(er) dafür${eta ? ` (${eta})` : ''}; ${then} `
-        + 'Sag dem Nutzer, dass NerdShelf dafür offen bleiben muss. Stand: nerdshelf_bilder_stand.')
-    }
 
     if (!t.ziel) {
       const where = r.kind === 'nsbrew'
@@ -848,76 +802,6 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     return res.ok ? text(`${head}\n\n${resultText(res)}`) : fail(`${head}\n\n${resultText(res)}`)
   }
 
-  // ── Bilder bestellen ──
-  async function orderImages({ bilder, stil, neu } = {}) {
-    const list = Array.isArray(bilder) ? bilder : []
-    if (!list.length) return fail('bilder fehlt: eine Liste mit { name, art, beschreibung }.')
-    if (list.length > MAX_IMAGE_ORDER) return fail(`Höchstens ${MAX_IMAGE_ORDER} Bilder auf einmal.`)
-    const order = []
-    const have = []
-    const bad = []
-    const seen = new Set()
-    for (const b of list) {
-      const name = imageName(b?.name)
-      if (!name) { bad.push(`Ungültiger Name ${JSON.stringify(b?.name ?? '')}.`); continue }
-      if (seen.has(name)) { bad.push(`${name}: doppelt in der Liste.`); continue }
-      seen.add(name)
-      if (!IMAGE_ARTS[b?.art]) { bad.push(`${name}: art muss ${Object.keys(IMAGE_ARTS).join(', ')} sein.`); continue }
-      const beschreibung = String(b?.beschreibung ?? '').trim()
-      if (!beschreibung) { bad.push(`${name}: beschreibung fehlt.`); continue }
-      if (!neu && imagePath(name)) { have.push(name); continue }
-      order.push({ name, art: b.art, beschreibung })
-    }
-    const extra = [
-      ...(have.length ? [`Gibt es schon (nicht neu erzeugt, dafür "neu": true): ${have.map((n) => `bild:${n}`).join(', ')}`] : []),
-      ...(bad.length ? [`Nicht angenommen:\n- ${bad.join('\n- ')}`] : []),
-    ]
-    if (!order.length) return (bad.length ? fail : text)(extra.join('\n\n') || 'Nichts zu tun.')
-    const started = Date.now()
-    const existed = new Set(order.map((b) => b.name).filter((n) => imagePath(n)))
-    const r = await ask('bilder', { bilder: order, stil: String(stil || '').trim() }, 15_000)
-    if (!r.ok) {
-      const why = r.offline ? 'NerdShelf läuft gerade nicht — die Bilder erzeugt die App. Bitte den Nutzer, NerdShelf zu öffnen, und versuche es dann noch einmal. '
-        + 'Will er das gerade nicht: detaillierte SVG-Bilder zeichnen und mit nerdshelf_svg_speichern ablegen (gleiche Namen).'
-        : r.timeout ? NO_ANSWER
-          : Array.isArray(r.fehler) && r.fehler.length ? `\n- ${r.fehler.join('\n- ')}` : (r.fehler || 'Unbekannter Fehler in NerdShelf.')
-      return fail(`Keine Bilder bestellt: ${why}${extra.length ? `\n\n${extra.join('\n\n')}` : ''}`)
-    }
-    const accepted = (r.angenommen || []).filter(Boolean)
-    // Fertig: neu da — oder, beim Neuerzeugen, seit der Bestellung neu geschrieben.
-    const finished = (n) => { const p = imagePath(n); return !!p && (!existed.has(n) || statSync(p).mtimeMs >= started - 2000) }
-    const failedNow = () => new Map(imageQueue().bilder.filter((b) => b.status === 'fehler').map((b) => [b.name, b.fehler]))
-    // Ein Weilchen warten: das erste Bild ist meist schnell da.
-    const until = Date.now() + WAIT_IMAGES_MS * waitScale
-    let done = []
-    let failed = new Map()
-    for (;;) {
-      done = accepted.filter(finished)
-      failed = failedNow()
-      if (done.length + accepted.filter((n) => failed.has(n)).length >= accepted.length || Date.now() >= until) break
-      await sleep(500)
-    }
-    const failedHere = accepted.filter((n) => failed.has(n) && !done.includes(n))
-    const open = accepted.filter((n) => !done.includes(n) && !failed.has(n))
-    const eta = imageEta()
-    const lines = [
-      `Bei NerdShelf bestellt: ${accepted.length} Bild(er), ${r.schluessel ? 'mit eigenem Bilddienst-Schlüssel' : 'über den kostenlosen Bilddienst (etwa ein Bild pro Minute)'}.`,
-      ...(done.length ? [`Fertig: ${done.map((n) => `bild:${n}`).join(', ')}`] : []),
-      ...(open.length ? [`In Arbeit: ${open.map((n) => `bild:${n}`).join(', ')}${eta ? ` — fertig in ${eta}` : ''}.`] : []),
-      ...(failedHere.length ? [`Gescheitert: ${failedHere.map((n) => `${n} (${failed.get(n) || '?'})`).join('; ')} — Beschreibung ändern und neu bestellen `
-        + 'oder als detailliertes SVG zeichnen (nerdshelf_svg_speichern, gleicher Name: die Verweise bleiben).'] : []),
-      ...(r.schluesselProblem ? [`Hinweis von NerdShelf: ${r.schluesselProblem}`] : []),
-      ...(Array.isArray(r.fehler) && r.fehler.length ? [`Von NerdShelf nicht angenommen:\n- ${r.fehler.join('\n- ')}`] : []),
-      ...extra,
-      '',
-      'In Dateien: Kreatur "token": "bild:<name>.jpg", Gegenstand oder Handout "image": "bild:<name>.jpg". '
-        + 'Dateien mit Verweisen auf Bilder in Arbeit kannst du schon prüfen und schicken. '
-        + 'Ansehen: nerdshelf_bild. Stand: nerdshelf_bilder_stand.'
-        + (open.length > 2 ? ' Sag dem Nutzer, wie lange es ungefähr dauert und dass NerdShelf so lange offen bleiben muss.' : ''),
-    ]
-    return text(lines.join('\n'))
-  }
-
   // ── SVG-Bild speichern ──
   function saveSvg({ name, svg, art } = {}) {
     const n = imageName(name, '.svg')
@@ -930,39 +814,11 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
     writeFileSync(`${target}.tmp`, r.svg)
     if (replaced) unlinkSync(target)
     renameSync(`${target}.tmp`, target)
-    const jpg = n.replace(/\.svg$/, '.jpg')
-    const ordered = openImages().some((b) => b.name === jpg)
     return text([
       `Gespeichert: bild:${n} (${fmtSize(Buffer.byteLength(r.svg))}, ${r.width} × ${r.height})${replaced ? ', vorige Fassung ersetzt' : ''}.`,
-      imagePath(jpg) ? `bild:${jpg} gibt es schon und Verweise darauf nehmen das JPG; für das SVG ausdrücklich "bild:${n}" verwenden.`
-        : ordered ? `bild:${jpg} ist noch bestellt und Verweise darauf warten auf das JPG; für das SVG ausdrücklich "bild:${n}" verwenden.`
-          : `In Dateien wie bestellte Bilder: Kreatur "token", Gegenstand oder Handout "image": "bild:${jpg}". Der Verweis nimmt dieses SVG, `
-            + `solange es kein JPG gibt; ein später erzeugtes echtes Bild ersetzt es dann von selbst (Datei noch einmal schicken). "bild:${n}" geht auch.`,
+      `In Dateien: Kreatur "token", Gegenstand oder Handout "image": "bild:${n}".`,
       'War die Datei schon geschickt, schick sie noch einmal, damit das Bild ankommt.',
       ...(r.hints.length ? ['', 'Hinweise:', ...r.hints.map((h) => `- ${h}`)] : []),
-    ].join('\n'))
-  }
-
-  async function imageStatus({ warten } = {}) {
-    const until = Date.now() + Math.min(50, Math.max(0, Number(warten) || 0)) * 1000 * waitScale
-    let q = imageQueue()
-    while (openImages(q).length && Date.now() < until) {
-      await sleep(1000)
-      q = imageQueue()
-    }
-    const open = openImages(q)
-    const failed = q.bilder.filter((b) => b.status === 'fehler')
-    const recent = listDir(dir('bilder'), isImageFile).sort((a, b) => b.mtime - a.mtime).slice(0, 12)
-    const app = appState()
-    return text([
-      open.length ? `In Arbeit: ${open.length} — ${open.map((b) => `${b.name}${b.status === 'laeuft' ? ' (gerade dran)' : ''}`).join(', ')}; fertig in ${imageEta(q)}.`
-        : 'Keine Bilder in Arbeit.',
-      ...(open.length && !app ? ['NerdShelf läuft gerade nicht: die Bilder entstehen weiter, sobald NerdShelf wieder offen ist.'] : []),
-      ...(failed.length ? [`Gescheitert: ${failed.map((b) => `${b.name} (${b.fehler || '?'})`).join('; ')} — neu bestellen oder als SVG zeichnen (nerdshelf_svg_speichern).`] : []),
-      ...(q.schluesselProblem ? [`Hinweis von NerdShelf: ${q.schluesselProblem}`] : []),
-      '',
-      'Zuletzt im Bilder-Ordner:',
-      ...(recent.length ? recent.map((f) => `- bild:${f.name} (${fmtDate(f.mtime)})`) : ['- noch keine']),
     ].join('\n'))
   }
 
@@ -1138,6 +994,12 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
 
   // ── Vorlagen für das +-Menü ──
   const PROMPTS = [
+    {
+      name: 'faehigkeiten', title: 'Was kannst du alles?',
+      description: 'Alle Möglichkeiten der NerdShelf-Werkstatt auflisten.',
+      arguments: [{ name: 'bereich', description: 'Nur ein Bereich, z. B. Karten, Homebrew oder Bilder (optional)', required: false }],
+      text: (a) => `Was kannst du für NerdShelf alles? Ruf nerdshelf_faehigkeiten auf${a.bereich ? ` (bereich „${a.bereich}")` : ''} und zeig mir die Möglichkeiten übersichtlich.`,
+    },
     {
       name: 'abenteuer_planen', title: 'Abenteuer planen',
       description: 'Ein neues Abenteuer beschreiben: Lore, Story, Orte, NSCs, Items.',

@@ -317,8 +317,9 @@ export function buildHomebrewFile(byKind, { name = 'Homebrew', source = null } =
     .filter((l) => l?._localMeta?.id && l.name).map((l) => [String(l._localMeta.id), l.name]))
   for (const [root, kind] of Object.entries(FILE_KINDS)) {
     const list = (byKind?.[kind] || []).filter((e) => e?.name).map((e) => {
-      const { _localMeta, ...rest } = e
+      const { _localMeta, _fileImage, ...rest } = e
       void _localMeta
+      void _fileImage
       if (Array.isArray(rest.spellListIds)) {
         const names = rest.spellListIds.map((id) => listNames.get(String(id)) || id)
         delete rest.spellListIds

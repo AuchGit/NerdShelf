@@ -6,8 +6,8 @@
 //!               den Stand dieser Version gebracht (claude_sync_kit)
 //!   Abenteuer\  Bibeln, schreibt die Erweiterung
 //!   Eingang\    Dateien, die Claude an NerdShelf schickt; nach dem Import → erledigt\
-//!   Bilder\     Kartenbilder und Bilder für Homebrew; Bilder, die Claude
-//!               bestellt, erzeugt die App (.warteschlange.json, schreibt nur sie)
+//!   Bilder\     Kartenbilder und Bilder für Homebrew (eigene und SVG-Bilder,
+//!               die Claude zeichnet)
 //!   Kampagnen\  Stand der eigenen Kampagnen (kampagnen.json) und exportierte
 //!               Karten, schreibt NerdShelf
 //!   Anfragen\   Fragen der Erweiterung an NerdShelf (<id>.json) und die
@@ -37,7 +37,6 @@ const REQUESTS: &str = "Anfragen";
 const IMAGES: &str = "Bilder";
 const SUBDIRS: [&str; 6] = [KIT, "Abenteuer", INBOX, IMAGES, CAMPAIGNS, REQUESTS];
 /// Bilder, die Claude bestellt hat und die App noch erzeugt (liegt in Bilder\).
-const QUEUE: &str = ".warteschlange.json";
 /// Unbeantwortete Anfragen und nicht abgeholte Antworten räumt NerdShelf weg.
 const STALE_MS: u64 = 10 * 60 * 1000;
 
@@ -387,34 +386,6 @@ fn missing_images(path: &Path, size: u64, modified: u64, dir: &Path) -> Vec<Stri
     }
   };
   names.into_iter().filter(|n| !dir.join(n).is_file()).collect()
-}
-
-/// Erzeugtes Bild in Bilder\ ablegen; liefert den vollen Pfad.
-#[tauri::command]
-pub fn claude_image_save(app: AppHandle, name: String, data: Vec<u8>) -> Result<String, String> {
-  image_save_in(&ensure_dirs(&app)?, &name, &data)
-}
-
-fn image_save_in(base: &Path, name: &str, data: &[u8]) -> Result<String, String> {
-  if !file_name_ok(name) || !is_image_file(name) {
-    return Err(format!("Ungültiger Bildname: {name}"));
-  }
-  if data.len() < 100 || data.len() > 16 * 1024 * 1024 {
-    return Err("Bild ist leer oder zu groß.".into());
-  }
-  let path = base.join(IMAGES).join(name);
-  write_atomic(&path, data)?;
-  Ok(path.to_string_lossy().into_owned())
-}
-
-/// Warteschlange der bestellten Bilder lesen und (mit `text`) vorher ersetzen.
-#[tauri::command]
-pub fn claude_image_queue(app: AppHandle, text: Option<String>) -> Result<String, String> {
-  let path = ensure_dirs(&app)?.join(IMAGES).join(QUEUE);
-  if let Some(t) = text {
-    write_atomic(&path, t.as_bytes())?;
-  }
-  Ok(fs::read_to_string(&path).unwrap_or_default())
 }
 
 /// Nach dem Import: Datei nach Eingang\erledigt verschieben (gleichnamige
@@ -956,19 +927,6 @@ mod tests {
     assert_eq!(list[0].bilder, vec!["Krähe.png", "fehlt.webp"]);
     fs::write(base.join(IMAGES).join("fehlt.webp"), b"RIFF0000WEBPxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx").unwrap();
     assert_eq!(inbox_in(&base)[0].bilder, vec!["Krähe.png"]);
-    let _ = fs::remove_dir_all(&base);
-  }
-
-  #[test]
-  fn images_are_saved_only_with_plain_names() {
-    let base = temp_base("speichern");
-    let data = vec![1u8; 200];
-    assert!(image_save_in(&base, "wirt.jpg", &data).is_ok());
-    assert_eq!(fs::read(base.join(IMAGES).join("wirt.jpg")).unwrap(), data);
-    for bad in ["../wirt.jpg", "wirt.exe", ".warteschlange.json", "a/b.png"] {
-      assert!(image_save_in(&base, bad, &data).is_err(), "{bad}");
-    }
-    assert!(image_save_in(&base, "leer.jpg", &[1, 2]).is_err());
     let _ = fs::remove_dir_all(&base);
   }
 

@@ -20,7 +20,6 @@ import EditorExtras from '../EditorExtras'
 import RulesText from './RulesText'
 import { uploadTokenImage } from '../../lib/homebrewImport'
 import { shrinkImage } from '../../lib/imageFile'
-import ImageGenButton from '../../../../../shared/images/ImageGenButton'
 
 const TYPE_OPTIONS = [
   { v: 'M',  l: 'M — Melee Weapon' },
@@ -620,8 +619,6 @@ export default function ItemEditor({ entry, onSave, onCancel }) {
             <button type="button" style={ed.miniBtn} disabled={uploading} onClick={() => imageRef.current?.click()}>
               {uploading ? 'Lädt hoch…' : draft.imageUrl ? 'Anderes Bild…' : 'Bild wählen…'}
             </button>
-            <ImageGenButton kind="item" buttonStyle={ed.miniBtn} disabled={uploading}
-              onPick={async (url) => set('imageUrl', await uploadTokenImage(url, 'items'))} />
             {draft.imageUrl && <button type="button" style={ed.miniBtn} onClick={() => set('imageUrl', '')}>Entfernen</button>}
           </div>
         </div>

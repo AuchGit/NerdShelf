@@ -6,8 +6,7 @@
 //  • useClaudeMapImports: Karten, die Claude für DIESE Kampagne geschickt hat
 //    (Feld „ziel"), automatisch übernehmen — als neue Karte (ohne die Ansicht
 //    umzuschalten) oder als Ersatz einer vorhandenen (Spielstand bleibt, die
-//    alte Fassung landet vorher in Kampagnen\<Kampagne>\frueher\). Bestellte
-//    Bilder, auf die die Datei verweist, wartet es vorher ab.
+//    alte Fassung landet vorher in Kampagnen\<Kampagne>\frueher\).
 //  • offerBackgroundMaps: dasselbe ohne offenen Spieltisch — NerdShelf lädt
 //    die Kampagne kurz im Hintergrund (backgroundTable.js). Nur im Cloud-Modus
 //    und nur, solange kein anderer Spieltisch offen ist; sonst wartet die Karte.
@@ -24,7 +23,6 @@ import { getCampaign } from '../../character-builder/lib/campaigns';
 import {
   claudeAvailable, claudeSlug, claudeWrite, markClaudeInboxDone, readClaudeInbox, setClaudeAppState, useClaudeInbox,
 } from '../../../../shared/claude/claudeBridge';
-import { useClaudeImages, waitsForImages } from '../../../../shared/claude/claudeImages';
 import { backgroundPossible, withBackgroundTable } from './backgroundTable';
 import { storeOwner, subscribeStoreLock } from '../state/storeLock';
 
@@ -247,8 +245,6 @@ async function runQueue() {
 export function useClaudeMapImports(campaignId, enabled) {
   const on = !!enabled && claudeAvailable() && !!campaignId;
   const files = useClaudeInbox('.nsmap');
-  // Bestellte Bilder fertig → wartende Karten noch einmal ansehen.
-  const images = useClaudeImages();
   const hydratedFor = useVtt((s) => s.ui.hydratedFor);
   // Kommt (LAN-Direkt ohne gespeicherten Stand) nie ein Snapshot, nach 10 s trotzdem.
   const [waitedFor, setWaitedFor] = useState(null);
@@ -267,11 +263,11 @@ export function useClaudeMapImports(campaignId, enabled) {
 
   useEffect(() => {
     if (!ready) return;
-    const mine = files.filter((f) => f.ziel?.kampagne === campaignId && !handled.has(`${f.name}|${f.modified}`) && !waitsForImages(f));
+    const mine = files.filter((f) => f.ziel?.kampagne === campaignId && !handled.has(`${f.name}|${f.modified}`));
     if (!mine.length) return;
     for (const f of mine) { handled.add(`${f.name}|${f.modified}`); queue.push({ f, campaignId }); }
     runQueue();
-  }, [ready, files, campaignId, images]);
+  }, [ready, files, campaignId]);
 }
 
 // ── Ohne offenen Spieltisch (Cloud-Modus) ───────────────────────────
@@ -295,7 +291,7 @@ export function offerBackgroundMaps(files, ctx) {
   for (const key of [...bgPending.keys()]) if (!current.has(key)) bgPending.delete(key);
   for (const f of files) {
     const key = `${f.name}|${f.modified}`;
-    if (!/\.nsmap$/i.test(f.name) || !f.ziel?.kampagne || handled.has(key) || waitsForImages(f)) continue;
+    if (!/\.nsmap$/i.test(f.name) || !f.ziel?.kampagne || handled.has(key)) continue;
     bgPending.set(key, f);
   }
   pumpBackground();

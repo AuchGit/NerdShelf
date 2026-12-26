@@ -6,7 +6,7 @@
 // Start), installiert die Erweiterung (installClaudeExtension) und liest den
 // Eingang, in den Claude fertige Dateien legt. Dazu beantwortet sie Anfragen
 // der Erweiterung (Kampagnen lesen/anlegen, Karte holen — siehe
-// features/dnd/claude/claudeAgent.js; Bilder erzeugen — siehe claudeImages.js)
+// features/dnd/claude/claudeAgent.js)
 // und meldet in nerdshelf.json, ob sie läuft. Auf Wunsch holt sie neue
 // NerdShelf-Dateien aus dem Download-Ordner in den Eingang. Rust-Seite: src-tauri/src/claude.rs (beobachtet die Ordner und meldet
 // Änderungen als Ereignis "claude-changed").
@@ -96,10 +96,6 @@ export const openClaudeFolder = (sub) => call('claude_open_folder', { sub: sub |
 /** Datei aus dem Eingang; Verweise "bild:<name>" sind durch die Bilder aus Claude\Bilder ersetzt. */
 export const readClaudeInbox = (name) => call('claude_inbox_read', { name })
 
-/** Erzeugtes Bild unter Claude\Bilder\<name> ablegen. */
-export const saveClaudeImage = (name, bytes) => call('claude_image_save', { name, data: Array.from(bytes) })
-/** Warteschlange der bestellten Bilder lesen (ohne text) oder ersetzen. */
-export const claudeImageQueue = (text) => call('claude_image_queue', { text: typeof text === 'string' ? text : null })
 /**
  * Abholen aus dem Download-Ordner: Stand lesen oder (mit an) umschalten.
  * @returns {Promise<{ an: boolean, ordner: string|null }>}

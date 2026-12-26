@@ -536,10 +536,9 @@ Import im Homebrew des DM und stehen danach auch im Kompendium bereit.
 
 **Bilder** im mitgelieferten Homebrew (Porträt `token` bei Monstern, `image`
 bei Items und Handouts) sind eine Data-URL, eine https-Adresse oder ein
-Verweis `bild:<name>.jpg` auf ein Bild, das Claude bei der App bestellt hat
-(siehe [Homebrew-Format](../homebrew-format/README.md#bilder)). Die App setzt
-das fertige Bild beim Übernehmen ein; Dateien mit Verweisen auf Bilder, die
-noch entstehen, warten im Eingang, bis die Bilder da sind.
+Verweis `bild:<name>.svg` auf ein Bild im Ordner `Claude\Bilder`, etwa ein SVG,
+das Claude gezeichnet hat (siehe [Homebrew-Format](../homebrew-format/README.md#bilder)).
+Die App setzt das Bild beim Übernehmen ein.
 
 ---
 

@@ -21,7 +21,6 @@ import { shrinkImage } from '../../lib/imageFile'
 import { DISPOSITIONS } from '../../../vtt/lib/constants'
 import EditorExtras from '../EditorExtras'
 import RulesText from './RulesText'
-import ImageGenButton from '../../../../../shared/images/ImageGenButton'
 
 const SIZE_OPTS = [
   { v: 'T', l: 'Tiny' }, { v: 'S', l: 'Small' }, { v: 'M', l: 'Medium' },
@@ -174,8 +173,6 @@ export default function CreatureEditor({ entry, onSave, onCancel }) {
               <button type="button" style={ek.miniBtn} disabled={uploading} onClick={() => fileRef.current?.click()}>
                 {uploading ? 'Lädt hoch…' : draft.tokenUrl ? 'Anderes Bild…' : 'Token-Bild wählen…'}
               </button>
-              <ImageGenButton kind="portrait" buttonStyle={ek.miniBtn} disabled={uploading}
-                onPick={async (url) => set('tokenUrl', await uploadTokenImage(url))} />
               {draft.tokenUrl && <button type="button" style={ek.miniBtn} onClick={() => set('tokenUrl', '')}>Entfernen</button>}
             </div>
             <span style={{ fontSize: 11, color: '#6b7386' }}>Quadratisch, am besten mit transparentem Hintergrund. Ohne Bild: Kreis mit Anfangsbuchstabe. Das Bild dient auch als Porträt.</span>

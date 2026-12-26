@@ -16,7 +16,7 @@
 | Gruppe | <Anzahl Spieler, Stufe von–bis> |
 | Länge | <One-Shot, ca. 4 Stunden / Kampagne, 3 Abende …> |
 | Ton | <düster, heiter, Horror, Intrige …> |
-| Bildstil | <englisch, für alle Bilder gleich, z. B. "ink and watercolor, muted earthy colors, soft light"> |
+| Bildstil | <für alle Bilder gleich, z. B. „Tusche und Aquarell, erdige Farben, weiches Licht“> |
 | Spielleitung | <Name> |
 | Kampagne in NerdShelf | <Name der Kampagne (nerdshelf_kampagnen), in die alles geht. Einmal beim Anlegen fragen, dann mit abenteuer_bibel_speichern und kampagne merken> |
 | Kategorien | <wiederverwendete Kategorien für NSCs, Items, Handouts …, z. B. „Akt 1“, „Kupferau“, „Kultisten“> |
@@ -49,7 +49,7 @@
 ### <Name>
 - Rolle in der Geschichte:
 - Aussehen, Auftreten, Sprechweise:
-- Bild: <bild:kurzname.jpg — bestellt / fertig / keins>
+- Bild: <bild:kurzname.svg — gezeichnet / keins>
 - Will / fürchtet / verbirgt:
 - Weiß (und gibt preis, wenn …):
 - Werte: <CR, Vorlage z. B. „wie Bandit Captain“, Besonderheiten, Angriffe>
@@ -91,7 +91,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 
 ## Offene Fragen
 
-- <was noch zu entscheiden ist; Bilder gehören nicht hierher, die bestellst du einfach>
+- <was noch zu entscheiden ist; Bilder gehören nicht hierher, die zeichnest du einfach>
 
 ## Bau-Liste
 
@@ -99,7 +99,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 |-----|-----|-------|-------|
 | <Ort> | Karte (.nsmap) | <kurzname>-<ort>.nsmap | geplant |
 | <NSC> | monster | <kurzname>-homebrew.nsbrew | geplant |
-| Bilder (alle NSCs, Monster, Items, zeigende Handouts) | nerdshelf_bilder_erzeugen, sonst SVG | Bilder-Ordner | sofort bestellen, sobald die Einträge feststehen |
+| Bilder (alle NSCs, Monster, Items, zeigende Handouts) | SVG (nerdshelf_svg_speichern) | Bilder-Ordner | zeichnen, sobald die Einträge feststehen |
 
 ## Verlauf
 

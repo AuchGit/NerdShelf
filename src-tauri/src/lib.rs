@@ -56,8 +56,6 @@ pub fn run() {
       claude::claude_answer,
       claude::claude_write,
       claude::claude_set_state,
-      claude::claude_image_save,
-      claude::claude_image_queue,
       claude::claude_downloads
     ]);
 

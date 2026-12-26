@@ -4,14 +4,12 @@
 // Kampagnen-Ziel übernimmt NerdShelf selbst: Homebrew sofort, Karten im
 // Cloud-Modus ebenfalls (notfalls im Hintergrund), sonst sobald der Spieltisch
 // der Kampagne offen ist — dafür gibt es hier „Spieltisch öffnen".
-// Erzeugt die App gerade Bilder für Claude, steht hier der Fortschritt.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../ui'
 import {
   CLAUDE_RESULT_EVENT, claudeAvailable, requestClaudeHomebrewImport, useClaudeAppState, useClaudeInbox,
 } from './claudeBridge'
-import { useClaudeImages, waitsForImages } from './claudeImages'
 
 const SEEN_KEY = 'nerdshelf:claudeInboxSeen'
 const keyOf = (f) => `${f.name}|${f.modified}`
@@ -32,20 +30,6 @@ export default function ClaudeInboxNotice() {
   const app = useClaudeAppState()
   const [seen, setSeen] = useState(loadSeen)
   const [results, setResults] = useState([])
-  const images = useClaudeImages()
-  const [hiddenBatch, setHiddenBatch] = useState(-1) // ausgeblendet bis zum nächsten Schwung Bilder
-  const [now, setNow] = useState(() => Date.now())
-  const imagesBusy = images.offen > 0
-
-  // Während auf den Bilddienst gewartet wird, jede Sekunde neu zeichnen (Countdown).
-  useEffect(() => {
-    if (!images.wartetBis) return undefined
-    const tick = () => setNow(Date.now())
-    const first = setTimeout(tick, 0)
-    const t = setInterval(tick, 1000)
-    return () => { clearTimeout(first); clearInterval(t) }
-  }, [images.wartetBis])
-
   useEffect(() => {
     const onResult = (e) => setResults((r) => [...r.slice(-3), { id: Date.now() + Math.random(), ...e.detail }])
     window.addEventListener(CLAUDE_RESULT_EVENT, onResult)
@@ -58,43 +42,29 @@ export default function ClaudeInboxNotice() {
   const auto = (f) => !!f.ziel?.kampagne && (/\.nsbrew$/i.test(f.name) || app.spieltisch === f.ziel.kampagne
     || (app.kartenOhneSpieltisch && !app.spieltisch))
   const fresh = files.filter((f) => !seen.has(keyOf(f)) && !auto(f))
-  const showImages = imagesBusy && hiddenBatch !== images.schub
-  if (!fresh.length && !results.length && !showImages) return null
+  if (!fresh.length && !results.length) return null
 
   const dismiss = () => {
     const next = new Set([...seen, ...files.map(keyOf)])
     try { sessionStorage.setItem(SEEN_KEY, JSON.stringify([...next])) } catch { /* egal */ }
     setSeen(next)
     setResults([])
-    if (imagesBusy) setHiddenBatch(images.schub)
   }
-  const secs = images.wartetBis ? Math.max(0, Math.ceil((images.wartetBis - now) / 1000)) : 0
   const brews = fresh.filter((f) => /\.nsbrew$/i.test(f.name))
   const maps = fresh.filter((f) => /\.nsmap$/i.test(f.name) && !f.ziel?.kampagne)
   const waiting = fresh.filter((f) => /\.nsmap$/i.test(f.name) && f.ziel?.kampagne)
   const tables = [...new Map(waiting.map((f) => [f.ziel.kampagne, f.ziel.kampagneName || 'Kampagne'])).entries()]
   const plain = fresh.filter((f) => !waiting.includes(f))
-  const needImages = plain.some(waitsForImages)
 
   return (
     <div role="status" style={S.box}>
       <div style={{ fontWeight: 600 }}>Von Claude</div>
       {results.map((r) => <div key={r.id} style={r.error ? S.error : null}>{r.text}</div>)}
-      {showImages && (
-        <div>
-          Erzeuge Bilder für Claude: {images.offen} offen
-          {images.laeuft ? ` (gerade ${images.laeuft}${secs ? `, nächstes in ${secs} s` : ''})` : ''}.
-          {images.schluesselProblem && <div style={S.error}>{images.schluesselProblem}</div>}
-        </div>
-      )}
       {plain.length > 0 && (
         <ul style={S.list}>
           {plain.slice(0, 5).map((f) => <li key={f.name} style={S.item} title={f.name}>{f.name}</li>)}
           {plain.length > 5 && <li style={S.item}>… und {plain.length - 5} weitere</li>}
         </ul>
-      )}
-      {needImages && (
-        <div style={S.muted}>Die Bilder dafür sind noch in Arbeit — mit dem Importieren am besten warten, bis sie fertig sind.</div>
       )}
       {maps.length > 0 && (
         <div style={S.muted}>Karten übernimmst du als Spielleitung im Spieltisch unter Karten → Von Claude.</div>

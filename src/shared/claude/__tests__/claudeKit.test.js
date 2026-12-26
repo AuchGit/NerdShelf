@@ -9,8 +9,7 @@ import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { buildClaudeKit } from '../../../../scripts/build-claude-kit.mjs'
-import { createServer, slug, imageSize, imageName, newerVersion, reloadIfNewer } from '../../../../claude-kit/server.mjs'
-import { imageFileName } from '../../images/imageGen'
+import { createServer, slug, imageSize, imageName, newerVersion, reloadIfNewer, pickSections } from '../../../../claude-kit/server.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..')
 let tmp, out, base, server, nextId = 1
@@ -55,7 +54,7 @@ describe('Kit-Build', () => {
     expect(index.format).toBe('nerdshelf-claude-kit')
     expect(index.version.startsWith(`${index.app}-`)).toBe(true)
     for (const f of [...index.files.map((x) => x.name), ...index.intern]) expect(existsSync(join(out, 'kit', f))).toBe(true)
-    expect(index.intern).toEqual(expect.arrayContaining(['server.mjs', 'validate.mjs', 'anleitung.md']))
+    expect(index.intern).toEqual(expect.arrayContaining(['server.mjs', 'validate.mjs', 'anleitung.md', 'faehigkeiten.md']))
     const ext = JSON.parse(readFileSync(join(out, 'erweiterung.json'), 'utf8'))
     expect(ext.loader).toBe('1')
     expect(ext.kit).toBe(index.version)
@@ -97,9 +96,9 @@ describe('MCP-Server', () => {
   it('ignoriert Benachrichtigungen und listet Werkzeuge und Vorlagen', async () => {
     expect(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' })).toBeNull()
     const tools = (await rpc('tools/list')).result.tools
-    expect(tools.map((t) => t.name)).toEqual(['nerdshelf_start', 'nerdshelf_datei', 'nerdshelf_pruefen', 'nerdshelf_senden',
+    expect(tools.map((t) => t.name)).toEqual(['nerdshelf_start', 'nerdshelf_faehigkeiten', 'nerdshelf_datei', 'nerdshelf_pruefen', 'nerdshelf_senden',
       'nerdshelf_kampagnen', 'nerdshelf_kampagne_anlegen', 'nerdshelf_karte_holen',
-      'abenteuer_bibel_lesen', 'abenteuer_bibel_speichern', 'nerdshelf_bild', 'nerdshelf_bilder_erzeugen', 'nerdshelf_bilder_stand', 'nerdshelf_svg_speichern'])
+      'abenteuer_bibel_lesen', 'abenteuer_bibel_speichern', 'nerdshelf_bild', 'nerdshelf_svg_speichern'])
     for (const t of tools) expect(t.inputSchema.type).toBe('object')
     const prompts = (await rpc('prompts/list')).result.prompts
     expect(prompts.length).toBeGreaterThan(3)
@@ -116,6 +115,24 @@ describe('MCP-Server', () => {
     const img = await call('nerdshelf_datei', { name: 'stile-vorschau.jpg' })
     expect(img.content[0]).toMatchObject({ type: 'image', mimeType: 'image/jpeg' })
     expect((await call('nerdshelf_datei', { name: 'server.mjs' })).isError).toBe(true)
+  })
+
+  it('zählt auf Nachfrage alle Möglichkeiten auf, auch nur einen Bereich', async () => {
+    const all = await call('nerdshelf_faehigkeiten', {})
+    expect(all.isError).toBeFalsy()
+    for (const h of ['## Abenteuer planen', '## Karten für den Spieltisch', '## Homebrew', '## Bilder', '## Werkzeuge (', '## Vorlagen im +-Menü']) {
+      expect(all.text).toContain(h)
+    }
+    expect(all.text).toMatch(/- nerdshelf_svg_speichern: SVG-Bild speichern/)
+    expect(all.text).toMatch(/- Was kannst du alles\?:/)
+    const pics = await call('nerdshelf_faehigkeiten', { bereich: 'Bilder' })
+    expect(pics.text).toContain('## Bilder')
+    expect(pics.text).not.toContain('## Karten für den Spieltisch')
+    expect(pics.text).not.toContain('## Werkzeuge')
+    // Unbekannter Bereich: alles.
+    expect((await call('nerdshelf_faehigkeiten', { bereich: 'quatsch' })).text).toContain('## Kampagnen')
+    const p = await rpc('prompts/get', { name: 'faehigkeiten', arguments: {} })
+    expect(p.result.messages[0].content.text).toMatch(/nerdshelf_faehigkeiten/)
   })
 
   it('prüft wie der Import von NerdShelf', async () => {
@@ -181,10 +198,18 @@ describe('Helfer', () => {
     expect(slug('Überfall auf Größenwahn!')).toBe('uberfall-auf-grossenwahn')
     expect(slug('')).toBe('')
   })
-  it('imageName benennt Bilder wie die App', () => {
-    for (const n of ['Mara die Hexe', 'schwert.png', 'Krähe & Rabe.JPG', 'Größe', '  ', 'bild:wirt.jpg']) {
-      expect(imageName(n)).toBe(imageFileName(n.replace(/^bild:/, '')))
-    }
+  it('imageName macht einfache Bildnamen', () => {
+    expect(imageName('Mara die Hexe')).toBe('mara-die-hexe.jpg')
+    expect(imageName('Krähe & Rabe.JPG')).toBe('krahe-rabe.jpg')
+    expect(imageName('Größe', '.svg')).toBe('grosse.svg')
+    expect(imageName('bild:wirt.jpg')).toBe('wirt.jpg')
+    expect(imageName('  ')).toBeNull()
+  })
+  it('pickSections nimmt passende Abschnitte, sonst alles', () => {
+    const md = 'Vorwort\n\n## Karten\nA\n\n## Bilder\nB'
+    expect(pickSections(md, 'bilder')).toBe('Vorwort\n\n## Bilder\nB')
+    expect(pickSections(md, 'karte')).toBe('Vorwort\n\n## Karten\nA\n')
+    expect(pickSections(md, 'nix')).toBe(md)
   })
   it('imageSize liest PNG und JPEG', () => {
     expect(imageSize(readFileSync(join(ROOT, 'src-tauri', 'icons', '128x128.png')))).toEqual({ width: 128, height: 128 })
@@ -438,76 +463,7 @@ describe('Kampagnen über die laufende App', () => {
     expect((await tool('nerdshelf_karte_holen', { kampagne: 'x' })).text).toMatch(/Spieltisch ist nicht offen/)
   })
 
-  it('bestellt Bilder bei der App, wartet kurz und schickt Dateien, bevor alle fertig sind', async () => {
-    const bilder = join(appBase, 'Bilder')
-    mkdirSync(bilder, { recursive: true })
-    const queueFile = join(bilder, '.warteschlange.json')
-    // App aus → klare Meldung.
-    writeFileSync(join(appBase, 'nerdshelf.json'), JSON.stringify({ zeit: Date.now() - 120000 }))
-    const off = await tool('nerdshelf_bilder_erzeugen', { bilder: [{ name: 'x', art: 'portrait', beschreibung: 'a' }] })
-    expect(off.isError).toBe(true)
-    expect(off.text).toMatch(/läuft gerade nicht/)
-    // App an: nimmt an, das erste Bild ist schnell fertig, das zweite dauert.
-    alive({ bildSchluessel: false })
-    let seenReq = null
-    handler = (req) => {
-      if (req.art !== 'bilder') return { ok: false }
-      seenReq = req
-      const names = req.bilder.map((b) => b.name)
-      writeFileSync(queueFile, JSON.stringify({ sekundenProBild: 49, bilder: names.map((name) => ({ name, art: 'portrait', status: 'wartet' })) }))
-      setTimeout(() => {
-        copyFileSync(join(ROOT, 'claude-kit', 'taverne-vorschau.jpg'), join(bilder, names[0]))
-        writeFileSync(queueFile, JSON.stringify({ sekundenProBild: 49, bilder: names.slice(1).map((name) => ({ name, art: 'item', status: 'wartet' })) }))
-      }, 100)
-      return { ok: true, angenommen: names, schluessel: false, sekundenProBild: 49 }
-    }
-    const r = await tool('nerdshelf_bilder_erzeugen', {
-      stil: 'ink and watercolor',
-      bilder: [
-        { name: 'Mara die Hexe', art: 'portrait', beschreibung: 'old witch with a crooked nose' },
-        { name: 'schwert', art: 'item', beschreibung: 'rusty sword' },
-        { name: 'kaputt', art: 'karte', beschreibung: 'x' },
-      ],
-    })
-    expect(r.isError).toBeFalsy()
-    expect(seenReq.stil).toBe('ink and watercolor')
-    expect(seenReq.bilder.map((b) => b.name)).toEqual(['mara-die-hexe.jpg', 'schwert.jpg'])
-    expect(r.text).toMatch(/Fertig: bild:mara-die-hexe\.jpg/)
-    expect(r.text).toMatch(/In Arbeit: bild:schwert\.jpg — fertig in etwa 50 s/)
-    expect(r.text).toMatch(/kaputt\.jpg: art muss/)
-    // Schon vorhanden → nicht noch einmal bestellt.
-    seenReq = null
-    const again = await tool('nerdshelf_bilder_erzeugen', { bilder: [{ name: 'mara-die-hexe', art: 'portrait', beschreibung: 'x' }] })
-    expect(seenReq).toBeNull()
-    expect(again.text).toMatch(/Gibt es schon/)
-
-    // Senden: das fertige Bild steckt drin, das bestellte bleibt als Verweis (Schreibweise angepasst).
-    const brew = {
-      format: 'nerdshelf-homebrew', version: 2, _meta: { sources: [{ json: 'TEST' }] },
-      monster: [{ name: 'Mara', size: ['M'], type: 'humanoid', ac: [12], hp: { average: 9, formula: '2d8' }, speed: { walk: 30 },
-        str: 8, dex: 12, con: 10, int: 14, wis: 16, cha: 12, cr: '1/2', token: 'bild:Mara die Hexe.jpg' }],
-      item: [{ name: 'Rostiges Schwert', type: 'M', rarity: 'none', image: 'bild:Schwert.jpg' }],
-    }
-    const sent = await tool('nerdshelf_senden', { dateiname: 'hexe.nsbrew', inhalt: JSON.stringify(brew) })
-    expect(sent.isError).toBeFalsy()
-    expect(sent.text).toMatch(/Bilder in Arbeit \(1\): schwert\.jpg/)
-    expect(sent.text).toMatch(/erzeugt noch 1 Bild/)
-    const file = JSON.parse(readFileSync(join(appBase, 'Eingang', 'hexe.nsbrew'), 'utf8'))
-    expect(file.monster[0].token).toMatch(/^data:image\/jpeg;base64,/)
-    expect(file.item[0].image).toBe('bild:schwert.jpg')
-    // Weder da noch bestellt → nicht geschickt.
-    brew.item[0].image = 'bild:gibtsnicht.jpg'
-    const bad = await tool('nerdshelf_pruefen', { inhalt: JSON.stringify(brew) })
-    expect(bad.isError).toBe(true)
-    expect(bad.text).toMatch(/nerdshelf_bilder_erzeugen/)
-    // Stand und Überblick.
-    const st = await tool('nerdshelf_bilder_stand', {})
-    expect(st.text).toMatch(/In Arbeit: 1 — schwert\.jpg/)
-    expect(st.text).toMatch(/bild:mara-die-hexe\.jpg/)
-    expect((await tool('nerdshelf_start', {})).text).toMatch(/Bilddienst kostenlos ohne Schlüssel[\s\S]*In Arbeit: 1 \(schwert\.jpg\)/)
-  })
-
-  it('legt SVG-Ersatzbilder ab und setzt sie für fehlende Bilder ein', async () => {
+  it('legt SVG-Bilder ab und setzt sie ein', async () => {
     const bilder = join(appBase, 'Bilder')
     const shapes = Array.from({ length: 30 }, (_, i) => `<circle cx="${i * 16}" cy="256" r="8" fill="url(#g)"/>`).join('')
     const svg = `<svg viewBox="0 0 512 512"><defs><radialGradient id="g"><stop offset="0" stop-color="#fff"/></radialGradient></defs>${shapes}</svg>`
@@ -519,18 +475,17 @@ describe('Kampagnen über die laufende App', () => {
     expect((await tool('nerdshelf_svg_speichern', { name: 'x', svg: '<svg><rect/></svg>' })).text).toMatch(/viewBox fehlt/)
     expect((await tool('nerdshelf_svg_speichern', { name: 'x', svg: "<svg viewBox='0 0 9 9'><rect fill='url( \"#g\")'/></svg>" })).isError).toBeFalsy()
     expect(existsSync(join(bilder, 'x.svg'))).toBe(true)
-    // Gespeichert mit Namensraum; Verweis wie bei bestellten Bildern.
+    // Gespeichert mit Namensraum.
     const ok = await tool('nerdshelf_svg_speichern', { name: 'Grimm der Wirt', svg, art: 'portrait' })
     expect(ok.isError).toBeFalsy()
     expect(ok.text).toMatch(/Gespeichert: bild:grimm-der-wirt\.svg/)
-    expect(ok.text).toMatch(/"bild:grimm-der-wirt\.jpg"/)
+    expect(ok.text).toMatch(/"image": "bild:grimm-der-wirt\.svg"/)
     expect(ok.text).not.toMatch(/Hinweise/)
     expect(readFileSync(join(bilder, 'grimm-der-wirt.svg'), 'utf8').startsWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">')).toBe(true)
     const thin = await tool('nerdshelf_svg_speichern', { name: 'flach', svg: '<svg viewBox="0 0 300 200"><rect width="10" height="10"/></svg>', art: 'item' })
     expect(thin.text).toMatch(/Nur 1 Formen/)
     expect(thin.text).toMatch(/quadratisch/)
-    // schwert.jpg ist noch bestellt: Verweise darauf warten weiter auf das JPG.
-    expect((await tool('nerdshelf_svg_speichern', { name: 'schwert', svg })).text).toMatch(/noch bestellt/)
+    expect((await tool('nerdshelf_svg_speichern', { name: 'Schwert', svg, art: 'item' })).isError).toBeFalsy()
 
     const brew = {
       format: 'nerdshelf-homebrew', version: 2, _meta: { sources: [{ json: 'TEST' }] },
@@ -538,7 +493,7 @@ describe('Kampagnen über die laufende App', () => {
         str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10, cr: '1/4', token: 'bild:Grimm der Wirt.jpg' }],
       item: [
         { name: 'Flacher Stein', type: 'G', rarity: 'none', image: 'bild:flach.svg' },
-        { name: 'Schwert', type: 'M', rarity: 'none', image: 'bild:schwert.jpg' },
+        { name: 'Schwert', type: 'M', rarity: 'none', image: 'bild:Schwert.svg' },
       ],
     }
     const sent = await tool('nerdshelf_senden', { dateiname: 'grimm.nsbrew', inhalt: JSON.stringify(brew) })
@@ -547,7 +502,7 @@ describe('Kampagnen über die laufende App', () => {
     expect(file.monster[0].token).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(Buffer.from(file.monster[0].token.split(',')[1], 'base64').toString('utf8')).toContain('radialGradient')
     expect(file.item[0].image).toMatch(/^data:image\/svg\+xml;base64,/)
-    expect(file.item[1].image).toBe('bild:schwert.jpg')
+    expect(file.item[1].image).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(sent.text).not.toMatch(/Ohne Bild/)
 
     // Eigene NSCs und Items ohne Bild meldet die Prüfung.
@@ -555,6 +510,11 @@ describe('Kampagnen über die laufende App', () => {
     const hint = await tool('nerdshelf_pruefen', { inhalt: JSON.stringify(noPics) })
     expect(hint.isError).toBeFalsy()
     expect(hint.text).toMatch(/Ohne Bild \(NSCs\/Monster: Grimm; Items: Leerer Becher\)/)
+    expect(hint.text).toMatch(/nerdshelf_svg_speichern/)
+    // Fehlt ein Bild ganz, sagt die Prüfung, wie es dazu kommt.
+    const gone = await tool('nerdshelf_pruefen', { inhalt: JSON.stringify({ ...brew, item: [{ name: 'Becher', type: 'G', rarity: 'none', image: 'bild:becher.svg' }] }) })
+    expect(gone.isError).toBe(true)
+    expect(gone.text).toMatch(/Als SVG zeichnen/)
 
     // Ansehen: SVG als Text, nicht als Bild.
     const show = await tool('nerdshelf_bild', { name: 'grimm-der-wirt.svg' })

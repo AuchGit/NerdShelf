@@ -36,6 +36,7 @@ const LISTED = [
 const INTERNAL = [
   ['claude-kit/anleitung.md', 'anleitung.md'],
   ['claude-kit/server.mjs', 'server.mjs'],
+  ['claude-kit/faehigkeiten.md', 'faehigkeiten.md'],
 ]
 // Für curl in der Code-Umgebung (Pfad im Repo, Tag = App-Version).
 const SOURCES = { 'nsmap.py': 'docs/kartenformat/nsmap.py', 'beispiel_taverne.py': 'claude-kit/beispiel_taverne.py' }

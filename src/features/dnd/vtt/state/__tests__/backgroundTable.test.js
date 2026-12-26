@@ -14,7 +14,6 @@ vi.mock('../../../../../shared/claude/claudeBridge', () => ({
   claudeAvailable: () => true, claudeSlug: (s) => s, claudeWrite: async () => {}, markClaudeInboxDone: vi.fn(async () => {}),
   readClaudeInbox: async () => '{}', setClaudeAppState: () => {}, useClaudeInbox: () => [],
 }));
-vi.mock('../../../../../shared/claude/claudeImages', () => ({ useClaudeImages: () => [], waitsForImages: () => false }));
 
 const { offerBackgroundMaps, backgroundWaiting } = await import('../../lib/claudeMaps');
 

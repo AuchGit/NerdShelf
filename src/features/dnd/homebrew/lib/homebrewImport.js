@@ -6,6 +6,8 @@
 // Token- und Handout-Bilder als data:-URL werden hochgeladen (öffentlicher
 // Link, Name aus dem Inhalts-Hash — dasselbe Bild liegt nur einmal im Speicher).
 // SVG-Bilder werden vorher in ein normales Bild umgewandelt (Spieltisch).
+// Ein Bild aus der Datei ersetzt nur ein Bild, das selbst aus einer Datei kam
+// (_fileImage merkt es sich): ein im Editor eingesetztes eigenes Bild bleibt.
 import { supabase } from '../../character-builder/lib/supabase'
 import { dataUrlToBlob, rasterIfSvg } from '../../../../shared/images/svgImage'
 import { saveHomebrew, listOwnHomebrew } from './homebrewStore'
@@ -40,6 +42,7 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
       const prev = existing[kind].find((e) => sameEntry(kind, e, entry))
       const e = { ...entry }
       delete e._base
+      delete e._fileImage
       if (kind === 'creatures' && e.token) {
         try { e.tokenUrl = await uploadTokenImage(e.token) }
         catch (err) { warnings.push(`${entry.name}: Token-Bild nicht hochgeladen (${err?.message || err}).`) }
@@ -50,10 +53,7 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
         catch (err) { warnings.push(`${entry.name}: Bild nicht hochgeladen (${err?.message || err}).`) }
         delete e.image
       }
-      // Ein vorhandenes Bild bleibt, wenn die neue Fassung keins mitbringt (etwa
-      // dieselben NSCs noch einmal im homebrew-Block einer Karte, ohne Bilder).
-      if (prev && kind === 'creatures' && !e.tokenUrl && prev.tokenUrl) e.tokenUrl = prev.tokenUrl
-      if (prev && (kind === 'handouts' || kind === 'items') && !e.imageUrl && prev.imageUrl) e.imageUrl = prev.imageUrl
+      keepImage(kind, e, prev)
       if (prev?._localMeta) e._localMeta = { ...prev._localMeta }
       // Aktualisieren: Abenteuer kommen dazu statt zu ersetzen, eine Kategorie bleibt,
       // wenn die neue Fassung keine mitbringt.
@@ -69,6 +69,26 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
     }
   }
   return { created, updated, failed, warnings, saved }
+}
+
+const IMAGE_FIELD = { creatures: 'tokenUrl', items: 'imageUrl', handouts: 'imageUrl' }
+
+/**
+ * Bild beim Aktualisieren eines vorhandenen Eintrags: Ein vorhandenes Bild bleibt,
+ * wenn die neue Fassung keins mitbringt (etwa dieselben NSCs noch einmal im
+ * homebrew-Block einer Karte) oder wenn es ein eigenes ist — also nicht das, das
+ * zuletzt aus einer Datei kam (_fileImage). Ändert e.
+ */
+export function keepImage(kind, e, prev) {
+  const field = IMAGE_FIELD[kind]
+  if (!field) return e
+  const fromFile = e[field] || null
+  const had = prev?.[field] || null
+  const own = !!had && had !== prev?._fileImage
+  if (had && (!fromFile || own)) e[field] = had
+  if (fromFile) e._fileImage = fromFile
+  else if (had && prev?._fileImage) e._fileImage = prev._fileImage
+  return e
 }
 
 // Längste Seite beim Umwandeln von SVG — wie beim Hochladen eigener Bilder im Editor.

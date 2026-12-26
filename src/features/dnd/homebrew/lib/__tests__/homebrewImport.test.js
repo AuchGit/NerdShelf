@@ -49,5 +49,21 @@ describe('importHomebrewEntries', () => {
     // Ein neues Bild ersetzt das alte.
     await importHomebrewEntries({ entries: [{ kind: 'creatures', entry: { ...grimm, token: 'https://example.test/neu.webp' } }] })
     expect(mock.store.creatures[0].tokenUrl).toBe('https://example.test/neu.webp')
+    // Die Datei kann sich nicht selbst als Bildquelle ausgeben.
+    expect(mock.store.creatures[0]._fileImage).toBe('https://example.test/neu.webp')
+  })
+
+  it('behält ein im Editor eingesetztes eigenes Bild, auch wenn die Datei ein neues mitbringt', async () => {
+    const mara = { name: 'Mara', source: 'TEST' }
+    await importHomebrewEntries({ entries: [{ kind: 'creatures', entry: { ...mara, token: 'https://example.test/claude-1.png' } }] })
+    // Im Editor ein eigenes Bild eingesetzt (der Editor lässt _fileImage stehen).
+    mock.store.creatures = mock.store.creatures.map((e) => (e.name === 'Mara' ? { ...e, tokenUrl: 'https://cdn.test/eigenes.png' } : e))
+    await importHomebrewEntries({ entries: [{ kind: 'creatures', entry: { ...mara, cr: '3', token: 'https://example.test/claude-2.png', _fileImage: 'x' } }] })
+    const m = mock.store.creatures.find((e) => e.name === 'Mara')
+    expect(m).toMatchObject({ cr: '3', tokenUrl: 'https://cdn.test/eigenes.png', _fileImage: 'https://example.test/claude-2.png' })
+    // Bild entfernt: dann kommt das aus der Datei wieder.
+    mock.store.creatures = mock.store.creatures.map((e) => (e.name === 'Mara' ? { ...e, tokenUrl: '' } : e))
+    await importHomebrewEntries({ entries: [{ kind: 'creatures', entry: { ...mara, token: 'https://example.test/claude-3.png' } }] })
+    expect(mock.store.creatures.find((e) => e.name === 'Mara').tokenUrl).toBe('https://example.test/claude-3.png')
   })
 })

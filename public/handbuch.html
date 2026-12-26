@@ -565,7 +565,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>General</b></td><td>Auf Updates prüfen und die letzten Versionen mit ihren Änderungen ansehen.</td></tr>
       <tr><td class="k"><b>Account</b></td><td>E-Mail (nur Anzeige), Player-Name ändern, Passwort-Reset anfordern.</td></tr>
       <tr><td class="k"><b>Theme</b></td><td><b>System</b>, <b>Hell</b>, <b>Dunkel</b> oder <b>Benutzerdefiniert</b> mit eigenen Farben — pro Gerät gespeichert, mit <span class="ui">Zurücksetzen</span>.</td></tr>
-      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Verbindung zu <a href="#dnd-claude">Claude</a> (nur Desktop-App) · <b>Bilddienst</b>: optionaler Schlüssel für erzeugte Bilder, nur auf diesem Gerät (siehe <a href="#dnd-homebrew">Bilder erzeugen</a>) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
+      <tr><td class="k"><b>DnD</b></td><td>Zielordner für den Foundry-Export (nur Desktop-App) · Verbindung zu <a href="#dnd-claude">Claude</a> (nur Desktop-App) · Standardwerte der <b>Spielleiter</b>-Session-Karten · Farben der Pills (Schadensarten, Rettungswürfe, Aktionen, Zauber) · Marker für Einträge aus der jeweils anderen Edition ein-/ausblenden.</td></tr>
       <tr><td class="k"><b>MTG</b></td><td><b>Sprache der Karten</b> — in welcher Sprache Kartenbilder in Vorschau und Vollbild gezeigt werden · <b>Neue Decks mit allen teilen</b> — ob neue Decks gleich für alle sichtbar starten · <b>Farbe im Match HUD</b> — deine Startfarbe in Matches · Preis-Warnschwellen: ab welchem Betrag eine <b>einzelne Karte</b> und ab welchem Betrag ein <b>ganzes Deck</b> markiert wird (in EUR).</td></tr>
     </tbody>
   </table></div>
@@ -1220,25 +1220,13 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Kreaturen für den Spieltisch</h3>
   <ul>
     <li><b>Würfelbare Angriffe:</b> Schreib Aktionen wie in offiziellen Statblöcken, etwa <span class="mono">Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.</span> Beim Speichern erkennt das Programm Trefferbonus, Schaden, DC und Aufladung; im Spieltisch würfelst du sie dann per Klick wie bei mitgelieferten Monstern. Deutsche Texte („+4 zum Treffen … Treffer: 5 (1W6 + 2) Hiebschaden“, „SG 13“) gehen ebenso. Dasselbe gilt für Schaden in Zauberbeschreibungen.</li>
-    <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert); <span class="ui">Bild erzeugen…</span> macht dir eins (siehe unten). Das Bild ist zugleich das Porträt im Statblock und im Kompendium. <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
+    <li>Im Bereich <b>Spieltisch</b> des Kreatur-Editors legt <span class="ui">Token-Bild wählen…</span> das Bild fest, mit dem die Kreatur im VTT erscheint (große Bilder werden automatisch verkleinert). Das Bild ist zugleich das Porträt im Statblock und im Kompendium. <span class="ui">Haltung beim Setzen</span> bestimmt die Rahmenfarbe des Tokens: feindlich, neutral oder freundlich.</li>
     <li>Was das Formular nicht kennt — Zauberblöcke, bedingte Resistenzen, mehrere AC-Werte —, bleibt beim Speichern erhalten, solange du den jeweiligen Bereich nicht änderst. Das gilt in allen Editoren: Felder, die du nicht anfasst, bleiben genau wie vorher.</li>
   </ul>
 
-  <h3>Bilder erzeugen</h3>
-  <p>NSCs und Monster, Items und Handouts können ein Bild haben: das Porträt einer Kreatur, wie ein Gegenstand aussieht, die Zeichnung auf einem Brief. Hast du keins, macht NerdShelf dir eins.</p>
-  <ol class="steps">
-    <li>Im Editor im Bereich mit dem Bild (bei Kreaturen <b>Spieltisch</b>, bei Items und Handouts <b>Bild</b>) auf <span class="ui">Bild erzeugen…</span> klicken.</li>
-    <li>Beschreiben, was zu sehen sein soll: Aussehen, Kleidung, Material, Stimmung. Auf Englisch klappt es am besten; Namen und Schrift lässt du weg, die kann der Bilddienst nicht. Unter <span class="ui">Bildstil</span> kannst du einen eigenen Stil eintragen, der für die nächsten Bilder gespeichert bleibt.</li>
-    <li><span class="ui">Erzeugen</span>. Gefällt dir das Bild nicht, <span class="ui">Noch einmal</span>; sonst <span class="ui">Übernehmen</span>.</li>
-  </ol>
-  <p>Mit <span class="ui">Bild wählen…</span> nimmst du stattdessen ein eigenes Bild, <span class="ui">Entfernen</span> nimmt es wieder weg. Das Item-Bild erscheint in der Vorschau, auf der Karte <span class="ui">Nehmen</span> im Spieltisch und im Inventar.</p>
-  <div class="note"><span class="lbl">Bilddienst</span>
-    <p>Die Bilder kommen vom freien Bilddienst Pollinations. Ohne Konto ist er kostenlos, schafft aber nur etwa ein Bild pro Minute und setzt ein kleines Logo in die Ecke. Mit einem eigenen Schlüssel werden die Bilder schneller, besser und kommen ohne Logo:</p>
-    <ol class="steps">
-      <li>Auf <b>enter.pollinations.ai</b> ein kostenloses Konto anlegen und dort einen geheimen Schlüssel erstellen. Er beginnt mit <span class="mono">sk_</span>.</li>
-      <li>In NerdShelf unter <span class="ui">⚙ Einstellungen</span> <span class="mono">›</span> <b>DnD</b> <span class="mono">›</span> <b>Bilddienst</b> einfügen und <span class="ui">Speichern</span>.</li>
-    </ol>
-    <p>Mit Schlüssel verbraucht jedes Bild ein wenig Guthaben des Kontos (etwa 0,2 Cent). Ist das Guthaben aufgebraucht oder der Schlüssel falsch, steht das im Fenster von <span class="ui">Bild erzeugen…</span>; ohne Schlüssel (Feld leeren, <span class="ui">Entfernen</span>) geht es kostenlos weiter. Bilder für Claude erzeugt NerdShelf in dem Fall von selbst ohne Schlüssel weiter und zeigt den Hinweis in den Einstellungen. Der Schlüssel bleibt auf diesem Gerät und geht nur an den Bilddienst.</p></div>
+  <h3>Bilder</h3>
+  <p>NSCs und Monster, Items und Handouts können ein Bild haben: das Porträt einer Kreatur, wie ein Gegenstand aussieht, die Zeichnung auf einem Brief. Im Editor im Bereich mit dem Bild (bei Kreaturen <b>Spieltisch</b>, bei Items und Handouts <b>Bild</b>) nimmst du mit <span class="ui">Bild wählen…</span> ein eigenes Bild, mit <span class="ui">Anderes Bild…</span> tauschst du es aus, <span class="ui">Entfernen</span> nimmt es wieder weg. Das Item-Bild erscheint in der Vorschau, auf der Karte <span class="ui">Nehmen</span> im Spieltisch und im Inventar.</p>
+  <p>Baut <a href="#dnd-claude">Claude</a> Einträge für dich, zeichnet es die Bilder als SVG gleich mit. Tauschst du eins gegen ein eigenes aus, bleibt deins, auch wenn Claude den Eintrag später noch einmal schickt.</p>
 
   <h3>Importieren und umwandeln</h3>
   <p><span class="ui">Importieren</span> öffnet ein Fenster, das fertiges Homebrew aus verschiedenen Quellen übernimmt. Was du darüber holst, verhält sich wie mitgelieferte Daten: Angriffe, Schaden, Rettungswürfe und Zauberschaden sind im Spieltisch würfelbar. Dasselbe Fenster öffnet im Spieltisch <span class="ui">Homebrew importieren</span> im Panel <span class="ui">🐉 Kompendium</span>.</p>
@@ -1323,10 +1311,11 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>In einer Kampagne arbeiten</b></td><td>„Was weißt du über meine Kampagne …?“ — Claude liest die Kampagnen, die du leitest: Spieler, Charaktere mit Klasse, Stufe, HP und AC, Karten mit Ebenen und Markern. Karten und Homebrew baut Claude dann passend zur Gruppe und schickt sie direkt in diese Kampagne.</td></tr>
       <tr><td class="k"><b>Kampagne anlegen</b></td><td>„Leg eine Kampagne ‚Der alte Laden‘ an“ — die Kampagne erscheint unter <a href="#dnd-campaigns">Campaigns</a>, du bist die Spielleitung.</td></tr>
       <tr><td class="k"><b>Karte ändern</b></td><td>„Bau in der Taverne einen Keller ein“ — Claude holt die vorhandene Karte, ändert sie und schickt sie zurück. Siehe unten.</td></tr>
-      <tr><td class="k"><b>Bilder</b></td><td>Porträts für NSCs und Monster, Bilder für Gegenstände und Handouts bestellt Claude von selbst mit, wenn es sie baut, und zwar gleich als Erstes, damit sie entstehen, während Claude die Karten zeichnet. Ein Bild nachträglich oder neu: „Mach Grimm ein neues Porträt, älter und mit Augenklappe.“ Siehe unten.</td></tr>
+      <tr><td class="k"><b>Bilder</b></td><td>Porträts für NSCs und Monster, Bilder für Gegenstände und Handouts zeichnet Claude von selbst mit, wenn es sie baut. Ein Bild neu: „Zeichne Grimm noch einmal, älter und mit Augenklappe.“ Siehe unten.</td></tr>
+      <tr><td class="k"><b>Was kannst du?</b></td><td>„Was kannst du alles?“ — Claude zählt alle Möglichkeiten mit Beispielen auf, auf Wunsch nur für einen Bereich („Was geht bei Karten?“).</td></tr>
     </tbody>
   </table></div>
-  <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span>, <span class="ui">Umwandeln</span>, <span class="ui">In Kampagne arbeiten</span> und <span class="ui">Karte ändern</span>.</p>
+  <p>Dieselben Einstiege bietet die Erweiterung in Claude Desktop auch als fertige Vorlagen an: <span class="ui">Was kannst du alles?</span>, <span class="ui">Abenteuer planen</span>, <span class="ui">Abenteuer fortsetzen</span>, <span class="ui">Karte bauen</span>, <span class="ui">Homebrew erstellen</span>, <span class="ui">Umwandeln</span>, <span class="ui">In Kampagne arbeiten</span> und <span class="ui">Karte ändern</span>.</p>
 
   <h3>Was Claude schickt</h3>
   <p>Fertige Dateien kommen ohne Herunterladen bei dir an. Unten rechts erscheint dann <span class="ui">Von Claude angekommen</span> mit der Liste.</p>
@@ -1340,14 +1329,11 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </ul>
 
   <h3>Bilder von Claude</h3>
-  <p>Claude beschreibt die Bilder, NerdShelf erzeugt sie über den <a href="#dnd-homebrew">Bilddienst</a> und gibt sie Claude zurück. Dafür musst du nichts tun, nur NerdShelf offen lassen.</p>
+  <p>Claude zeichnet Porträts für NSCs und Monster und Bilder für Gegenstände und zeigende Handouts selbst, als detaillierte SVG-Bilder im Bildstil des Abenteuers. NerdShelf macht beim Übernehmen normale Bilder daraus; du musst dafür nichts tun.</p>
   <ul>
-    <li>Unten rechts steht, solange NerdShelf Bilder macht, <span class="ui">Erzeuge Bilder für Claude</span> mit der Zahl der offenen Bilder und der Wartezeit bis zum nächsten.</li>
-    <li>Ohne eigenen Schlüssel dauert ein Bild etwa eine Minute; zehn NSCs brauchen also rund zehn Minuten. Claude wartet nicht darauf, sondern arbeitet weiter und schickt die Dateien schon los.</li>
-    <li>Dateien, deren Bilder noch entstehen, warten im Eingang (<span class="ui">Bilder in Arbeit</span>) und werden übernommen, sobald alle fertig sind. Importierst du vorher von Hand, kommen die Einträge ohne die fehlenden Bilder.</li>
-    <li>Schließt du NerdShelf zwischendurch, macht es beim nächsten Start dort weiter.</li>
-    <li>Fertige Bilder liegen im Arbeitsordner unter <b>Bilder</b>. Claude kann sie sich ansehen und ein misslungenes neu bestellen.</li>
-    <li><b>Wenn kein Bild entstehen kann</b> — NerdShelf ist zu und du willst es gerade nicht öffnen, ein Bild scheitert, oder du nutzt Claude im Browser oder am Handy —, zeichnet Claude stattdessen ein detailliertes SVG-Bild und sagt dir das. NerdShelf macht beim Übernehmen ein normales Bild daraus. Erzeugt NerdShelf später doch ein echtes Bild mit demselben Namen, nimmt Claude beim nächsten Senden das echte.</li>
+    <li>Gefällt dir eins nicht, sag Claude, was anders sein soll. Claude zeichnet es neu und schickt den Eintrag noch einmal.</li>
+    <li><b>Eigene Bilder:</b> Im <a href="#dnd-homebrew">Homebrew</a> den Eintrag öffnen und im Bereich mit dem Bild <span class="ui">Anderes Bild…</span> wählen. Dein Bild bleibt, auch wenn Claude den Eintrag später noch einmal schickt.</li>
+    <li>Willst du keine Bilder, sag es Claude; dann lässt es sie weg.</li>
   </ul>
 
   <h3>Eine vorhandene Karte ändern</h3>
