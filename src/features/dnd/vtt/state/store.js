@@ -284,6 +284,7 @@ function applyHistoryEntry(entry) {
 }
 
 export function undo() {
+  if (state.session.readOnly) return;
   const entry = undoStack.pop();
   if (!entry) return;
   updateRun = [];
@@ -295,6 +296,7 @@ export function undo() {
 }
 
 export function redo() {
+  if (state.session.readOnly) return;
   const entry = redoStack.pop();
   if (!entry) return;
   updateRun = [];
@@ -325,7 +327,26 @@ const LOCAL_LIGHT_GUARD_MS = 2000;
 const _localWallAt = new Map();
 const LOCAL_WALL_GUARD_MS = 2000;
 
+// Nur ansehen (abgeschlossene Kampagne, session.readOnly): gemeinsame Änderungen
+// werden hier zentral verworfen — weder lokal angewandt noch gesendet. Messen
+// und Pings bleiben erlaubt (sie ändern nichts am Tisch).
+const READ_ONLY_ALLOWED = new Set(['ruler/set', 'ping/add', 'ping/expire']);
+let _readOnlyNoticeAt = 0;
+let readOnlyNotice = null; // (text) => void — setzt actions.js (Toast)
+export function setReadOnlyNotice(fn) { readOnlyNotice = fn; }
+export function isReadOnly() { return !!state.session.readOnly; }
+function blockedByReadOnly(op) {
+  if (!state.session.readOnly || READ_ONLY_ALLOWED.has(op.type)) return false;
+  const now = Date.now();
+  if (now - _readOnlyNoticeAt > 3000) {
+    _readOnlyNoticeAt = now;
+    readOnlyNotice?.('Abgeschlossene Kampagne — du kannst alles ansehen, aber nichts ändern.');
+  }
+  return true;
+}
+
 export function apply(op) {
+  if (blockedByReadOnly(op)) return;
   pushUndo(op);
   noteEdit(op);
   if (op.type === 'token/move') _localMoveAt.set(op.id, Date.now());
@@ -547,6 +568,11 @@ function reduce(op) {
       // neuen aktiven Karte folgt (Spieler können danach per Dropdown wieder
       // eine andere sichtbare Karte durchblättern).
       state.ui.viewedMapId = null;
+      break;
+    case 'map/viewLocal':
+      // Nur ansehen (abgeschlossene Kampagne): eine Karte LOKAL öffnen — nur
+      // über applyLocal, nie gesendet; ändert nichts an der Sichtbarkeit.
+      if (state.maps[op.mapId]) { state.activeMapId = op.mapId; state.ui.viewedMapId = null; }
       break;
     case 'map/setGrid':
       if (state.maps[op.mapId]) {

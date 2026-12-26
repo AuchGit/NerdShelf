@@ -355,6 +355,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-sheet">Der Charakterbogen</a>
     <a href="#dnd-levelup">Level Up &amp; Level Down</a>
     <a href="#dnd-campaigns">Campaigns</a>
+    <a href="#dnd-kampagne-abschliessen">Kampagne abschließen</a>
     <a href="#dnd-session">Session-Übersicht (SL)</a>
     <a href="#dnd-vtt">VTT — Einstieg</a>
     <a href="#dnd-vtt-dm">VTT — Karten &amp; Werkzeuge</a>
@@ -777,12 +778,40 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Für wen</th><th>Was möglich ist</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Spielleitung</b></td><td>Kampagne bearbeiten oder löschen · Termine anlegen, ändern, löschen · Mitglieder entfernen · jeden Charakterbogen schreibgeschützt öffnen · einzelne oder <span class="ui">Alle exportieren</span> (Foundry) · <span class="ui">🗺 VTT</span> zum Vorbereiten und Spielen · Session starten und beenden.</td></tr>
-      <tr><td class="k"><b>Mitspieler</b></td><td>Mitgliederkarten sehen · den eigenen Charakter öffnen · der laufenden Session beitreten · Kampagne verlassen.</td></tr>
+      <tr><td class="k"><b>Spielleitung</b></td><td>Kampagne bearbeiten oder löschen · Termine anlegen, ändern, löschen · Mitglieder entfernen · jeden Charakterbogen schreibgeschützt öffnen · einzelne oder <span class="ui">Alle exportieren</span> (Foundry) · <span class="ui">🗺 VTT</span> zum Vorbereiten und Spielen · Session starten und beenden · die Kampagne <a href="#dnd-kampagne-abschliessen">abschließen</a> und wieder öffnen.</td></tr>
+      <tr><td class="k"><b>Mitspieler</b></td><td>Mitgliederkarten sehen · den eigenen Charakter öffnen · der laufenden Session beitreten · Kampagne verlassen · in einer abgeschlossenen Kampagne alles ansehen.</td></tr>
     </tbody>
   </table></div>
   <div class="note"><span class="lbl">Zusammenhang</span>
     <p>Eine laufende <b>Session</b> und der <b>VTT</b> sind dasselbe: Startet die Spielleitung die Session, können Spieler an den Tisch. Ohne laufende Session dürfen sie die Karte trotzdem ansehen — dann als <span class="term" data-def="Ansehen erlaubt, bewegen und ändern nicht. Sobald die Spielleitung die Session startet, wird ohne Neuladen freigeschaltet.">Zuschauer</span>.</p></div>
+</section>
+
+<section id="dnd-kampagne-abschliessen" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons</div>
+  <h2>Kampagne abschließen</h2>
+  <p class="path"><b>Campaign</b> <i>›</i> <b>Abschließen …</b></p>
+  <p>Ist ein Abenteuer zu Ende, stellst du die Kampagne auf <b>abgeschlossen</b>. Dann können sich die Spieler am Spieltisch alles so ansehen, wie du es siehst: was hinter dem Nebel lag, wer versteckt war und was in deinen Notizen stand. Ändern können sie nichts.</p>
+
+  <h3>Als Spielleitung</h3>
+  <ol class="steps">
+    <li>In der Kampagne <span class="ui">Abschließen …</span> wählen.</li>
+    <li>Unter <span class="ui">Vorbereitete Handouts freigeben</span> die Abenteuer anhaken, deren Handouts die Spieler sehen dürfen. Handouts anderer Abenteuer bleiben geheim; <span class="ui">Ohne Abenteuer</span> gibt die Handouts frei, die keinem Abenteuer zugeordnet sind. Darunter steht, wie viele freigegeben sind.</li>
+    <li><span class="ui">Abschließen</span>. Eine laufende Session endet. Die Kampagne trägt jetzt das Schild <span class="ui">Abgeschlossen</span>.</li>
+  </ol>
+  <p>Du kannst weiter alles bearbeiten. Über <span class="ui">Abgeschlossen …</span> änderst du die Freigabe der Handouts (<span class="ui">Speichern</span>) oder machst alles rückgängig (<span class="ui">Wieder öffnen</span>). Danach spielt ihr ganz normal weiter.</p>
+
+  <h3>Als Mitspieler</h3>
+  <p>In der Kampagne öffnet <span class="ui">Alles ansehen</span> den Spieltisch mit dem Schild <span class="ui">Abgeschlossen — nur ansehen</span>. Du siehst ihn wie die Spielleitung:</p>
+  <ul>
+    <li><b>Alle Karten und Ebenen</b> ohne Nebel, auch die, die nie gezeigt wurden. Du wählst sie im Panel <span class="ui">🗺 Karten</span> oder in der Auswahl oben. Am Tisch ändert sich dadurch nichts.</li>
+    <li><b>Versteckte Tokens</b> und per Doppelklick ihre <b>Statblocks</b>.</li>
+    <li>Die <a href="#dnd-vtt-marker">DM-Marker</a> mit allen Notizen, Würfen, Briefen, Items und NPCs.</li>
+    <li>Das <b>Journal</b> mit Handouts in jeder Ingame-Sprache, dazu unter <span class="ui">Vorbereitet</span> die freigegebenen Handouts der Spielleitung.</li>
+    <li>Die <b>Charakterbögen der Mitspieler</b>, schreibgeschützt: per Doppelklick auf ihr Token oder in der Kampagne auf ihre Karte.</li>
+  </ul>
+  <p>Messen, Pingen und Ebenen wechseln geht. Würfeln, Tokens bewegen, Türen und Lichter schalten oder Einträge ändern geht nicht; ein kurzer Hinweis sagt dir das.</p>
+  <div class="note warn"><span class="lbl">Einmalig nötig</span>
+    <p>Abschließen braucht ein Datenbank-Update. Fehlt es, meldet das Fenster das beim Abschließen, und die Kampagne bleibt offen.</p></div>
 </section>
 
 <section id="dnd-session" data-c="dnd">
@@ -1360,7 +1389,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   </table></div>
 
   <div class="note"><span class="lbl">Gut zu wissen</span>
-    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist; Bilder erzeugt sie, solange sie läuft. Läuft gerade eine Session mit angehakten Netzwerkadressen (<a href="#dnd-vtt-technik">direkt im selben Netzwerk</a>), liegt der Kartenstand bei deinem Spieltisch: Dann kommen Karten erst an, wenn er offen ist; der Hinweis unten rechts bietet dafür <span class="ui">Spieltisch öffnen</span> an. Nach dem Beenden der Session geht es wieder ohne.</p>
+    <p>Claude sieht nur diesen Ordner und euren Chat. Von deinen Kampagnen kennt Claude nur die, die du leitest — mit Spielern, Charakterwerten und Karten. Kampagnen anderer, dein Homebrew und die Bögen im Detail sieht Claude nicht; beschreib sie oder füge sie ein, wenn Claude sie kennen soll. Kampagnen lesen und anlegen und Karten übernehmen klappt, solange die Desktop-App von NerdShelf läuft und du angemeldet bist. Läuft gerade eine Session mit angehakten Netzwerkadressen (<a href="#dnd-vtt-technik">direkt im selben Netzwerk</a>), liegt der Kartenstand bei deinem Spieltisch: Dann kommen Karten erst an, wenn er offen ist; der Hinweis unten rechts bietet dafür <span class="ui">Spieltisch öffnen</span> an. Nach dem Beenden der Session geht es wieder ohne.</p>
     <p>Verbinden geht nur aus der Desktop-App. In der Web-Version gibt es an derselben Stelle einen Download der Erweiterung: Sie bringt den Stand dieser Version mit, aktualisiert sich aber nicht selbst, und was Claude schickt, importierst du von Hand aus dem Eingang-Ordner. Für das Handy gibt es Claude Desktop nicht.</p></div>
 </section>
 <section id="mtg" data-c="mtg">

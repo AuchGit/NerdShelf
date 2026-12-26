@@ -24,6 +24,8 @@ const ZONE_SRC = { circle: '/Assets/vtt/zone-circle.svg', cone: '/Assets/vtt/zon
 export default function Toolbar() {
   const tool = useTool();
   const isDM = useVtt((s) => s.session.role === 'dm');
+  // Abgeschlossene Kampagne: nur ansehen — Auswahl, Messen, Ping.
+  const readOnly = useVtt((s) => !!s.session.readOnly);
   const zoneType = useVtt((s) => s.ui.zoneType);
   const zoneColor = useVtt((s) => s.ui.zoneColor);
   const wallKind = useVtt((s) => s.ui.wallKind);
@@ -32,7 +34,7 @@ export default function Toolbar() {
 
   return (
     <div style={S.bar}>
-      {TOOLS.filter((t) => !t.dmOnly || isDM).map((t) => (
+      {TOOLS.filter((t) => (!t.dmOnly || isDM) && !(readOnly && t.dmOnly)).map((t) => (
         <button
           key={t.id}
           title={t.hint}
@@ -43,28 +45,32 @@ export default function Toolbar() {
         </button>
       ))}
 
-      <div style={S.sep} />
-      <span style={S.muted}>Zone:</span>
-      {Object.entries(ZONE_TYPES).map(([id, z]) => (
-        <button
-          key={id}
-          title={z.label}
-          onClick={() => setZoneTool(id)}
-          style={{ ...S.btn, ...(tool === 'zone' && zoneType === id ? S.active : null) }}
-        >
-          <Icon src={ZONE_SRC[id]} emoji={ZONE_ICON[id]} size={14} /> {z.label.split(' ')[0]}
-        </button>
-      ))}
-      <div style={{ display: 'flex', gap: 4, marginLeft: 4 }}>
-        {ZONE_COLORS.map((c) => (
+      {!readOnly && (
+        <>
+        <div style={S.sep} />
+        <span style={S.muted}>Zone:</span>
+        {Object.entries(ZONE_TYPES).map(([id, z]) => (
           <button
-            key={c}
-            onClick={() => setZoneTool(zoneType, c)}
-            title={c}
-            style={{ width: 18, height: 18, borderRadius: 4, background: c, border: zoneColor === c ? '2px solid #fff' : '1px solid #0008', cursor: 'pointer' }}
-          />
+            key={id}
+            title={z.label}
+            onClick={() => setZoneTool(id)}
+            style={{ ...S.btn, ...(tool === 'zone' && zoneType === id ? S.active : null) }}
+          >
+            <Icon src={ZONE_SRC[id]} emoji={ZONE_ICON[id]} size={14} /> {z.label.split(' ')[0]}
+          </button>
         ))}
-      </div>
+        <div style={{ display: 'flex', gap: 4, marginLeft: 4 }}>
+          {ZONE_COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setZoneTool(zoneType, c)}
+              title={c}
+              style={{ width: 18, height: 18, borderRadius: 4, background: c, border: zoneColor === c ? '2px solid #fff' : '1px solid #0008', cursor: 'pointer' }}
+            />
+          ))}
+        </div>
+        </>
+      )}
 
       {isDM && <LevelSwitcher />}
 

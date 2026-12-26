@@ -24,7 +24,9 @@ export default function VttPage({ session, campaignId }) {
           const mems = await listMyMemberships(uid)
           playerName = mems.find((m) => m.campaign_id === campaignId)?.player_name || ''
         }
-        if (!cancelled) setInfo({ isGM, playerName, edition: c.edition || '5e' })
+        // completed: abgeschlossene Kampagne — Spieler sehen alles, nur ansehen
+        // (Spalte erst nach dem SQL-Update dnd-campaign-completed.sql).
+        if (!cancelled) setInfo({ isGM, playerName, edition: c.edition || '5e', completed: !!c.completed, gmId: c.gm_id || null })
       } catch (e) {
         if (!cancelled) setInfo({ error: e.message || String(e) })
       }
@@ -51,6 +53,8 @@ export default function VttPage({ session, campaignId }) {
         isGM={info.isGM}
         playerName={info.playerName}
         edition={info.edition}
+        completed={info.completed}
+        gmId={info.gmId}
         onExit={() => navigate(`/campaign/${campaignId}`)}
       />
     </div>

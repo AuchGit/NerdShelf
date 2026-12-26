@@ -44,6 +44,7 @@ export function disconnectCharacterBinding() {
  * the binding isn't connected. Used by the token actions for bound tokens.
  */
 export function patchCombat(characterId, patch) {
+  if (getState().session.readOnly) return undefined; // abgeschlossene Kampagne: nur ansehen
   return instance?.patchCombat(characterId, patch);
 }
 
@@ -59,6 +60,7 @@ export function getBoundCharacter(characterId) {
  * dnd_characters; realtime propagates to the GM session view).
  */
 export function applyOwnCharacter(characterId, mutator) {
+  if (getState().session.readOnly) return undefined;
   return instance?.applyOwnCharacter(characterId, mutator);
 }
 
@@ -82,10 +84,13 @@ export function spawnAllMemberTokens() {
 }
 
 class CharacterBinding {
-  constructor({ supabase, campaignId, isGM, userId }) {
+  constructor({ supabase, campaignId, isGM, userId, readAll = false }) {
     this.sb = supabase;
     this.campaignId = campaignId;
     this.isGM = isGM;
+    // Abgeschlossene Kampagne: Spieler lesen alle Mitspieler-Charaktere mit
+    // (RLS dnd_characters_completed_select), ändern aber nichts.
+    this.readAll = !!readAll;
     this.userId = userId;
     this.chars = {};          // characterId -> { id, name, data }
     this.members = [];        // membership rows (user_id, character_id, card, …)
@@ -182,9 +187,9 @@ class CharacterBinding {
   }
 
   // Welche Charakter-Zeilen darf dieser Viewer lesen? GM alle Member, Spieler
-  // nur den eigenen.
+  // nur den eigenen (in einer abgeschlossenen Kampagne ebenfalls alle).
   readableIds() {
-    return this.isGM
+    return this.isGM || this.readAll
       ? this.members.map((m) => m.character_id).filter((x) => x != null)
       : (this.myCharacterId != null ? [this.myCharacterId] : []);
   }

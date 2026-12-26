@@ -8,6 +8,9 @@
 //   userId      — auth user id (token ownership / sync sender)
 //   isGM        — true → DM (full editor); false → player
 //   playerName  — display name
+//   completed   — campaign is closed: players watch everything like the DM,
+//                 read-only (session.readOnly; the store drops all edits)
+//   gmId        — the campaign GM's user id (released handouts for viewers)
 //   onExit      — optional back handler (e.g. navigate to the campaign)
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../../../core/supabase/client';
@@ -55,7 +58,7 @@ import { openSheetPopout } from '../character-builder/lib/sheetPopout';
 import { openHandbook } from '../../../shared/help/openHandbook';
 import { TooltipProvider, TooltipLayer } from './components/tooltip/Tooltips';
 import { connectSync, getState, persistSnapshot, applyRemote, connectMarkerSink } from './state/store';
-import { setSession, presentHandout, setPaused, confirmTargeting, cancelTargeting, setContextTokens, setViewedMap, setSpectator } from './state/actions';
+import { setSession, presentHandout, setPaused, confirmTargeting, cancelTargeting, setContextTokens, setViewedMap, setSpectator, viewMapLocally } from './state/actions';
 import { SupabaseAdapter } from './sync/SupabaseAdapter';
 import { RelayAdapter } from './sync/RelayAdapter';
 import { MarkerSync } from './sync/markerSync';
@@ -113,7 +116,7 @@ export default function VttApp(props) {
   return <VttTable {...props} />;
 }
 
-function VttTable({ campaignId, userId, isGM = false, playerName = '', edition = '5e', onExit }) {
+function VttTable({ campaignId, userId, isGM = false, playerName = '', edition = '5e', completed = false, gmId = null, onExit }) {
   const rendererRef = useRef(null);
   const [ctxMenus, setCtxMenus] = useState([]); // multiple, draggable token menus
   const [showSettings, setShowSettings] = useState(false);
@@ -135,19 +138,29 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
   // dann als Zuschauer (nichts bewegen/ändern). session_active wird live
   // verfolgt: startet der DM die Session, schaltet der Client ohne Reload frei.
   const [campaignLive, setCampaignLive] = useState(true);
+  // Abgeschlossene Kampagne: Spieler sehen alles wie die Spielleitung, nur
+  // ansehen. Live verfolgt wie session_active (schließt/öffnet die
+  // Spielleitung, schaltet der Spieltisch ohne Reload um).
+  const [campaignDone, setCampaignDone] = useState(!!completed);
   useEffect(() => {
     if (isGM || !campaignId) return undefined;
     let cancelled = false;
-    supabase.from('dnd_campaigns').select('session_active').eq('id', campaignId).single()
-      .then(({ data }) => { if (!cancelled) setCampaignLive(!!data?.session_active); })
-      .catch(() => {});
+    (async () => {
+      // Ohne das SQL-Update gibt es die Spalte "completed" noch nicht.
+      let r = await supabase.from('dnd_campaigns').select('session_active, completed').eq('id', campaignId).single();
+      if (r.error) r = await supabase.from('dnd_campaigns').select('session_active').eq('id', campaignId).single();
+      if (cancelled) return;
+      setCampaignLive(!!r.data?.session_active);
+      setCampaignDone(!!r.data?.completed);
+    })().catch(() => {});
     const ch = supabase.channel(`vtt-live:${campaignId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'dnd_campaigns', filter: `id=eq.${campaignId}` },
-        (payload) => setCampaignLive(!!payload.new?.session_active))
+        (payload) => { setCampaignLive(!!payload.new?.session_active); setCampaignDone(!!payload.new?.completed); })
       .subscribe();
     return () => { cancelled = true; supabase.removeChannel(ch); };
   }, [isGM, campaignId]);
-  const spectator = !isGM && !campaignLive;
+  const readOnly = !isGM && campaignDone;
+  const spectator = !isGM && (!campaignLive || readOnly);
   useEffect(() => { setSpectator(spectator); }, [spectator]);
   // Zug-Schlüssel für 1x/Zug-Rider im Wurf-Composer (Sneak Attack & Co.):
   // jeder Initiative-Zugwechsel resettet den Verbrauch — RAW gilt „once per
@@ -283,8 +296,8 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
   const effPlayer = (!isDM || viewAsPlayer) && myCharacterId != null;
   const SIDEBARS = [
     { id: 'maps', label: 'Karten', icon: '🗺', iconSrc: '/Assets/vtt/maps.svg', show: effDM, render: () => <MapManager /> },
-    { id: 'grid', label: 'Grid · Fog · Licht', icon: '⚙', iconSrc: '/Assets/vtt/grid.svg', show: effDM && !!activeMap, render: () => <GridControls map={activeMap} /> },
-    { id: 'levels', label: 'Ebenen', icon: '🪜', iconSrc: '/Assets/vtt/levels.svg', show: effDM && !!activeMap, render: () => <LevelPanel /> },
+    { id: 'grid', label: 'Grid · Fog · Licht', icon: '⚙', iconSrc: '/Assets/vtt/grid.svg', show: effDM && !readOnly && !!activeMap, render: () => <GridControls map={activeMap} /> },
+    { id: 'levels', label: 'Ebenen', icon: '🪜', iconSrc: '/Assets/vtt/levels.svg', show: effDM && !readOnly && !!activeMap, render: () => <LevelPanel /> },
     { id: 'sheet', label: 'Charakter', icon: '📜', iconSrc: '/Assets/vtt/character.svg', show: effPlayer, render: () => <CharacterSheetPanel /> },
     { id: 'spells', label: 'Zauber', icon: '✦', iconSrc: '/Assets/vtt/spells.svg', show: effPlayer, width: 380, render: () => <SpellsSidebar /> },
     { id: 'inventory', label: 'Inventar', icon: '🎒', iconSrc: '/Assets/vtt/inventory.svg', show: effPlayer, render: () => <InventorySidebar /> },
@@ -292,8 +305,8 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
     { id: 'personality', label: 'Persönlichkeit', icon: '📖', iconSrc: '/Assets/vtt/personality.svg', show: effPlayer, width: 380, render: () => <PlayerSheetCategory tab="personality" /> },
     { id: 'levelhistory', label: 'Level-Historie', icon: '📈', iconSrc: '/Assets/vtt/levelhistory.svg', show: effPlayer, render: () => <LevelHistorySidebar /> },
     { id: 'markers', label: 'Marker', icon: '', iconSrc: '/Assets/vtt/marker.svg', show: effDM && !!activeMap, render: () => <MarkerSidebar /> },
-    { id: 'tokens', label: 'Tokens', icon: '👤', iconSrc: '/Assets/vtt/tokens.svg', show: effDM, render: () => <TokenPanel /> },
-    { id: 'bestiary', label: 'Kompendium', icon: '🐉', iconSrc: '/Assets/vtt/bestiary.svg', show: effDM && !!activeMap, render: () => <DataPanel edition={edition} /> },
+    { id: 'tokens', label: 'Tokens', icon: '👤', iconSrc: '/Assets/vtt/tokens.svg', show: effDM && !readOnly, render: () => <TokenPanel /> },
+    { id: 'bestiary', label: 'Kompendium', icon: '🐉', iconSrc: '/Assets/vtt/bestiary.svg', show: effDM && !readOnly && !!activeMap, render: () => <DataPanel edition={edition} /> },
     { id: 'initiative', label: 'Initiative', icon: '⚔', iconSrc: '/Assets/vtt/initiative.svg', show: effDM && !!activeMap, render: () => <InitiativeTracker /> },
     // DM sieht alle Würfe, Spieler nur die eigenen (Filter in der Sidebar).
     { id: 'rolllog', label: 'Roll-Log', icon: '🎲', iconSrc: '/Assets/dice-twenty-faces-twenty.svg', show: true, render: () => <RollLogSidebar /> },
@@ -301,7 +314,7 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
   ].filter((s) => s.show);
   // Identical rail on both edges: open a category on the left OR the right, so
   // the DM can lay panels out symmetrically (e.g. Karten left, Initiative right).
-  const [openLeft, setOpenLeft] = useState(() => (isGM ? ['maps'] : []));
+  const [openLeft, setOpenLeft] = useState(() => (isGM || readOnly ? ['maps'] : []));
   const [openRight, setOpenRight] = useState([]);
   const mkToggle = (setter) => (id) => setter((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]));
   const toggleLeft = mkToggle(setOpenLeft);
@@ -381,7 +394,9 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
   );
 
   useEffect(() => {
-    setSession({ userId, role: isGM ? 'dm' : 'player', realGM: isGM, name: playerName, campaignId, edition });
+    // Rolle wie im Effekt unten (Leiter-Ansicht, Spieler-Vorschau, nur ansehen),
+    // damit ein Wechsel der Verbindung sie nicht zurücksetzt.
+    setSession({ userId, role: readOnly || (isGM && !viewAsPlayer) ? 'dm' : 'player', realGM: isGM, readOnly, gmId, name: playerName, campaignId, edition });
     // Transport: Supabase (cloud) or a direct WebSocket relay hosted on the GM's
     // PC (no cloud). Battlemap state flows through the chosen adapter; character
     // sheets still load from Supabase (see connectCharacterBinding).
@@ -402,14 +417,14 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
       persistTimer = { interval: persistTimer, t0 };
     }
     // Bind tokens to their real characters (HP/conditions ↔ dnd_characters).
-    connectCharacterBinding({ supabase, campaignId, isGM, userId });
+    connectCharacterBinding({ supabase, campaignId, isGM, userId, readAll: readOnly });
     return () => {
       disconnectCharacterBinding();
       adapter.disconnect();
       if (persistTimer) { clearInterval(persistTimer.interval); clearTimeout(persistTimer.t0); }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [campaignId, userId, isGM, transportNonce]);
+  }, [campaignId, userId, isGM, transportNonce, readOnly]);
 
   // Karten, die Claude für diese Kampagne geschickt hat, automatisch übernehmen
   // (nur Spielleitung, Desktop-App) — erst wenn der Stand geladen ist.
@@ -417,8 +432,10 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
 
   // DM-Marker: eigene, DM-only Synchronisation (nie über Broadcast/Relay) —
   // siehe sync/markerSync.js. Läuft auch im Relay-Modus über Supabase.
+  // In einer abgeschlossenen Kampagne lesen Spieler sie mit (RLS), senden
+  // aber nichts (der Store verwirft ihre Änderungen).
   useEffect(() => {
-    if (!isGM) return undefined;
+    if (!isGM && !readOnly) return undefined;
     const ms = new MarkerSync({ supabase, campaignId, getMarkers: () => getState().markers, onOp: applyRemote });
     const off = connectMarkerSink((op) => ms.send(op));
     ms.connect();
@@ -427,12 +444,12 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
       ms.disconnect();
       applyRemote({ type: 'marker/set', markers: {}, __marker: true });
     };
-  }, [campaignId, isGM]);
+  }, [campaignId, isGM, readOnly]);
 
   // Effective role (GM can preview the player view). Drives UI gating + renderer.
   useEffect(() => {
-    setSession({ role: isGM && !viewAsPlayer ? 'dm' : 'player' });
-  }, [isGM, viewAsPlayer]);
+    setSession({ role: readOnly || (isGM && !viewAsPlayer) ? 'dm' : 'player', readOnly });
+  }, [isGM, viewAsPlayer, readOnly]);
 
   // Open a token's context menu. Several can be open at once (DM / followers);
   // re-opening an existing one just repositions it. They persist until closed
@@ -458,13 +475,16 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
     //    In-App-Statblock-Overlay.
     const mine = myCharacterId != null && String(t.characterId) === String(myCharacterId);
     if (t.characterId != null) {
-      if (mine) openSheetPopout(t.characterId);
+      // Abgeschlossene Kampagne: jeder Bogen schreibgeschützt (auch der eigene).
+      if (readOnly) openSheetPopout(t.characterId, { route: `#/campaign/${campaignId}/character/${t.characterId}` });
+      else if (mine) openSheetPopout(t.characterId);
       else if (isGM) openSheetPopout(t.characterId, { route: `#/campaign/${campaignId}/character/${t.characterId}` });
       // Spieler auf fremdes Charakter-Token: nichts.
       return;
     }
-    // NPC-Token (Statblock): nur der DM öffnet das Overlay.
-    if (isGM) setStatTokenIds((ids) => (ids.includes(tokenId) ? ids : [...ids, tokenId]));
+    // NPC-Token (Statblock): nur der DM öffnet das Overlay (und wer eine
+    // abgeschlossene Kampagne ansieht).
+    if (isGM || readOnly) setStatTokenIds((ids) => (ids.includes(tokenId) ? ids : [...ids, tokenId]));
   };
 
   return (
@@ -526,11 +546,23 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
         <div style={S.header}>
           {onExit && <button style={S.back} onClick={onExit}>← Zurück</button>}
           <span style={{ fontWeight: 600 }}>Battlemap</span>
-          <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)' }}>{isDM ? 'DM' : (playerName || 'Spieler')}</span>
+          <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)' }}>{isDM && !readOnly ? 'DM' : (playerName || 'Spieler')}</span>
           {/* Spieler-Kartenwahl: zwischen allen DM-sichtbaren Karten wechseln;
-              die aktive ist markiert. Nur in der Spieler-Ansicht. */}
+              die aktive ist markiert. Nur in der Spieler-Ansicht — und für
+              Zuschauer einer abgeschlossenen Kampagne über ALLE Karten. */}
           {(!isDM || viewAsPlayer) && <PlayerMapSwitcher />}
-          {spectator && (
+          {readOnly && <PlayerMapSwitcher all />}
+          {readOnly && (
+            <span style={S.spectatorPill} title="Die Kampagne ist abgeschlossen: Du siehst alles wie die Spielleitung — Karten, versteckte Tokens, Marker, Notizen und Handouts —, kannst aber nichts ändern.">
+              Abgeschlossen — nur ansehen
+            </span>
+          )}
+          {isGM && completed && (
+            <span style={S.spectatorPill} title="Die Kampagne ist abgeschlossen: Spieler sehen alles wie du, können aber nichts ändern. Wieder öffnen auf der Kampagnenseite.">
+              Abgeschlossen
+            </span>
+          )}
+          {spectator && !readOnly && (
             <span style={S.spectatorPill} title="Keine laufende Session — du kannst die Karte ansehen, aber nichts bewegen oder ändern. Startet der DM die Session, wird automatisch freigeschaltet.">
               Zuschauer — keine Session aktiv
             </span>
@@ -541,13 +573,13 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
               {viewAsPlayer ? '👁 Spieler-Ansicht' : '🛠 DM-Ansicht'}
             </button>
           )}
-          {isDM && (
+          {isDM && !readOnly && (
             <button style={{ ...S.viewToggle, ...(sessionLive ? S.sessionOn : null) }} onClick={toggleSession}
               title={sessionLive ? 'Live-Session beenden' : 'Live-Session starten — Spieler können der Map beitreten'}>
               {sessionLive ? '■ Session beenden' : '▶ Session starten'}
             </button>
           )}
-          {isDM && (
+          {isDM && !readOnly && (
             <button style={{ ...S.viewToggle, ...(paused ? S.pauseOn : null) }} onClick={() => setPaused(!paused)}
               title="Session einfrieren — Spieler können nicht bewegen/agieren">
               {paused ? '▶ Fortsetzen' : '⏸ Pause'}
@@ -565,7 +597,7 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
                 title={`Online verbunden. Klick: LAN-Direktverbindung erneut versuchen (${announcedRelayUrl})`}>☁ Online · LAN erneut</button>
             )}
             {/* Handbuch, direkt beim VTT-Kapitel (public/handbuch.html). */}
-            <button style={S.iconBtn} onClick={() => openHandbook(isDM ? 'dnd-vtt-dm' : 'dnd-vtt-spieler')} title="Handbuch">?</button>
+            <button style={S.iconBtn} onClick={() => openHandbook(readOnly ? 'dnd-kampagne-abschliessen' : isDM ? 'dnd-vtt-dm' : 'dnd-vtt-spieler')} title="Handbuch">?</button>
             <button style={S.iconBtn} onClick={() => setShowShortcuts(true)} title="Tastenkürzel (?)">⌨</button>
             <button style={S.iconBtn} onClick={() => setShowSettings(true)} title="VTT-Einstellungen">⚙</button>
             <button style={S.iconBtn} onClick={() => setShowBug(true)} title="Bug melden">⚐</button>
@@ -637,13 +669,13 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
       {presentedHandout && (
         <HandoutOverlay
           entry={presentedHandout}
-          onClose={() => (isDM ? presentHandout(null) : setDismissedHandout(presentedHandout.id))}
-          footer={isDM
+          onClose={() => (isDM && !readOnly ? presentHandout(null) : setDismissedHandout(presentedHandout.id))}
+          footer={isDM && !readOnly
             ? <button style={S.handoutStop} onClick={() => presentHandout(null)}>Für alle beenden</button>
             : <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Schließen blendet es nur für dich aus.</span>}
         />
       )}
-      {activeMap && <DiceTray />}
+      {activeMap && !readOnly && <DiceTray />}
       {activeMap && effPlayer && <NotesFab />}
       {showSettings && <VttSettings onClose={() => setShowSettings(false)} />}
       <BugReportModal open={showBug} onClose={() => setShowBug(false)} />
@@ -659,21 +691,23 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
 // + die aktive. Auswahl setzt die lokal betrachtete Karte; "● aktiv"
 // kennzeichnet die vom DM aktivierte. Aktiviert der DM eine neue Karte, wird
 // viewedMapId serverseitig zurückgesetzt → der Spieler springt automatisch drauf.
-function PlayerMapSwitcher() {
+// `all`: Zuschauer einer abgeschlossenen Kampagne — alle Karten, lokal geöffnet
+// (viewMapLocally), der Tisch bleibt unverändert.
+function PlayerMapSwitcher({ all = false }) {
   const maps = useVtt((s) => Object.values(s.maps));
   const activeMapId = useVtt((s) => s.activeMapId);
   const viewedMapId = useVtt((s) => s.ui.viewedMapId);
-  const visible = maps.filter((m) => m.id === activeMapId || m.playerVisible);
+  const visible = all ? maps : maps.filter((m) => m.id === activeMapId || m.playerVisible);
   if (visible.length <= 1) return null; // nichts zu wechseln
-  const current = viewedMapId || activeMapId || '';
+  const current = (all ? null : viewedMapId) || activeMapId || '';
   return (
     <select
       value={current}
-      onChange={(e) => setViewedMap(e.target.value === activeMapId ? null : e.target.value)}
+      onChange={(e) => (all ? viewMapLocally(e.target.value) : setViewedMap(e.target.value === activeMapId ? null : e.target.value))}
       title="Karte wählen"
       style={{ padding: '3px 8px', borderRadius: 6, background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', fontSize: 'var(--fs-sm)', maxWidth: 220 }}>
       {visible.map((m) => (
-        <option key={m.id} value={m.id}>{m.name}{m.id === activeMapId ? '  ● aktiv' : ''}</option>
+        <option key={m.id} value={m.id}>{m.name}{m.id === activeMapId && !all ? '  ● aktiv' : ''}</option>
       ))}
     </select>
   );

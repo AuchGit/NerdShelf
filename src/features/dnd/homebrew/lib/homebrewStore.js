@@ -151,6 +151,25 @@ export async function listHomebrew(kind) {
   return list
 }
 
+/**
+ * Vorbereitete Handouts einer Spielleitung, die sie beim Abschließen einer
+ * Kampagne für deren Spieler freigegeben hat (RLS dnd_homebrew_select_completed
+ * liefert nur diese). Nur lesen; taucht in keiner Homebrew-Liste auf.
+ */
+export async function listReleasedHandouts(gmId) {
+  if (!gmId) return []
+  const { data, error } = await supabase.from(TABLE).select('*')
+    .eq('kind', 'handouts').eq('user_id', gmId).order('updated_at', { ascending: false })
+  if (error) {
+    console.warn('[homebrew] released handouts failed', error)
+    return []
+  }
+  return (data || []).map((row) => {
+    const e = rowToEntry(row)
+    return { ...e, _localMeta: { ...e._localMeta, readOnly: true, owner: { id: row.user_id, name: '' } } }
+  })
+}
+
 /** Nur die eigenen Einträge (ohne Geteiltes aus Kampagnen). */
 export async function listOwnHomebrew(kind) {
   return (await listHomebrew(kind)).filter(e => !e?._localMeta?.readOnly)

@@ -1,6 +1,8 @@
 // src/features/dnd/character-builder/pages/CampaignDetailPage.jsx
 // One campaign. The GM gets management controls (members, events, open /
 // export any sheet); players only see member cards and open their own.
+// A completed ("abgeschlossen") campaign lets players look at everything —
+// the whole table from the GM's view and their co-players' sheets — read-only.
 
 import { useEffect, useState } from 'react'
 import { useNavigate } from '../lib/hashNav'
@@ -12,6 +14,8 @@ const importFoundryExport = () => import('../lib/foundryExport')
 import { Panel, Button, Modal, Input } from '../../../../shared/ui'
 import { ShareButton } from '../../../../shared/sharing'
 import DndSubNav from '../components/ui/DndSubNav'
+import { listOwnHomebrew } from '../../homebrew/lib/homebrewStore'
+import { NONE, adventuresOf, tagCounts } from '../../homebrew/lib/homebrewTags'
 import {
   getCampaign, listMembers, listCampaignEvents, updateCampaign, deleteCampaign,
   removeMember, createEvent, updateEvent, deleteEvent, refreshMemberCard,
@@ -31,6 +35,7 @@ export default function CampaignDetailPage({ session, campaignId }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(false)
+  const [completing, setCompleting] = useState(false)
   const [eventModal, setEventModal] = useState(null)   // { event } | { event: null } for new
   const [now] = useState(() => Date.now())
   const [reloadKey, setReloadKey] = useState(0)
@@ -279,8 +284,9 @@ export default function CampaignDetailPage({ session, campaignId }) {
           <>
             <Button onClick={() => navigate(`/campaign/${campaign.id}/vtt`)}>🗺 VTT vorbereiten</Button>
             {/* A campaign session IS the VTT session: start = flip the live flag
-                and open the VTT (players can then join straight into it). */}
-            <Button
+                and open the VTT (players can then join straight into it).
+                A completed campaign has no sessions any more. */}
+            {!campaign.completed && <Button
               onClick={async () => {
                 try { await setSessionActive(campaign.id, true) }
                 catch { /* fire-and-navigate — flag flip is best-effort */ }
@@ -289,6 +295,12 @@ export default function CampaignDetailPage({ session, campaignId }) {
               disabled={!members.length}
             >
               {campaign.session_active ? '▶ Zur Session' : '▶ Session starten'}
+            </Button>}
+            <Button variant="secondary" onClick={() => setCompleting(true)}
+              title={campaign.completed
+                ? 'Abgeschlossen: Spieler sehen alles, nur ansehen — Freigaben ändern oder wieder öffnen'
+                : 'Kampagne abschließen: Spieler sehen danach alles wie du, können aber nichts ändern'}>
+              {campaign.completed ? 'Abgeschlossen …' : 'Abschließen …'}
             </Button>
             <Button variant="secondary" onClick={handleExportAll} disabled={!members.length}>Alle exportieren</Button>
             <Button variant="secondary" onClick={() => setEditing(true)}>Bearbeiten</Button>
@@ -297,8 +309,14 @@ export default function CampaignDetailPage({ session, campaignId }) {
         ) : (
           <>
             {/* Ohne laufende Session dürfen Spieler die gespeicherte Karte als
-                Zuschauer öffnen (nur ansehen); mit Session treten sie bei. */}
-            {campaign.session_active ? (
+                Zuschauer öffnen (nur ansehen); mit Session treten sie bei.
+                Abgeschlossen: alles ansehen wie die Spielleitung. */}
+            {campaign.completed ? (
+              <Button onClick={() => navigate(`/campaign/${campaign.id}/vtt`)}
+                title="Die Kampagne ist abgeschlossen: Du siehst alles wie die Spielleitung, kannst aber nichts ändern">
+                Alles ansehen
+              </Button>
+            ) : campaign.session_active ? (
               <Button onClick={() => navigate(`/campaign/${campaign.id}/vtt`)}>▶ Session beitreten</Button>
             ) : (
               <Button variant="secondary" onClick={() => navigate(`/campaign/${campaign.id}/vtt`)}
@@ -337,6 +355,13 @@ export default function CampaignDetailPage({ session, campaignId }) {
               border: isGm ? 'none' : '1px solid var(--color-border)',
               textTransform: 'uppercase', fontWeight: 'var(--fw-semibold)',
             }}>{isGm ? 'Spielleiter' : 'Spieler'}</span>
+            {campaign.completed && (
+              <span title="Spieler sehen alles wie die Spielleitung, können aber nichts ändern" style={{
+                fontSize: 'var(--fs-xs)', padding: '2px 8px', borderRadius: 'var(--radius-sm)',
+                border: '1px solid var(--color-warning, #e0af68)', color: 'var(--color-warning, #e0af68)',
+                textTransform: 'uppercase', fontWeight: 'var(--fw-semibold)',
+              }}>Abgeschlossen</span>
+            )}
           </div>
           {campaign.description && (
             <div style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
@@ -373,6 +398,7 @@ export default function CampaignDetailPage({ session, campaignId }) {
                     member={m}
                     isGm={isGm}
                     isMine={m.user_id === uid}
+                    canView={!!campaign.completed}
                     onOpenOwn={() => navigate(`/character/${m.character_id}`)}
                     onOpenGm={() => navigate(`/campaign/${campaign.id}/character/${m.character_id}`)}
                     onExport={() => handleExport(m)}
@@ -409,6 +435,13 @@ export default function CampaignDetailPage({ session, campaignId }) {
         </div>
       )}
 
+      {completing && (
+        <CompleteCampaignModal
+          campaign={campaign}
+          onClose={() => setCompleting(false)}
+          onSaved={() => { setCompleting(false); reload() }}
+        />
+      )}
       {editing && (
         <CampaignSettingsModal
           campaign={campaign}
@@ -432,9 +465,11 @@ export default function CampaignDetailPage({ session, campaignId }) {
 
 // ── Member card ─────────────────────────────────────────────
 
-function MemberCard({ member, isGm, isMine, onOpenOwn, onOpenGm, onExport, onRemove }) {
+function MemberCard({ member, isGm, isMine, canView = false, onOpenOwn, onOpenGm, onExport, onRemove }) {
   const card = member.card || {}
-  const canOpen = isMine || isGm
+  // canView: abgeschlossene Kampagne — Spieler öffnen die Bögen ihrer
+  // Mitspieler schreibgeschützt (RLS dnd_characters_completed_select).
+  const canOpen = isMine || isGm || canView
   return (
     <Panel padding="sm" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <div
@@ -566,6 +601,122 @@ function CampaignSettingsModal({ campaign, onClose, onSaved }) {
       {err && <div style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)' }}>{err}</div>}
     </Modal>
   )
+}
+
+// ── Kampagne abschließen ────────────────────────────────────
+
+// Fehlt das Datenbank-Update (Spalte "completed"), sagt die Datenbank das so.
+const missingColumn = (e) => /completed|schema cache|does not exist|column/i.test(e?.message || '')
+
+function CompleteCampaignModal({ campaign, onClose, onSaved }) {
+  const done = !!campaign.completed
+  const saved = campaign.completed_adventures || []
+  const [handouts, setHandouts] = useState(null)
+  const [picked, setPicked] = useState(() => new Set(saved.map((a) => String(a).toLowerCase())))
+  const [untagged, setUntagged] = useState(!!campaign.completed_untagged)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState(null)
+
+  // Eigene Handouts laden. Beim ersten Abschließen vorbelegen: das Abenteuer,
+  // nach dem die Handouts dieser Kampagne im Spieltisch gefiltert waren, sonst
+  // das einzige vorhandene.
+  useEffect(() => {
+    let alive = true
+    listOwnHomebrew('handouts').then((l) => {
+      if (!alive) return
+      setHandouts(l)
+      if (done || saved.length || campaign.completed_untagged) return
+      let f = ''
+      try { f = localStorage.getItem(`nerdshelf-vtt-handouts-abenteuer-${campaign.id}`) || '' } catch { /* privat */ }
+      const opts = tagCounts(l, adventuresOf)
+      if (f === NONE) setUntagged(true)
+      else if (f) setPicked(new Set([f.toLowerCase()]))
+      else if (opts.length === 1) setPicked(new Set([opts[0].value.toLowerCase()]))
+    }).catch(() => { if (alive) setHandouts([]) })
+    return () => { alive = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const options = handouts ? tagCounts(handouts, adventuresOf) : []
+  const noneCount = (handouts || []).filter((e) => adventuresOf(e).length === 0).length
+  const shared = (handouts || []).filter((e) => {
+    const a = adventuresOf(e)
+    return a.length ? a.some((x) => picked.has(x.toLowerCase())) : untagged
+  }).length
+  const flip = (v) => setPicked((s) => { const n = new Set(s); const k = v.toLowerCase(); if (n.has(k)) n.delete(k); else n.add(k); return n })
+
+  async function save(patch) {
+    setBusy(true); setErr(null)
+    try {
+      await updateCampaign(campaign.id, patch)
+      onSaved()
+    } catch (e) {
+      setErr(missingColumn(e)
+        ? 'Dafür fehlt noch ein Datenbank-Update (Kampagne abschließen). Ohne es lässt sich der Abschluss nicht speichern.'
+        : (e.message || String(e)))
+      setBusy(false)
+    }
+  }
+  const complete = () => save({
+    completed: true,
+    completed_adventures: options.filter((o) => picked.has(o.value.toLowerCase())).map((o) => o.value),
+    completed_untagged: untagged,
+    session_active: false,
+  })
+  const reopen = () => save({ completed: false })
+
+  return (
+    <Modal open onClose={onClose} title={done ? 'Abgeschlossene Kampagne' : 'Kampagne abschließen'}
+      footer={<>
+        <Button variant="ghost" onClick={onClose}>Abbrechen</Button>
+        {done && <Button variant="secondary" disabled={busy} onClick={reopen}>Wieder öffnen</Button>}
+        <Button disabled={busy || !handouts} onClick={complete}>{done ? 'Speichern' : 'Abschließen'}</Button>
+      </>}>
+      <div style={{ fontSize: 'var(--fs-sm)', lineHeight: 1.6, marginBottom: 'var(--space-4)' }}>
+        {done
+          ? 'Die Kampagne ist abgeschlossen. Die Spieler sehen im Spieltisch alles wie du, können aber nichts ändern. Du kannst weiter alles bearbeiten.'
+          : 'Danach sehen die Spieler im Spieltisch alles wie du: alle Karten und Ebenen ohne Nebel, versteckte Tokens, deine Marker mit Notizen, Statblocks und das Journal, dazu die Charakterbögen der Mitspieler. Ändern können sie nichts — auch nicht würfeln, Türen öffnen oder Tokens bewegen. Du kannst weiter alles bearbeiten und die Kampagne jederzeit wieder öffnen. Eine laufende Session endet.'}
+      </div>
+      <Field label="Vorbereitete Handouts freigeben">
+        {!handouts && <div style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)' }}>Lade deine Handouts …</div>}
+        {handouts && handouts.length === 0 && (
+          <div style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)' }}>Du hast keine vorbereiteten Handouts im Homebrew.</div>
+        )}
+        {handouts && handouts.length > 0 && (
+          <>
+            <div style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-xs)', marginBottom: 'var(--space-2)' }}>
+              Nur die Handouts der angehakten Abenteuer werden für die Spieler sichtbar — so verrätst du nichts aus anderen Abenteuern.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {options.map((o) => (
+                <label key={o.value} style={checkRow}>
+                  <input type="checkbox" checked={picked.has(o.value.toLowerCase())} onChange={() => flip(o.value)} />
+                  <span style={{ flex: 1 }}>{o.value}</span>
+                  <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-xs)' }}>{o.count}</span>
+                </label>
+              ))}
+              {noneCount > 0 && (
+                <label style={checkRow}>
+                  <input type="checkbox" checked={untagged} onChange={(e) => setUntagged(e.target.checked)} />
+                  <span style={{ flex: 1 }}>Ohne Abenteuer</span>
+                  <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-xs)' }}>{noneCount}</span>
+                </label>
+              )}
+            </div>
+            <div style={{ marginTop: 'var(--space-2)', fontSize: 'var(--fs-xs)', color: 'var(--color-text-muted)' }}>
+              Freigegeben: {shared} von {handouts.length}
+            </div>
+          </>
+        )}
+      </Field>
+      {err && <div style={{ color: 'var(--color-danger)', fontSize: 'var(--fs-sm)' }}>{err}</div>}
+    </Modal>
+  )
+}
+
+const checkRow = {
+  display: 'flex', alignItems: 'center', gap: 'var(--space-2)', fontSize: 'var(--fs-sm)',
+  padding: '4px 8px', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer',
 }
 
 // ── Event modal ─────────────────────────────────────────────

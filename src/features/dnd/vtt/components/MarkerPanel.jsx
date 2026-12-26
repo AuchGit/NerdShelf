@@ -5,6 +5,7 @@
 // Passende direkt auslösen (zeigen, anfordern, würfeln, Token setzen).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useVtt, useActiveMap } from '../state/useVtt';
+import { getState } from '../state/store';
 import {
   updateMarker, removeMarker, selectMarker, focusMapPoint,
   addMarkerEntry, updateMarkerEntry, removeMarkerEntry, moveMarkerEntry,
@@ -47,6 +48,7 @@ export default function MarkerPanel({ edition = '5e' }) {
   const m = useVtt((s) => (id ? s.markers[id] : null));
   const near = useVtt((s) => (id ? (s.ui.nearMarkerIds || []).includes(id) : false));
   const map = useActiveMap();
+  const readOnly = useVtt((s) => !!s.session.readOnly);
   const [pos, setPos] = useState(null);
   // Auswahl „+ Eintrag" offen — gilt nur für den Marker, bei dem sie geöffnet wurde.
   const [addingFor, setAddingFor] = useState(null);
@@ -99,6 +101,7 @@ export default function MarkerPanel({ edition = '5e' }) {
       </div>
 
       <div style={S.body}>
+        {readOnly && <div style={S.muted}>Abgeschlossene Kampagne — nur ansehen.</div>}
         <input value={m.title} onChange={(e) => set({ title: e.target.value })} placeholder="Titel (z. B. Kammer des Wärters)" style={S.input} />
 
         <div style={S.pickRow}>
@@ -300,7 +303,7 @@ function HandoutEntry({ m, e, upd }) {
   };
 
   const upload = async (file) => {
-    if (!file) return;
+    if (!file || getState().session.readOnly) return; // abgeschlossene Kampagne: nur ansehen
     setBusy(true);
     try {
       const img = await uploadHandoutImage(campaignId, file);

@@ -273,6 +273,16 @@ function CampaignCard({ campaign, isGm, memberCount, nextEvent, liveSessionForPl
         }}>
           {isGm ? 'Spielleiter' : 'Spieler'}
         </span>
+        {campaign.completed && (
+          <span title="Abgeschlossen: Spieler sehen alles wie die Spielleitung, nur ansehen" style={{
+            position: 'absolute', top: 8, left: 8, padding: '2px 8px', borderRadius: 'var(--radius-sm)',
+            fontSize: 'var(--fs-xs)', fontWeight: 'var(--fw-semibold)', textTransform: 'uppercase', letterSpacing: 0.5,
+            background: 'var(--color-surface)', color: 'var(--color-warning, #e0af68)',
+            border: '1px solid var(--color-warning, #e0af68)',
+          }}>
+            Abgeschlossen
+          </span>
+        )}
       </div>
       <div style={{ padding: 'var(--space-3) var(--space-4)', display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
         <div style={{ fontSize: 'var(--fs-lg)', fontWeight: 'var(--fw-semibold)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

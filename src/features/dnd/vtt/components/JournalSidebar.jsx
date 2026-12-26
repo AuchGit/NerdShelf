@@ -17,6 +17,9 @@ import PreparedHandouts from './PreparedHandouts';
 
 export default function JournalSidebar() {
   const isDM = useIsDM();
+  // Abgeschlossene Kampagne: alles sehen wie die Spielleitung, nichts ändern.
+  const readOnly = useVtt((s) => !!s.session.readOnly);
+  const canEdit = isDM && !readOnly;
   const journal = useVtt((s) => s.journal || []);
   const presentedId = useVtt((s) => s.presentedHandout);
   const campaignId = useVtt((s) => s.session.campaignId);
@@ -64,7 +67,7 @@ export default function JournalSidebar() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      {isDM && (
+      {canEdit && (
         <div style={S.add}>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titel" style={S.input} />
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
@@ -90,7 +93,7 @@ export default function JournalSidebar() {
         </div>
       )}
 
-      {isDM && <PreparedHandouts />}
+      {isDM && <PreparedHandouts viewOnly={readOnly} />}
 
       {journal.length === 0 ? (
         <div style={S.muted}>Noch keine Handouts.</div>
@@ -111,10 +114,10 @@ export default function JournalSidebar() {
                   </div>
                   <div style={S.actions}>
                     <button style={S.act} onClick={() => setView(e)}>Ansehen</button>
-                    {isDM && (shown
+                    {canEdit && (shown
                       ? <button style={{ ...S.act, ...S.actStop }} onClick={() => presentHandout(null)}>Stoppen</button>
                       : <button style={{ ...S.act, ...S.actShow }} onClick={() => presentHandout(e.id)}>Allen zeigen</button>)}
-                    {isDM && (
+                    {canEdit && (
                       <select style={{ ...S.act, padding: '2px 4px' }} value={e.language || ''}
                         title="Ingame-Sprache dieses Handouts ändern"
                         onChange={(ev) => updateJournalEntry(e.id, { language: ev.target.value || null })}>
@@ -122,7 +125,7 @@ export default function JournalSidebar() {
                         {INGAME_LANGUAGES.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
                       </select>
                     )}
-                    {isDM && <button style={S.act} onClick={() => { if (confirm('Eintrag löschen?')) removeJournalEntry(e.id); }}>✕</button>}
+                    {canEdit && <button style={S.act} onClick={() => { if (confirm('Eintrag löschen?')) removeJournalEntry(e.id); }}>✕</button>}
                   </div>
                 </div>
               </div>

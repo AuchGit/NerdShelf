@@ -1,7 +1,7 @@
 // Action creators — the verbs the UI and renderer call. Each wraps apply()
 // (sync) or applyLocal() (local-only UI). Keeping them here means components
 // never hand-write op objects and the op vocabulary stays in one place.
-import { apply, applyLocal, getState, transact } from './store';
+import { apply, applyLocal, getState, transact, setReadOnlyNotice } from './store';
 import { toast } from '../lib/toast';
 import { DEFAULT_GRID, PING_TTL_MS, DEFAULT_LIGHT, DISPOSITIONS } from '../lib/constants';
 import { getPingDurationS } from '../lib/vttPrefs';
@@ -10,6 +10,13 @@ import { gridFromCalibration, snapToGrid } from '../lib/geometry';
 import { normalizeMarker, normalizeEntry, pinsForMap } from '../lib/markers';
 
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 10);
+
+// Abgeschlossene Kampagne (nur ansehen): der Store verwirft Änderungen und
+// meldet das hier als Hinweis.
+setReadOnlyNotice((text) => toast(text, 'info'));
+const watchOnlyText = () => (getState().session.readOnly
+  ? 'Abgeschlossene Kampagne — nur ansehen.'
+  : 'Keine laufende Session — nur ansehen.');
 
 // ---- session (client-local identity; never broadcast) ----
 export const setSession = (session) => applyLocal({ type: 'session/set', session });
@@ -96,6 +103,9 @@ export const setActiveMap = (mapId) => apply({ type: 'map/setActive', mapId });
 // Per-client: which map THIS viewer looks at (players may browse DM-exposed
 // maps). null = follow the shared active map.
 export const setViewedMap = (mapId) => applyLocal({ type: 'ui/set', ui: { viewedMapId: mapId } });
+// Nur ansehen (abgeschlossene Kampagne): jede Karte lokal öffnen, ohne den
+// Tisch zu ändern.
+export const viewMapLocally = (mapId) => applyLocal({ type: 'map/viewLocal', mapId });
 // DM toggles whether a map appears in the players' map navigation.
 export const setMapPlayerVisible = (mapId, playerVisible) => apply({ type: 'map/update', id: mapId, patch: { playerVisible } });
 // Persist the FULL merged grid (not just the patch): the DB `grid` column is
@@ -289,7 +299,7 @@ export function applyHpDelta(id, delta, token) {
 export function addZone(zone) {
   // Zuschauer (Spieler ohne laufende Session) platzieren nichts — fängt auch
   // AoE-Templates aus der Zauber-Sidebar ab, nicht nur das Zonen-Werkzeug.
-  if (getState().ui.spectator) { toast('Keine laufende Session — nur ansehen.', 'info'); return null; }
+  if (getState().ui.spectator) { toast(watchOnlyText(), 'info'); return null; }
   const z = { id: uid('zone_'), mapId: getState().activeMapId, createdBy: null, color: '#ff5252', opacity: 0.35, level: creationLevel(), ...zone };
   apply({ type: 'zone/add', zone: z });
   return z.id;
@@ -322,7 +332,7 @@ export function toggleDoor(id) {
   if (!toggleCooled(`d:${id}`)) return;
   const w = getState().walls[id];
   if (!w) return;
-  if (getState().ui.spectator) { toast('Keine laufende Session — nur ansehen.', 'info'); return; }
+  if (getState().ui.spectator) { toast(watchOnlyText(), 'info'); return; }
   // Verriegelt: „Spieler dürfen öffnen" ist am Segment abgehakt → nur der DM
   // kann sie bedienen; Spieler sehen einen Hinweis statt eines Toggles.
   const sess0 = getState().session;
@@ -442,7 +452,7 @@ export const updateLight = (id, patch) => apply({ type: 'light/update', id, patc
 // (instant for everyone); a non-GM also calls the security-definer RPC so the
 // change persists (the normal light table write is GM-only under RLS).
 export function toggleLight(id) {
-  if (getState().ui.spectator) { toast('Keine laufende Session — nur ansehen.', 'info'); return; }
+  if (getState().ui.spectator) { toast(watchOnlyText(), 'info'); return; }
   if (!toggleCooled(`l:${id}`)) return;
   const lt = getState().lights[id];
   if (!lt) return;

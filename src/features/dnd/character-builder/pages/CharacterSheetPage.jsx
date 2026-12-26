@@ -1149,7 +1149,7 @@ export default function CharacterSheetPage({ session, readOnly = false, characte
               <div style={S.headerSubline}>
                 {speciesDisplay} · {className} · Level {totalLevel}
                 {character.info.alignment && ` · ${character.info.alignment}`}
-                {readOnly && <span style={{ color: 'var(--accent-yellow)' }}> · Spielleiter-Ansicht (Nur Lesen)</span>}
+                {readOnly && <span style={{ color: 'var(--accent-yellow)' }}> · Nur Lesen</span>}
               </div>
             </div>
           </div>
@@ -1299,7 +1299,7 @@ export default function CharacterSheetPage({ session, readOnly = false, characte
           notice still shows in its own slim banner. */}
       {readOnly && (
         <div style={{ ...S.playBar, color: 'var(--accent-yellow)', fontSize: 12 }}>
-          Spielleiter-Ansicht — schreibgeschützt. Änderungen werden nicht gespeichert.
+          Nur ansehen — schreibgeschützt. Änderungen werden nicht gespeichert.
         </div>
       )}
 

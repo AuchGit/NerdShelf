@@ -1190,6 +1190,7 @@ export class VttRenderer {
 
   canDrag(token) {
     const s = getState();
+    if (s.session.readOnly) return false; // abgeschlossene Kampagne: nur ansehen
     if (s.session.role === 'dm') return true;
     if (s.paused) return false; // frozen session: players can't move
     if (s.ui.spectator) return false; // Zuschauer (keine Session): nur ansehen
@@ -1428,7 +1429,7 @@ export class VttRenderer {
         else if (st.ui.selectedWallId) { (st.ui.selectedWallIds?.length ? st.ui.selectedWallIds : [st.ui.selectedWallId]).forEach((wid) => A.removeWall(wid)); A.selectWall(null); }
         else if (st.ui.selectedTransitionId) { A.removeTransition(st.ui.selectedTransitionId); A.selectTransition(null); }
         else if (st.ui.selectedLightId) { A.removeLight(st.ui.selectedLightId); A.selectLight(null); }
-        else if (st.ui.selectedMarkerId && st.session.role === 'dm') {
+        else if (st.ui.selectedMarkerId && st.session.role === 'dm' && !st.session.readOnly) {
           const mk = st.markers[st.ui.selectedMarkerId];
           if (mk && (!mk.entries?.length || window.confirm(`Marker „${markerLabel(mk)}" mit ${mk.entries.length} Einträgen löschen?`))) A.removeMarker(mk.id);
         }
@@ -1481,7 +1482,8 @@ export class VttRenderer {
 
     // Alt-click = ping, in any tool. DM + Ctrl dazu = FOKUS-Ping: alle Kameras
     // schwenken auf die Stelle (Aufmerksamkeit der ganzen Runde).
-    if (this.keys.alt) { A.ping(map.id, pos.x, pos.y, this.myPingColor(s, map), this.keys.ctrl && s.session.role === 'dm'); return; }
+    // Strg+Alt (DM) holt alle Ansichten her — nicht beim bloßen Ansehen einer abgeschlossenen Kampagne.
+    if (this.keys.alt) { A.ping(map.id, pos.x, pos.y, this.myPingColor(s, map), this.keys.ctrl && s.session.role === 'dm' && !s.session.readOnly); return; }
 
     // Click-to-place: an armed token (Bestiary/TokenPanel) spawns on the
     // clicked grid cell. Left click only; Esc cancels (see onAction).
@@ -1698,7 +1700,7 @@ export class VttRenderer {
   // Ping-Farbe = eigene Spielerfarbe (Token dieses Users auf der Map), beim
   // DM das DM-Gelb. Fällt auf ein Spieler-Blau zurück, falls kein Token da ist.
   myPingColor(s, map) {
-    if (s.session.role === 'dm') return getDmPingColor();
+    if (s.session.role === 'dm' && !s.session.readOnly) return getDmPingColor();
     const mine = Object.values(s.tokens).find((t) => t.mapId === map.id
       && (t.ownerId === s.session.userId || (t.characterId != null && String(t.characterId) === String(s.ui.myCharacterId))));
     return mine?.color || '#42a5f5';

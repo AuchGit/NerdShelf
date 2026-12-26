@@ -3,9 +3,11 @@
 // sie. „Zeigen" legt eine Kopie ins Journal der Kampagne und blendet sie bei
 // allen ein, „Ins Journal" legt sie nur ab. Ein zweites Zeigen nimmt den
 // vorhandenen Journal-Eintrag (mit dem aktuellen Stand aus dem Homebrew).
+// viewOnly (abgeschlossene Kampagne, Spieler): die Handouts, die die
+// Spielleitung beim Abschließen freigegeben hat — nur ansehen.
 import { useEffect, useMemo, useState } from 'react';
 import { useVtt } from '../state/useVtt';
-import { listHomebrew, invalidateHomebrewCache } from '../../homebrew/lib/homebrewStore';
+import { listHomebrew, invalidateHomebrewCache, listReleasedHandouts } from '../../homebrew/lib/homebrewStore';
 import { languageLabel } from '../lib/fantasyLanguage';
 import { handoutKey as keyOf, handoutToJournal, journalEntryFor, placeHandout } from '../lib/handoutActions';
 import { applyFilters, groupEntries } from '../lib/compendium';
@@ -15,9 +17,10 @@ import { useAdventureFilter } from '../../homebrew/lib/useAdventureFilter';
 
 const sorted = (l) => [...(l || [])].sort((a, b) => String(a.name).localeCompare(String(b.name)));
 
-export default function PreparedHandouts() {
+export default function PreparedHandouts({ viewOnly = false }) {
   const journal = useVtt((s) => s.journal || []);
   const campaignId = useVtt((s) => s.session.campaignId);
+  const gmId = useVtt((s) => s.session.gmId || null);
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(true);
   const [view, setView] = useState(null);
@@ -28,14 +31,16 @@ export default function PreparedHandouts() {
   // Nach Kategorie gruppiert (Feld im Handout-Editor), gefiltert per Suche.
   const groups = useMemo(() => groupEntries('handouts', applyFilters('handouts', adventure.filtered || [], q, null, null), 'category', 'name', null), [adventure.filtered, q]);
 
+  const load = () => (viewOnly ? listReleasedHandouts(gmId) : listHomebrew('handouts'));
   useEffect(() => {
     let alive = true;
-    listHomebrew('handouts').then((l) => { if (alive) setList(sorted(l)); }).catch(() => {});
+    (viewOnly ? listReleasedHandouts(gmId) : listHomebrew('handouts'))
+      .then((l) => { if (alive) setList(sorted(l)); }).catch(() => {});
     return () => { alive = false; };
-  }, []);
+  }, [viewOnly, gmId]);
   const reload = () => {
-    invalidateHomebrewCache('handouts');
-    listHomebrew('handouts').then((l) => setList(sorted(l))).catch(() => {});
+    if (!viewOnly) invalidateHomebrewCache('handouts');
+    load().then((l) => setList(sorted(l))).catch(() => {});
   };
 
   if (!list || list.length === 0) return null;
@@ -55,7 +60,9 @@ export default function PreparedHandouts() {
       </div>
       {open && (
         <>
-          <div style={S.muted}>Aus deinem Homebrew — nur du siehst sie, bis du sie zeigst. Mehr Filter im Kompendium unter Handouts.</div>
+          <div style={S.muted}>{viewOnly
+            ? 'Vorbereitete Handouts der Spielleitung, die sie beim Abschließen der Kampagne freigegeben hat.'
+            : 'Aus deinem Homebrew — nur du siehst sie, bis du sie zeigst. Mehr Filter im Kompendium unter Handouts.'}</div>
           <AdventureFilter filter={adventure} style={S.search} />
           {list.length > 6 && (
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Handout suchen…" style={S.search} />
@@ -80,8 +87,8 @@ export default function PreparedHandouts() {
                   {h.notes && <div style={S.note} title={h.notes}>{h.notes}</div>}
                   <div style={S.actions}>
                     <button type="button" style={S.act} onClick={() => setView(handoutToJournal(h))}>Ansehen</button>
-                    <button type="button" style={{ ...S.act, ...S.actMain }} onClick={() => place(h, true)}>Zeigen</button>
-                    {!j && <button type="button" style={S.act} title="Ins Journal legen, ohne es einzublenden" onClick={() => place(h, false)}>Ins Journal</button>}
+                    {!viewOnly && <button type="button" style={{ ...S.act, ...S.actMain }} onClick={() => place(h, true)}>Zeigen</button>}
+                    {!viewOnly && !j && <button type="button" style={S.act} title="Ins Journal legen, ohne es einzublenden" onClick={() => place(h, false)}>Ins Journal</button>}
                     {j && <span style={S.muted}>steht im Journal</span>}
                   </div>
                 </div>

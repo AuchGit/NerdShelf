@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
 import { Button } from '../../../../shared/ui';
 import SharedMapsPanel from './DemoMapsPanel';
 import { useVtt, useIsDM } from '../state/useVtt';
-import { addMap, setActiveMap, setViewedMap, setMapPlayerVisible, addWalls, addLights, removeMap, updateMap } from '../state/actions';
+import { addMap, setActiveMap, setViewedMap, viewMapLocally, setMapPlayerVisible, addWalls, addLights, removeMap, updateMap } from '../state/actions';
 import { importMapImage } from '../lib/mapImage';
 import { parseUvtt } from '../lib/uvtt';
 import { isNsMap, parseZiel } from '../lib/nsMap';
@@ -25,6 +25,7 @@ export default function MapManager() {
   const activeMapId = useVtt((s) => s.activeMapId);
   const viewedMapId = useVtt((s) => s.ui.viewedMapId);
   const campaignId = useVtt((s) => s.session.campaignId);
+  const readOnly = useVtt((s) => !!s.session.readOnly);
   const fileRef = useRef(null);
   const uvttRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -157,6 +158,25 @@ export default function MapManager() {
       setBusy(false);
     }
   };
+
+  // ---- Abgeschlossene Kampagne: alle Karten ansehen (lokal, ändert nichts) ----
+  if (readOnly) {
+    return (
+      <>
+        {maps.length === 0 && <p style={S.muted}>Diese Kampagne hat keine Karten.</p>}
+        <p style={S.muted}>Abgeschlossen: Du kannst jede Karte ansehen. Am Tisch ändert sich dadurch nichts.</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {[...maps].sort((a, b) => String(a.name).localeCompare(String(b.name), 'de')).map((m) => (
+            <button key={m.id} onClick={() => viewMapLocally(m.id)}
+              style={{ ...S.item, ...(m.id === activeMapId ? S.itemActive : null) }}>
+              <span style={S.name}>{m.name}</span>
+              {m.id === activeMapId && <span style={{ fontSize: 11 }}>● angezeigt</span>}
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
 
   // ---- Player navigation: active first, then other exposed maps ----
   if (!isDM) {
