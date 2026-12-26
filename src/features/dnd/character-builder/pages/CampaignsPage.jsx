@@ -10,6 +10,7 @@ import { ShareButton, useDeepLinkImport } from '../../../../shared/sharing'
 import { ShareTokenBadge } from '../../../../shared/tokens'
 import { readList, writeList, invalidate, subscribe } from '../../../../shared/cache/listCache'
 import DndSubNav from '../components/ui/DndSubNav'
+import MyInvites from '../components/campaign/MyInvites'
 import {
   listMyCampaigns, memberCounts, nextEventByCampaign, listMyMemberships,
   createCampaign, joinCampaign, formatDate, countdownLabel, classLine,
@@ -148,6 +149,10 @@ export default function CampaignsPage({ session }) {
       {error && (
         <div style={{ color: 'var(--color-danger)', marginBottom: 'var(--space-4)' }}>Fehler: {error}</div>
       )}
+
+      {/* Einladungen von Freunden (AuchLauncher) — Beitreten öffnet den
+          normalen Beitreten-Dialog mit dem Token. */}
+      <MyInvites uid={uid} onJoin={(token) => { setJoinTokenSeed(token); setShowJoin(true) }} />
 
       {loading ? (
         <div style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 'var(--space-7)' }}>Lade Campaigns…</div>

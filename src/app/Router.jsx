@@ -86,7 +86,11 @@ function DeepLinkListener() {
     let unlisten = null;
     const open = (urls) => {
       const route = routeFromAppLink(Array.isArray(urls) ? urls[0] : null);
-      if (route && !cancelled) navigate(route);
+      if (!route || cancelled) return;
+      navigate(route);
+      // The D&D section routes by the hash (#/campaign/…); navigate() doesn't
+      // announce a new hash, so an already open D&D page wouldn't follow.
+      try { window.dispatchEvent(new HashChangeEvent('hashchange')); } catch { /* old engine */ }
     };
     import('@tauri-apps/plugin-deep-link')
       .then(async ({ getCurrent, onOpenUrl }) => {

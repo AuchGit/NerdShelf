@@ -4,7 +4,7 @@
 // A completed ("abgeschlossen") campaign lets players look at everything —
 // the whole table from the GM's view and their co-players' sheets — read-only.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from '../lib/hashNav'
 import { useAuth } from '../../../../core/auth/AuthContext'
 import { supabase } from '../lib/supabase'
@@ -16,6 +16,12 @@ import { ShareButton } from '../../../../shared/sharing'
 import DndSubNav from '../components/ui/DndSubNav'
 import { listOwnHomebrew } from '../../homebrew/lib/homebrewStore'
 import { NONE, adventuresOf, tagCounts } from '../../homebrew/lib/homebrewTags'
+import InviteFriendsModal from '../components/campaign/InviteFriendsModal'
+import CampaignChatModal from '../components/campaign/CampaignChatModal'
+import OnlineDot from '../components/campaign/OnlineDot'
+import {
+  useAuchOnline, listFriendships, relationMap, befriend, acceptFriend,
+} from '../lib/campaignFriends'
 import {
   getCampaign, listMembers, listCampaignEvents, updateCampaign, deleteCampaign,
   removeMember, createEvent, updateEvent, deleteEvent, refreshMemberCard,
@@ -36,6 +42,11 @@ export default function CampaignDetailPage({ session, campaignId }) {
   const [error, setError] = useState(null)
   const [editing, setEditing] = useState(false)
   const [completing, setCompleting] = useState(false)
+  const [inviting, setInviting] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  // Freundschaften aus dem AuchLauncher (null = nicht verfügbar)
+  const [relations, setRelations] = useState(null)
+  const online = useAuchOnline()
   const [eventModal, setEventModal] = useState(null)   // { event } | { event: null } for new
   const [now] = useState(() => Date.now())
   const [reloadKey, setReloadKey] = useState(0)
@@ -51,6 +62,10 @@ export default function CampaignDetailPage({ session, campaignId }) {
     try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1') } catch { /* ignore */ }
     navigate(`/campaign/${campaign.id}/vtt`)
   }, [campaign, uid, navigate])
+
+  const loadRelations = useCallback(
+    () => listFriendships().then((r) => setRelations(relationMap(r)), () => setRelations(null)), [])
+  useEffect(() => { loadRelations() }, [loadRelations])
 
   useEffect(() => {
     let cancelled = false
@@ -125,14 +140,15 @@ export default function CampaignDetailPage({ session, campaignId }) {
   const isGm = campaign.gm_id === uid
   const nextEvent = events.find(e => new Date(e.starts_at).getTime() >= now)
 
-  // Group members by player name.
+  // Group members by player (one account), sorted by name.
   const byPlayer = {}
   for (const m of members) {
-    const key = (m.player_name || '').trim() || 'Unbenannter Spieler'
+    const key = m.user_id || (m.player_name || '').trim() || 'Unbenannter Spieler'
     if (!byPlayer[key]) byPlayer[key] = []
     byPlayer[key].push(m)
   }
-  const playerNames = Object.keys(byPlayer).sort((a, b) => a.localeCompare(b))
+  const nameOfPlayer = (key) => byPlayer[key].map(m => (m.player_name || '').trim()).find(Boolean) || 'Unbenannter Spieler'
+  const playerKeys = Object.keys(byPlayer).sort((a, b) => nameOfPlayer(a).localeCompare(nameOfPlayer(b)))
 
   async function handleDeleteCampaign() {
     if (!window.confirm(`Campaign "${campaign.name}" wirklich löschen? Das entfernt alle Mitglieder und Termine.`)) return
@@ -302,6 +318,8 @@ export default function CampaignDetailPage({ session, campaignId }) {
                 : 'Kampagne abschließen: Spieler sehen danach alles wie du, können aber nichts ändern'}>
               {campaign.completed ? 'Abgeschlossen …' : 'Abschließen …'}
             </Button>
+            <Button variant="secondary" onClick={() => setChatOpen(true)}
+              title="Gruppenchat der Kampagne — derselbe Chat wie im AuchLauncher">Gruppenchat</Button>
             <Button variant="secondary" onClick={handleExportAll} disabled={!members.length}>Alle exportieren</Button>
             <Button variant="secondary" onClick={() => setEditing(true)}>Bearbeiten</Button>
             <Button variant="danger" onClick={handleDeleteCampaign}>Löschen</Button>
@@ -324,6 +342,8 @@ export default function CampaignDetailPage({ session, campaignId }) {
                 Karte ansehen
               </Button>
             )}
+            <Button variant="secondary" onClick={() => setChatOpen(true)}
+              title="Gruppenchat der Kampagne — derselbe Chat wie im AuchLauncher">Gruppenchat</Button>
             <Button variant="secondary" onClick={handleLeave}>Verlassen</Button>
           </>
         )}
@@ -347,6 +367,10 @@ export default function CampaignDetailPage({ session, campaignId }) {
                 token={campaign.join_token}
                 name={campaign.name}
               />
+            )}
+            {isGm && (
+              <Button size="sm" variant="secondary" onClick={() => setInviting(true)}
+                title="Freunde aus dem AuchLauncher einladen">Freunde einladen</Button>
             )}
             <span style={{
               fontSize: 'var(--fs-xs)', padding: '2px 8px', borderRadius: 'var(--radius-sm)',
@@ -382,17 +406,25 @@ export default function CampaignDetailPage({ session, campaignId }) {
       <SectionHeader title={`Charaktere (${members.length})`} />
       {members.length === 0 ? (
         <Panel style={{ color: 'var(--color-text-muted)', textAlign: 'center', padding: 'var(--space-5)', marginBottom: 'var(--space-5)' }}>
-          Noch keine Charaktere. Teile den Token <strong>{campaign.join_token}</strong>, damit Spieler beitreten können.
+          Noch keine Charaktere. Teile den Token <strong>{campaign.join_token}</strong>{isGm ? ' oder lade Freunde ein' : ''}, damit Spieler beitreten können.
         </Panel>
       ) : (
         <div style={{ marginBottom: 'var(--space-5)' }}>
-          {playerNames.map(pname => (
-            <div key={pname} style={{ marginBottom: 'var(--space-4)' }}>
-              <div style={{ fontSize: 'var(--fs-sm)', fontWeight: 'var(--fw-semibold)', color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
-                {pname}
+          {playerKeys.map(pkey => (
+            <div key={pkey} style={{ marginBottom: 'var(--space-4)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap', fontSize: 'var(--fs-sm)', fontWeight: 'var(--fw-semibold)', color: 'var(--color-text-muted)', marginBottom: 'var(--space-2)' }}>
+                {byPlayer[pkey][0].user_id && <OnlineDot meta={online[byPlayer[pkey][0].user_id]} />}
+                <span>{nameOfPlayer(pkey)}</span>
+                {relations && byPlayer[pkey][0].user_id && byPlayer[pkey][0].user_id !== uid && (
+                  <FriendAction
+                    rel={relations[byPlayer[pkey][0].user_id]}
+                    onAdd={() => befriend(byPlayer[pkey][0].user_id).then(loadRelations, (e) => alert(e.message))}
+                    onAccept={(id) => acceptFriend(id).then(loadRelations, (e) => alert(e.message))}
+                  />
+                )}
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 'var(--space-3)' }}>
-                {byPlayer[pname].map(m => (
+                {byPlayer[pkey].map(m => (
                   <MemberCard
                     key={m.id}
                     member={m}
@@ -435,6 +467,17 @@ export default function CampaignDetailPage({ session, campaignId }) {
         </div>
       )}
 
+      {inviting && (
+        <InviteFriendsModal campaign={campaign} members={members} onClose={() => setInviting(false)} />
+      )}
+      {chatOpen && (
+        <CampaignChatModal
+          campaign={campaign}
+          uid={uid}
+          onClose={() => setChatOpen(false)}
+          onJoinSession={(id) => { setChatOpen(false); navigate(`/campaign/${id}/vtt`) }}
+        />
+      )}
       {completing && (
         <CompleteCampaignModal
           campaign={campaign}
@@ -460,6 +503,23 @@ export default function CampaignDetailPage({ session, campaignId }) {
       )}
     </div>
     </>
+  )
+}
+
+// ── Freundschaft mit Mitspielern (AuchLauncher) ─────────────
+
+function FriendAction({ rel, onAdd, onAccept }) {
+  const [busy, setBusy] = useState(false)
+  const run = (fn) => { setBusy(true); Promise.resolve(fn()).finally(() => setBusy(false)) }
+  const note = { fontSize: 'var(--fs-xs)', fontWeight: 'normal', color: 'var(--color-text-dim)' }
+  if (rel?.relation === 'friend') return <span style={note}>Freund</span>
+  if (rel?.relation === 'outgoing') return <span style={note}>Anfrage gesendet</span>
+  if (rel?.relation === 'incoming') {
+    return <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => onAccept(rel.requestId))}>Anfrage annehmen</Button>
+  }
+  return (
+    <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(onAdd)}
+      title="Freundschaftsanfrage im AuchLauncher schicken">Als Freund hinzufügen</Button>
   )
 }
 

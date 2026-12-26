@@ -356,6 +356,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-levelup">Level Up &amp; Level Down</a>
     <a href="#dnd-campaigns">Campaigns</a>
     <a href="#dnd-kampagne-abschliessen">Kampagne abschließen</a>
+    <a href="#dnd-kampagne-freunde">Freunde &amp; Gruppenchat</a>
     <a href="#dnd-session">Session-Übersicht (SL)</a>
     <a href="#dnd-vtt">VTT — Einstieg</a>
     <a href="#dnd-vtt-dm">VTT — Karten &amp; Werkzeuge</a>
@@ -762,14 +763,14 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <h3>Als Spielleitung: Runde eröffnen</h3>
   <ol class="steps">
     <li><span class="ui">Campaign erstellen</span> — Name, Beschreibung, Edition und optional ein Banner-Bild.</li>
-    <li>Den <b>Join-Token</b> aus der Kopfzeile kopieren und an die Gruppe geben.</li>
+    <li>Den <b>Join-Token</b> aus der Kopfzeile kopieren und an die Gruppe geben — oder Freunde aus dem AuchLauncher direkt mit <span class="ui">Freunde einladen</span> holen (siehe <a href="#dnd-kampagne-freunde">Freunde &amp; Gruppenchat</a>).</li>
     <li>Termine anlegen: Titel, Datum &amp; Uhrzeit, Ort und Notizen. Sie erscheinen bei allen Beteiligten im <a href="#start-kalender">Kalender</a>.</li>
     <li>Wenn es losgeht: <span class="ui">▶ Session starten</span>.</li>
   </ol>
 
   <h3>Als Mitspieler: beitreten</h3>
   <ol class="steps">
-    <li><span class="ui">Campaign beitreten</span>, Token eintragen (oder einfach den geteilten Link öffnen).</li>
+    <li><span class="ui">Campaign beitreten</span>, Token eintragen (oder einfach den geteilten Link öffnen). Hat dich die Spielleitung eingeladen, steht die Kampagne oben unter <span class="ui">Einladungen</span> — dort <span class="ui">Beitreten</span>.</li>
     <li>Charakter auswählen, mit dem du mitspielst. Hast du mehrere in dieser Runde, fragt das Programm beim Einsteigen nach.</li>
     <li>Läuft die Session bereits, kommst du direkt an den Spieltisch. Sonst wartet <span class="ui">▶ Session beitreten</span> auf dich.</li>
   </ol>
@@ -778,8 +779,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <div class="tablewrap"><table>
     <thead><tr><th>Für wen</th><th>Was möglich ist</th></tr></thead>
     <tbody>
-      <tr><td class="k"><b>Spielleitung</b></td><td>Kampagne bearbeiten oder löschen · Termine anlegen, ändern, löschen · Mitglieder entfernen · jeden Charakterbogen schreibgeschützt öffnen · einzelne oder <span class="ui">Alle exportieren</span> (Foundry) · <span class="ui">🗺 VTT</span> zum Vorbereiten und Spielen · Session starten und beenden · die Kampagne <a href="#dnd-kampagne-abschliessen">abschließen</a> und wieder öffnen.</td></tr>
-      <tr><td class="k"><b>Mitspieler</b></td><td>Mitgliederkarten sehen · den eigenen Charakter öffnen · der laufenden Session beitreten · Kampagne verlassen · in einer abgeschlossenen Kampagne alles ansehen.</td></tr>
+      <tr><td class="k"><b>Spielleitung</b></td><td>Kampagne bearbeiten oder löschen · Termine anlegen, ändern, löschen · Mitglieder entfernen · jeden Charakterbogen schreibgeschützt öffnen · einzelne oder <span class="ui">Alle exportieren</span> (Foundry) · <span class="ui">🗺 VTT</span> zum Vorbereiten und Spielen · Session starten und beenden · die Kampagne <a href="#dnd-kampagne-abschliessen">abschließen</a> und wieder öffnen · <a href="#dnd-kampagne-freunde">Freunde einladen</a> · <span class="ui">Gruppenchat</span>.</td></tr>
+      <tr><td class="k"><b>Mitspieler</b></td><td>Mitgliederkarten sehen · den eigenen Charakter öffnen · der laufenden Session beitreten · Kampagne verlassen · in einer abgeschlossenen Kampagne alles ansehen · <span class="ui">Gruppenchat</span> · sehen, wer online ist, und Mitspieler als Freund hinzufügen.</td></tr>
     </tbody>
   </table></div>
   <div class="note"><span class="lbl">Zusammenhang</span>
@@ -812,6 +813,39 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
   <p>Messen, Pingen und Ebenen wechseln geht. Würfeln, Tokens bewegen, Türen und Lichter schalten oder Einträge ändern geht nicht; ein kurzer Hinweis sagt dir das.</p>
   <div class="note warn"><span class="lbl">Einmalig nötig</span>
     <p>Abschließen braucht ein Datenbank-Update. Fehlt es, meldet das Fenster das beim Abschließen, und die Kampagne bleibt offen.</p></div>
+</section>
+
+<section id="dnd-kampagne-freunde" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons</div>
+  <h2>Freunde, Einladungen &amp; Gruppenchat</h2>
+  <p class="path"><b>Campaign</b> <i>›</i> <b>Freunde einladen</b> · <b>Gruppenchat</b></p>
+  <p>NerdShelf nutzt dasselbe Konto wie der AuchLauncher. Deine Freunde von dort lädst du direkt in eine Kampagne ein, und jede Kampagne hat einen eigenen Gruppenchat, der auch im Launcher erscheint.</p>
+
+  <h3>Freunde einladen (Spielleitung)</h3>
+  <ol class="steps">
+    <li>In der Kampagne neben dem Token <span class="ui">Freunde einladen</span> wählen.</li>
+    <li>Bei einem Freund <span class="ui">Einladen</span> klicken. Der Punkt vor dem Namen zeigt, wer gerade online ist.</li>
+    <li>Die Einladung erscheint bei ihm in NerdShelf unter <b>Campaigns</b> und als Nachricht im Launcher-Chat. In deiner Liste steht bis zum Beitritt <span class="ui">Eingeladen</span>; <span class="ui">Zurückziehen</span> nimmt die Einladung zurück.</li>
+  </ol>
+  <p>Einladen kann nur die Spielleitung. Wer im Launcher nicht mit dir befreundet ist, bekommt wie bisher den Join-Token oder den geteilten Link.</p>
+
+  <h3>Eingeladen werden (Mitspieler)</h3>
+  <ul>
+    <li>Unter <b>Campaigns</b> steht oben <span class="ui">Einladungen</span>. <span class="ui">Beitreten</span> öffnet das Beitreten-Fenster mit eingetragenem Token — Charakter wählen, fertig. <span class="ui">Ablehnen</span> entfernt die Einladung.</li>
+    <li>Im Launcher-Chat kommt die Einladung als Karte mit <span class="ui">In NerdShelf öffnen</span>. Ist NerdShelf über den Launcher installiert, startet es direkt, sonst öffnet sich die Web-Version.</li>
+  </ul>
+
+  <h3>Gruppenchat</h3>
+  <p><span class="ui">Gruppenchat</span> in der Kampagne öffnet den Chat der Runde mit Spielleitung und allen Mitspielern. Es ist derselbe Chat wie im AuchLauncher: Wer den Launcher nutzt, bekommt dort Push-Nachrichten; wer nur NerdShelf nutzt, liest und schreibt hier mit. <kbd>Enter</kbd> sendet, <kbd>Shift</kbd>+<kbd>Enter</kbd> macht eine neue Zeile. Neue Mitspieler kommen von selbst dazu, wer die Kampagne verlässt, ist auch aus dem Chat raus. Bilder und Videos aus dem Chat siehst du nur im Launcher.</p>
+
+  <h3>Session-Start</h3>
+  <p>Startet die Spielleitung eine Session, steht das im Gruppenchat — mit Push im Launcher. Die Karte dort hat <span class="ui">Beitreten</span> und bringt dich an den Spieltisch; im Gruppenchat in NerdShelf geht das genauso. Startet die Spielleitung kurz hintereinander mehrmals, kommt nur eine Nachricht.</p>
+
+  <h3>Online und Freundschaft</h3>
+  <p>In der Kampagne steht vor jedem Mitspieler ein Punkt: grün online, gelb abwesend, rot nicht stören, leer offline. Der Status kommt aus dem AuchLauncher — wer dort unsichtbar ist oder den Launcher nicht nutzt, erscheint offline. <span class="ui">Als Freund hinzufügen</span> schickt einem Mitspieler eine Freundschaftsanfrage; hat er dir schon eine geschickt, steht dort <span class="ui">Anfrage annehmen</span>.</p>
+
+  <div class="note warn"><span class="lbl">Einmalig nötig</span>
+    <p>Einladungen, Gruppenchat und die Session-Nachricht brauchen ein Datenbank-Update. Fehlt es, sagt das Fenster das beim Einladen oder beim Öffnen des Chats.</p></div>
 </section>
 
 <section id="dnd-session" data-c="dnd">

@@ -5,6 +5,7 @@ import { LanguageProvider } from './lib/i18n'
 import { ThemeProvider } from './lib/theme'
 import { setupErrorCollector } from './components/ui/BugReportModal'
 import lazyWithReload from '../../../shared/lazyWithReload'
+import { useLocation } from 'react-router-dom'
 
 // Pages load on first visit — the tabletop and the character sheet are by
 // far the biggest parts of the app and most sessions only need one of them.
@@ -77,6 +78,9 @@ function useHashRoute() {
 // it there). For ?join we want the user on /campaigns instead — bounce
 // once at startup so CampaignsPage's useDeepLinkImport picks it up.
 function useDeepLinkBounce() {
+  // Also when a join link arrives while the app is already open (desktop
+  // app link, e.g. an invite from the AuchLauncher chat).
+  const { search } = useLocation()
   useEffect(() => {
     if (typeof window === 'undefined') return
     try {
@@ -87,7 +91,7 @@ function useDeepLinkBounce() {
         window.location.hash = '/campaigns'
       }
     } catch { /* ignore */ }
-  }, [])
+  }, [search])
 }
 
 function matchRoute(route) {
