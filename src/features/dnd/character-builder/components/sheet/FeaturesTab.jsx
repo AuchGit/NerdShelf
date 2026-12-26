@@ -119,11 +119,12 @@ export default function FeaturesTab({ character, computed, updateCharacter, appl
   // wenn die Props mal nicht gesetzt sind (z.B. anderer Aufrufer in
   // der GM-Session-Ansicht).
   const [localExpanded, setLocalExpanded] = useState(() => new Set())
-  const expandedSet = expanded || localExpanded
+  // Nur eine echte Menge übernehmen — alles andere würde beim Aufklappen abstürzen.
+  const expandedSet = expanded instanceof Set ? expanded : localExpanded
   const toggleExpand = (key) => {
     const next = new Set(expandedSet)
     if (next.has(key)) next.delete(key); else next.add(key)
-    if (setExpanded) setExpanded(next); else setLocalExpanded(next)
+    if (setExpanded && expanded instanceof Set) setExpanded(next); else setLocalExpanded(next)
   }
 
   // Unresolved subclass-feature choices. CharacterSheetPage attaches

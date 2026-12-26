@@ -20,7 +20,8 @@ function setPath(obj, path, value) {
 export default function PlayerSheetCategory({ tab }) {
   const myId = useVtt((s) => s.ui.myCharacterId);
   const chars = useVtt((s) => s.ui.characters || {});
-  const [expanded, setExpanded] = useState({});
+  // Aufgeklappte Merkmale: eine Menge, wie sie der Merkmale-Reiter erwartet.
+  const [expanded, setExpanded] = useState(() => new Set());
   const character = myId != null ? chars[myId]?.data : null;
   const computed = useMemo(() => {
     if (!character) return null;
