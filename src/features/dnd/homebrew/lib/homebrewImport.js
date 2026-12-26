@@ -50,6 +50,10 @@ export async function importHomebrewEntries(parsed, { onProgress } = {}) {
         catch (err) { warnings.push(`${entry.name}: Bild nicht hochgeladen (${err?.message || err}).`) }
         delete e.image
       }
+      // Ein vorhandenes Bild bleibt, wenn die neue Fassung keins mitbringt (etwa
+      // dieselben NSCs noch einmal im homebrew-Block einer Karte, ohne Bilder).
+      if (prev && kind === 'creatures' && !e.tokenUrl && prev.tokenUrl) e.tokenUrl = prev.tokenUrl
+      if (prev && (kind === 'handouts' || kind === 'items') && !e.imageUrl && prev.imageUrl) e.imageUrl = prev.imageUrl
       if (prev?._localMeta) e._localMeta = { ...prev._localMeta }
       // Aktualisieren: Abenteuer kommen dazu statt zu ersetzen, eine Kategorie bleibt,
       // wenn die neue Fassung keine mitbringt.

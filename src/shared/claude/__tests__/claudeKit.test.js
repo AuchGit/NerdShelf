@@ -548,6 +548,13 @@ describe('Kampagnen über die laufende App', () => {
     expect(Buffer.from(file.monster[0].token.split(',')[1], 'base64').toString('utf8')).toContain('radialGradient')
     expect(file.item[0].image).toMatch(/^data:image\/svg\+xml;base64,/)
     expect(file.item[1].image).toBe('bild:schwert.jpg')
+    expect(sent.text).not.toMatch(/Ohne Bild/)
+
+    // Eigene NSCs und Items ohne Bild meldet die Prüfung.
+    const noPics = { ...brew, monster: [{ ...brew.monster[0], token: undefined }], item: [{ name: 'Leerer Becher', type: 'G', rarity: 'none' }] }
+    const hint = await tool('nerdshelf_pruefen', { inhalt: JSON.stringify(noPics) })
+    expect(hint.isError).toBeFalsy()
+    expect(hint.text).toMatch(/Ohne Bild \(NSCs\/Monster: Grimm; Items: Leerer Becher\)/)
 
     // Ansehen: SVG als Text, nicht als Bild.
     const show = await tool('nerdshelf_bild', { name: 'grimm-der-wirt.svg' })

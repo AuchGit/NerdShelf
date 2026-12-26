@@ -65,7 +65,9 @@ umbenennen).
   ohne Schlüssel etwa ein Bild pro 46 s) und speichert sie als JPEG in
   `Bilder\`. Den Stand schreibt sie nach `Bilder\.warteschlange.json`; die
   offenen Aufträge stehen ebenfalls dort, damit nach einem Neustart nichts
-  verloren geht. Der Schlüssel bleibt in der App.
+  verloren geht. Der Schlüssel bleibt in der App. Die Prüfung meldet eigene
+  NSCs, Monster und Items ohne Bild als Hinweis (`missingImageHints`), damit
+  Claude die Bilder nicht aufschiebt.
 - **`bild:`-Verweise.** `nerdshelf_senden` bettet fertige Bilder ein und
   lässt Verweise auf Bilder, die noch entstehen, als `bild:<name>.jpg` stehen.
   Der Beobachter meldet pro Eingangsdatei die fehlenden Bilder (`bilder`);

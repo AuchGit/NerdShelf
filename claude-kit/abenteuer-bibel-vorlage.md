@@ -91,7 +91,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 
 ## Offene Fragen
 
-- <was noch zu entscheiden ist>
+- <was noch zu entscheiden ist; Bilder gehören nicht hierher, die bestellst du einfach>
 
 ## Bau-Liste
 
@@ -99,7 +99,7 @@ optionale Features — jeweils mit Zweck in der Geschichte.>
 |-----|-----|-------|-------|
 | <Ort> | Karte (.nsmap) | <kurzname>-<ort>.nsmap | geplant |
 | <NSC> | monster | <kurzname>-homebrew.nsbrew | geplant |
-| Bilder | nerdshelf_bilder_erzeugen | Bilder-Ordner | geplant |
+| Bilder (alle NSCs, Monster, Items, zeigende Handouts) | nerdshelf_bilder_erzeugen, sonst SVG | Bilder-Ordner | sofort bestellen, sobald die Einträge feststehen |
 
 ## Verlauf
 

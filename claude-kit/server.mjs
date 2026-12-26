@@ -385,7 +385,7 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       if (val.isHomebrewFile(resolved)) {
         const r = val.parseHomebrewFile(resolved)
         return {
-          ok: true, kind: 'nsbrew', data, warnings: r.warnings, waiting: wait,
+          ok: true, kind: 'nsbrew', data, warnings: [...r.warnings, ...missingImageHints(resolved)], waiting: wait,
           summary: `Homebrew „${r.name || resolved.name || 'ohne Namen'}" (Quelle ${r.source}): ${val.describeCounts(r.counts) || 'keine Einträge'}.`,
         }
       }
@@ -393,6 +393,20 @@ export function createServer({ base, kitDir, loaderVersion = null, client: initi
       return { ok: false, problems: e.problems || [e.message || String(e)] }
     }
     return { ok: false, problems: ['Weder Karte ("format": "nerdshelf-map") noch Homebrew ("format": "nerdshelf-homebrew").'] }
+  }
+
+  /** Eigene NSCs, Monster und Items ohne Bild (Kopien offizieller Kreaturen haben ihres schon). */
+  function missingImageHints(file) {
+    const without = (list, key) => (Array.isArray(list) ? list : [])
+      .filter((e) => e && typeof e === 'object' && !e._copy && !e[key] && !e[`${key}Url`])
+      .map((e) => String(e.name || '?'))
+    const few = (names) => `${names.slice(0, 8).join(', ')}${names.length > 8 ? ` und ${names.length - 8} weitere` : ''}`
+    const npcs = without(file.monster, 'token')
+    const items = without(file.item, 'image')
+    if (!npcs.length && !items.length) return []
+    const what = [npcs.length ? `NSCs/Monster: ${few(npcs)}` : '', items.length ? `Items: ${few(items)}` : ''].filter(Boolean).join('; ')
+    return [`Ohne Bild (${what}). Bilder gehören dazu: mit nerdshelf_bilder_erzeugen bestellen und als "bild:<name>.jpg" eintragen `
+      + '(token bzw. image), geht das nicht, SVG-Ersatz. Nur weglassen, wenn der Nutzer ausdrücklich keine Bilder will.']
   }
 
   const report = (r) => (r.ok
