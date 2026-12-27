@@ -9,6 +9,8 @@ const GROUPS = [
       ['Klick auf Lichtschalter', 'Licht an / aus'],
       ['Doppelklick Token', 'Statblock / Charakterbogen öffnen'],
       ['Rechtsklick Token', 'Token-Menü (HP, Zustände, Licht, …)'],
+      ['Rechtsklick Karte', 'Menü für die Stelle (pingen; DM: Kreatur, Marker, Licht, Gruppe holen)'],
+      ['Rechtsklick Listeneintrag', 'Kurzmenü in Initiative, Marker, Journal, Karten'],
       ['Mausrad', 'Zoomen · Ziehen mit Mittel-/Rechtstaste = Karte bewegen'],
       ['Alt + Klick', 'Stelle anpingen (alle sehen den Ping)'],
       ['Strg + Alt + Klick', 'DM: Fokus-Ping — alle Ansichten schwenken dorthin'],

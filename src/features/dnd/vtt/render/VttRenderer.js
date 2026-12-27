@@ -26,8 +26,8 @@ import { toast } from '../lib/toast';
 import { levelOverviewLayout, levelTileAt, overviewAlpha, OVERVIEW_FULL_AT } from '../lib/levelOverview';
 import { getState, subscribe, undo, redo, versions, transact } from '../state/store';
 import * as A from '../state/actions';
-import { snapToGrid, pointToCell, feetToPx, cellCenter, cellX, cellY, gridFromCalibration } from '../lib/geometry';
-import { segmentsIntersect, visibilityPolygon, pointInAnyPolygon } from '../lib/visibility';
+import { snapToGrid, pointToCell, feetToPx, cellCenter, cellX, cellY, gridFromCalibration, zonePolygon } from '../lib/geometry';
+import { segmentsIntersect, visibilityPolygon, pointInAnyPolygon, pointInPolygon } from '../lib/visibility';
 import { WALL_TYPES, wallPeekFt, fogModeOf } from '../lib/constants';
 import { getMemoryStyle, getMemoryBrightness, getShowLightSwitches, getTerrainOpacity, getTerrainPattern, getTerrainColor, getClimbHeightStyle, getDifficultStyle, getTokenBadgeScale, getAcBadgeScale, getDmCursorLight, getDmPingColor, getDarkvisionTint, getConnectionMode, getRelayUrl, getLevelOverview, VTT_PREFS_EVENT } from '../lib/vttPrefs';
 import { relayFullUrl } from '../lib/mapStorage';
@@ -86,8 +86,9 @@ const IDLE_RENDER_MS = 500;
 const EXPLORED_KEEP = 3;
 
 export class VttRenderer {
-  constructor(app, { onContextMenu, onTransitionPrompt, onTokenActivate } = {}) {
+  constructor(app, { onContextMenu, onTransitionPrompt, onTokenActivate, onMapContext } = {}) {
     this.app = app;
+    this.onMapContext = onMapContext; // Rechtsklick ohne Ziehen auf Karte/Tür/Licht/Marker → React-Menü
     this._dirty = true;
     this._lastRender = 0;
     this.onContextMenu = onContextMenu;
@@ -1507,9 +1508,15 @@ export class VttRenderer {
     // Right-click while drawing walls ends the chain (instead of panning).
     if (e.button === 2 && s.ui.tool === 'walls' && this.wallChain) { this.finishWallChain(); return; }
 
-    // pan: middle mouse, or space+drag, or right-drag on empty space
+    // pan: middle mouse, or space+drag, or right-drag on empty space.
+    // Rechts ohne Ziehen = Menü (beim Loslassen, onStageUp); über einem Token
+    // öffnet dessen eigenes Menü.
     if (e.button === 1 || (e.button === 0 && this.keys.space) || e.button === 2) {
       this.pan = { lastX: e.global.x, lastY: e.global.y };
+      if (e.button === 2) {
+        const onToken = performance.now() - (this._rightTokenAt || 0) < 400;
+        this.pan.menu = { sx: e.global.x, sy: e.global.y, cx: e.client?.x ?? e.global.x, cy: e.client?.y ?? e.global.y, pos, level, onToken };
+      }
       return;
     }
 
@@ -1720,7 +1727,13 @@ export class VttRenderer {
   }
 
   onStageUp() {
-    if (this.pan) { this.pan = null; return; }
+    if (this.pan) {
+      const m = this.pan.menu;
+      const moved = m ? Math.hypot(this.pan.lastX - m.sx, this.pan.lastY - m.sy) : 99;
+      this.pan = null;
+      if (m && !m.onToken && moved < 5) this.openMapContext(m);
+      return;
+    }
     if (this.calibDrag) { this.endCalibDrag(); return; }
     if (this.lightDrag) { this.lightDrag = null; return; }
     if (this.markerDrag) { this.endMarkerDrag(); return; }
@@ -2281,7 +2294,8 @@ export class VttRenderer {
 
   onMarkerDown(id, e) {
     const s = getState();
-    if (e.button === 2 || e.button === 1) return; // Rechts/Mitte: nichts (Pan bleibt auf freier Fläche)
+    if (e.button === 2) { this.openMarkerContext(id, e); return; }
+    if (e.button === 1) return; // Mitte: nichts (Pan bleibt auf freier Fläche)
     if (s.session.role !== 'dm') { A.openPin(s.ui.openPinId === id ? null : id); return; }
     const m = s.markers[id];
     if (!m) return;
@@ -3022,7 +3036,7 @@ export class VttRenderer {
       if (map) A.ping(map.id, pos.x, pos.y);
       return;
     }
-    if (e.button === 2) return; // handled by right-click
+    if (e.button === 2) { this._rightTokenAt = performance.now(); return; } // handled by right-click
     // Raster-Ausrichtung: Klicks gehen an die Bühne (Rechteck ziehen), auch über Tokens.
     if (s.ui.tool === 'gridCalib') return;
     const token = s.tokens[id];
@@ -3244,6 +3258,58 @@ export class VttRenderer {
     }
     // fog: discs are already stamped during down/move — nothing to commit here.
     this.placing = null;
+  }
+
+  // Rechtsklick ohne Ziehen: was liegt an der Stelle (Tür/Wand, Licht, Zone,
+  // Marker)? React baut daraus das Menü (MapContextMenu).
+  openMapContext({ cx, cy, pos, level }) {
+    const s = getState();
+    const map = s.activeMapId ? s.maps[s.activeMapId] : null;
+    if (!map || !this.onMapContext) return;
+    const base = map.levels?.[0]?.id || null;
+    const onLevel = (o) => (o.level || base) === level;
+    const cell = map.grid?.size || 70;
+    const scale = this.viewport.scale || 1;
+    const near = Math.max(6 / scale, cell * 0.12);
+    const hits = [];
+    const isDM = s.session.role === 'dm';
+    if (isDM) {
+      let wall = null, best = Infinity;
+      for (const w of Object.values(s.walls)) {
+        if (w.mapId !== map.id || !onLevel(w) || !w.a || !w.b) continue;
+        const d = distPointToSeg(pos, w.a, w.b);
+        // Türen/Fenster gewinnen knapp gegen die Wand, an der sie sitzen.
+        const score = d - ((w.kind === 'door' || w.kind === 'window') ? near * 0.5 : 0);
+        if (d <= near && score < best) { best = score; wall = w; }
+      }
+      if (wall) hits.push({ kind: 'wall', id: wall.id });
+      let light = null, bestL = Infinity;
+      for (const l of Object.values(s.lights)) {
+        if (l.mapId !== map.id || !onLevel(l)) continue;
+        const d = Math.hypot(l.x - pos.x, l.y - pos.y);
+        if (d <= Math.max(cell * 0.35, 10 / scale) && d < bestL) { bestL = d; light = l; }
+      }
+      if (light) hits.push({ kind: 'light', id: light.id });
+    }
+    for (const z of Object.values(s.zones)) {
+      if (z.mapId !== map.id || !onLevel(z) || z.preview) continue;
+      if (!isDM && z.createdBy !== s.session.userId) continue;
+      let poly;
+      try { poly = zonePolygon(z, map.grid); } catch { continue; }
+      if (Array.isArray(poly) && poly.length > 2 && typeof poly[0]?.x === 'number' && pointInPolygon(pos.x, pos.y, poly)) { hits.push({ kind: 'zone', id: z.id }); break; }
+    }
+    this.onMapContext({ x: cx, y: cy, mapId: map.id, level, pos: { x: pos.x, y: pos.y }, hits, pingColor: this.myPingColor(s, map) });
+  }
+
+  openMarkerContext(id, e) {
+    e.preventDefault?.();
+    const s = getState();
+    const m = s.markers[id];
+    const map = s.activeMapId ? s.maps[s.activeMapId] : null;
+    if (!map || !this.onMapContext) return;
+    const pos = m ? { x: m.x, y: m.y } : this.mapPos(e);
+    const level = this.displayedLevel(s, map, map.levels?.[0]?.id || null);
+    this.onMapContext({ x: e.client?.x ?? e.global.x, y: e.client?.y ?? e.global.y, mapId: map.id, level, pos, hits: [{ kind: 'marker', id }], pingColor: this.myPingColor(s, map) });
   }
 
   onTokenContext(id, e) {

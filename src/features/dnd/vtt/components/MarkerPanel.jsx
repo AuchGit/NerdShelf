@@ -458,8 +458,8 @@ function CreatureEntry({ e, upd, edition }) {
   );
 }
 
-// Suche über eine (lazy geladene) Liste mit Namen.
-function SearchPicker({ load, placeholder, meta, onPick }) {
+// Suche über eine (lazy geladene) Liste mit Namen (auch fürs Rechtsklick-Menü).
+export function SearchPicker({ load, placeholder, meta, onPick }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState(null);
   const [q, setQ] = useState('');

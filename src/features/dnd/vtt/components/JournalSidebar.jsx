@@ -14,6 +14,7 @@ import { sanitizeHtml } from '../lib/sanitizeHtml';
 import RichTextEditor from './RichTextEditor';
 import HandoutOverlay from './HandoutOverlay';
 import PreparedHandouts from './PreparedHandouts';
+import { useContextMenu } from './useContextMenu';
 
 export default function JournalSidebar() {
   const isDM = useIsDM();
@@ -29,6 +30,7 @@ export default function JournalSidebar() {
   const [file, setFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [view, setView] = useState(null); // locally-opened entry
+  const [menu, openMenu] = useContextMenu();
 
   // Import a .md/.txt file → convert markdown to HTML and drop it into the editor.
   const importMd = async (f) => {
@@ -95,6 +97,7 @@ export default function JournalSidebar() {
 
       {isDM && <PreparedHandouts viewOnly={readOnly} />}
 
+      {menu}
       {journal.length === 0 ? (
         <div style={S.muted}>Noch keine Handouts.</div>
       ) : (
@@ -102,7 +105,16 @@ export default function JournalSidebar() {
           {[...journal].reverse().map((e) => {
             const shown = presentedId === e.id;
             return (
-              <div key={e.id} style={{ ...S.row, ...(shown ? S.rowShown : null) }}>
+              <div key={e.id} style={{ ...S.row, ...(shown ? S.rowShown : null) }}
+                onContextMenu={(ev) => openMenu(ev, [
+                  { label: 'Ansehen', onClick: () => setView(e) },
+                  canEdit && (shown
+                    ? { label: 'Nicht mehr zeigen', onClick: () => presentHandout(null) }
+                    : { label: 'Allen zeigen', onClick: () => presentHandout(e.id) }),
+                  canEdit && { label: e.language ? 'Für alle lesbar machen' : null, onClick: () => updateJournalEntry(e.id, { language: null }) },
+                  canEdit && { divider: true },
+                  canEdit && { label: 'Löschen', danger: true, onClick: () => { if (confirm('Eintrag löschen?')) removeJournalEntry(e.id); } },
+                ].filter((it) => it && (it.divider || it.label)), e.title)}>
                 {e.imageUrl
                   ? <img src={e.imageUrlFull || e.imageUrl} alt="" style={S.thumb} onClick={() => setView(e)}
                       onError={(ev) => { if (e.imageUrlFull && ev.target.src !== e.imageUrl) ev.target.src = e.imageUrl; }} />

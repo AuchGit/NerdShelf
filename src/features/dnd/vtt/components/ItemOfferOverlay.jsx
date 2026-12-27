@@ -62,10 +62,12 @@ export default function ItemOfferOverlay({ edition = '5e' }) {
     return (
       <div style={S.dm}>
         <span style={{ minWidth: 0 }}>
-          Gezeigt: <b>{it.name}</b> <span style={S.muted}>({offer.mode === 'each' ? 'jeder einmal' : 'Einzelstück'})</span>
-          <span style={{ ...S.muted, display: 'block' }}>{takers.length ? `genommen von ${takers.join(', ')}` : 'noch niemand hat genommen'}</span>
+          {offer.given
+            ? <>Gegeben: <b>{it.name}</b> <span style={{ ...S.muted, display: 'block' }}>an {takers.join(', ')} (landet im Inventar, sobald der Spieler am Tisch ist)</span></>
+            : <>Gezeigt: <b>{it.name}</b> <span style={S.muted}>({offer.mode === 'each' ? 'jeder einmal' : 'Einzelstück'})</span>
+              <span style={{ ...S.muted, display: 'block' }}>{takers.length ? `genommen von ${takers.join(', ')}` : 'noch niemand hat genommen'}</span></>}
         </span>
-        <button type="button" style={S.btn} onClick={() => endItemOffer()}>Beenden</button>
+        <button type="button" style={S.btn} onClick={() => endItemOffer()}>{offer.given ? 'Ausblenden' : 'Beenden'}</button>
       </div>
     );
   }
@@ -79,7 +81,7 @@ export default function ItemOfferOverlay({ edition = '5e' }) {
 
   return (
     <div style={S.card}>
-      <div style={S.kicker}>Der DM zeigt einen Gegenstand</div>
+      <div style={S.kicker}>{offer.given ? 'Der DM gibt dir einen Gegenstand' : 'Der DM zeigt einen Gegenstand'}</div>
       {it.imageUrl && <img src={it.imageUrl} alt="" style={S.img} />}
       <div style={S.name}>{it.name}</div>
       {metaOf(it) && <div style={S.muted}>{metaOf(it)}</div>}

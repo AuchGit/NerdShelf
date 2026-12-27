@@ -1,16 +1,26 @@
 // Foundry-style right-click menu on a token: toggle conditions (shown in token
 // corners) and change HP by typing a number + Enter (negative = damage).
+// Die Spielleitung kann von hier auch Items geben, Würfe anfordern, das Token
+// in den Kampf nehmen und NPCs verdoppeln.
 // Permissions: the token owner or the DM.
 import { useEffect, useRef, useState } from 'react';
 import { useVtt, useIsDM, useSession } from '../state/useVtt';
-import { toggleCondition, applyHpDelta, updateToken, removeToken, selectToken, setHoverToken } from '../state/actions';
+import { toggleCondition, applyHpDelta, updateToken, removeToken, selectToken, setHoverToken, addToken, addToCombat, setInitiative, setRollRequest, giveItem, focusToken } from '../state/actions';
+import { getState } from '../state/store';
+import { SearchPicker } from './MarkerPanel';
+import { loadItemIndex } from '../../character-builder/lib/dataLoader';
+import { ABILITY_KEYS } from '../../character-builder/lib/sheetUtils';
+import { toast } from '../lib/toast';
 import { CONDITIONS, DEFAULT_LIGHT, DISPOSITIONS } from '../lib/constants';
 import { useLightPresets } from '../lib/presets';
 import { openSheetPopout } from '../../character-builder/lib/sheetPopout';
 import { uploadHandoutImage } from '../lib/mapStorage';
 import Icon from './Icon';
 
-export default function TokenContextMenu({ tokenId, x, y, onClose }) {
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const itemMeta = (x) => String(x.rarity && x.rarity !== 'none' ? x.rarity : (x.type || '')).split('|')[0];
+
+export default function TokenContextMenu({ tokenId, x, y, onClose, edition = '5e' }) {
   const token = useVtt((s) => s.tokens[tokenId]);
   const isDM = useIsDM();
   const session = useSession();
@@ -21,6 +31,11 @@ export default function TokenContextMenu({ tokenId, x, y, onClose }) {
   const [auraColor, setAuraColor] = useState('#6c8cff');
   const [tab, setTab] = useState('main');
   const [uploading, setUploading] = useState(false);
+  // Spielleitung: Item geben / Wurf anfordern (klappt im Menü auf)
+  const [giving, setGiving] = useState(false);
+  const [asking, setAsking] = useState(null); // { ability, kind, dc }
+  const initiative = useVtt((s) => s.initiative);
+  const readOnly = useVtt((s) => !!s.session.readOnly);
   const selectedTokenId = useVtt((s) => s.ui.selectedTokenId);
   const lightPresets = useLightPresets();
   const ref = useRef(null);
@@ -129,6 +144,40 @@ export default function TokenContextMenu({ tokenId, x, y, onClose }) {
     onClose();
   };
 
+  // ---- Spielleitung: schnelle Aktionen ----
+  const charName = token.characterId != null ? (members.find((m) => String(m.characterId) === String(token.characterId))?.name || token.name) : token.name;
+  const inFight = !!(initiative?.order || []).some((o) => o.tokenId === tokenId);
+  const toggleFight = () => {
+    const init = getState().initiative;
+    if (!inFight) { addToCombat([tokenId], getState().tokens); return; }
+    const order = (init?.order || []).filter((o) => o.tokenId !== tokenId);
+    const at = (init?.order || []).findIndex((o) => o.tokenId === tokenId);
+    let activeIndex = init?.activeIndex || 0;
+    if (at >= 0 && at < activeIndex) activeIndex -= 1;
+    if (activeIndex >= order.length) activeIndex = 0;
+    setInitiative({ ...init, order, activeIndex });
+  };
+  const copyNpc = () => {
+    const s = getState();
+    const map = s.maps[token.mapId];
+    const step = (map?.grid?.sizeX || map?.grid?.size || 70) * (token.sizeCells || 1);
+    // eslint-disable-next-line no-unused-vars
+    const { id: _id, ...rest } = token;
+    const id = addToken({ ...clone(rest), x: token.x + step, y: token.y, hp: token.hpMax ?? token.hp, conditions: [], auras: [] });
+    if (id) selectToken(id);
+  };
+  const give = (item) => {
+    giveItem(clone(item), [token.characterId]);
+    toast(`„${item.name}" an ${charName} gegeben.`, 'success');
+    setGiving(false);
+  };
+  const sendRoll = () => {
+    if (!asking) return;
+    setRollRequest({ id: 'req_' + Math.random().toString(36).slice(2, 8), characterIds: [token.characterId], ability: asking.ability, kind: asking.kind, skill: null, dc: parseInt(asking.dc, 10) || null, ts: Date.now() });
+    toast(`Wurf bei ${charName} angefordert, Ergebnis im Roll-Log.`, 'info');
+    setAsking(null);
+  };
+
   // keep menu on-screen (it scrolls if taller than the viewport)
   const left = Math.min(pos.x, window.innerWidth - 260);
   const top = Math.max(8, Math.min(pos.y, window.innerHeight - 140));
@@ -159,6 +208,39 @@ export default function TokenContextMenu({ tokenId, x, y, onClose }) {
         <>
           {token.characterId != null && (
             <button style={S.sheet} onClick={openSheet}><Icon src="/Assets/vtt/sheet.svg" emoji="📋" size={14} /> Sheet öffnen</button>
+          )}
+          {isDM && !readOnly && (
+            <div style={S.quick}>
+              {token.characterId != null && <button style={{ ...S.qBtn, ...(giving ? S.lightOn : null) }} onClick={() => { setGiving((v) => !v); setAsking(null); }} title="Direkt ins Inventar dieses Charakters">Item geben…</button>}
+              {token.characterId != null && <button style={{ ...S.qBtn, ...(asking ? S.lightOn : null) }} onClick={() => { setAsking((a) => (a ? null : { ability: 'dex', kind: 'check', dc: '' })); setGiving(false); }}>Wurf anfordern…</button>}
+              <button style={S.qBtn} onClick={toggleFight}>{inFight ? 'Aus dem Kampf' : 'In den Kampf'}</button>
+              {token.characterId == null && <button style={S.qBtn} onClick={copyNpc} title="Gleiches Token ein Feld daneben (volle HP)">Kopie daneben</button>}
+              <button style={S.qBtn} onClick={() => focusToken(tokenId)}>Hinschauen</button>
+            </div>
+          )}
+          {isDM && !readOnly && giving && (
+            <div style={S.section}>
+              <div style={S.label}>Item für {charName}</div>
+              <SearchPicker load={() => loadItemIndex(edition)} placeholder="Item suchen (auch Homebrew)…" meta={itemMeta} onPick={give} />
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Landet im Inventar, sobald der Spieler am Tisch ist.</div>
+            </div>
+          )}
+          {isDM && !readOnly && asking && (
+            <div style={S.section}>
+              <div style={S.label}>Wurf von {charName}</div>
+              <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginBottom: 4 }}>
+                {ABILITY_KEYS.map((k) => (
+                  <button key={k} onClick={() => setAsking({ ...asking, ability: k })} style={{ ...S.lightBtn, padding: '4px 6px', ...(asking.ability === k ? S.lightOn : null) }}>{k.toUpperCase()}</button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                {[['check', 'Check'], ['save', 'Save']].map(([v, l]) => (
+                  <button key={v} onClick={() => setAsking({ ...asking, kind: v })} style={{ ...S.size, ...(asking.kind === v ? S.sizeActive : null) }}>{l}</button>
+                ))}
+                <input type="number" min="1" placeholder="DC" value={asking.dc} onChange={(e) => setAsking({ ...asking, dc: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') sendRoll(); }} style={{ ...S.hpInput, width: 56, flex: 'none' }} />
+                <button style={S.apply} onClick={sendRoll} title="Anfordern">↵</button>
+              </div>
+            </div>
           )}
           <input ref={fileRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={uploadImage} />
           <button style={S.sheet} disabled={uploading} onClick={() => fileRef.current?.click()}>
@@ -338,5 +420,7 @@ const S = {
   cond: { aspectRatio: '1', display: 'grid', placeItems: 'center', background: 'var(--color-surface)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer' },
   size: { flex: 1, padding: '5px 0', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontSize: 'var(--fs-sm)' },
   sizeActive: { background: 'var(--color-accent)', color: 'var(--color-accent-contrast)', border: '1px solid var(--color-accent)' },
+  quick: { display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 6 },
+  qBtn: { padding: '4px 8px', background: 'var(--color-surface)', color: 'var(--color-text)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontSize: 'var(--fs-sm)' },
   remove: { width: '100%', marginTop: 8, padding: '6px', background: 'transparent', color: 'var(--color-danger)', border: '1px solid var(--color-danger)', borderRadius: 'var(--radius-md)', cursor: 'pointer', fontSize: 'var(--fs-sm)' },
 };

@@ -18,6 +18,7 @@ import { uploadMapImage, uploadMapToRelay, saveMapOriginalLocal } from '../lib/m
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { persistMapDurable } from '../lib/persistMap';
 import { claudeAvailable, useClaudeInbox, readClaudeInbox, markClaudeInboxDone } from '../../../../shared/claude/claudeBridge';
+import { useContextMenu } from './useContextMenu';
 
 export default function MapManager() {
   const isDM = useIsDM();
@@ -29,6 +30,7 @@ export default function MapManager() {
   const fileRef = useRef(null);
   const uvttRef = useRef(null);
   const [busy, setBusy] = useState(false);
+  const [menu, openMenu] = useContextMenu();
   const [err, setErr] = useState(null);
   const [progress, setProgress] = useState(null);
   // Karten, die Claude in den Eingang gelegt hat (nur Desktop-App). Dateien mit
@@ -233,10 +235,19 @@ export default function MapManager() {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 8 }}>
         {maps.length === 0 && <p style={S.muted}>Noch keine Maps.</p>}
+        {menu}
         {[...maps].sort((a, b) => (a.id === activeMapId ? -1 : b.id === activeMapId ? 1 : 0)).map((m) => {
           const active = m.id === activeMapId;
           return (
-            <div key={m.id} style={{ ...S.item, ...(active ? S.itemActive : null) }}>
+            <div key={m.id} style={{ ...S.item, ...(active ? S.itemActive : null) }}
+              onContextMenu={(e) => openMenu(e, [
+                !active && { label: 'Für alle aktivieren', onClick: () => setActiveMap(m.id) },
+                { label: m.playerVisible ? 'Für Spieler verbergen' : 'Für Spieler einblenden', onClick: () => setMapPlayerVisible(m.id, !m.playerVisible) },
+                { label: 'Umbenennen…', onClick: () => { const n = window.prompt('Map umbenennen:', m.name); if (n && n.trim()) updateMap(m.id, { name: n.trim() }); } },
+                claudeAvailable() && !busy && { label: 'An Claude geben', onClick: () => giveToClaude(m) },
+                { divider: true },
+                { label: 'Map löschen', danger: true, onClick: () => { if (window.confirm(`Map „${m.name}" löschen? Tokens/Wände/Lichter dieser Map gehen verloren.`)) removeMap(m.id); } },
+              ], m.name)}>
               <img
                 src="/Assets/map/active.svg" alt="●"
                 title={active ? 'Aktiv für alle' : 'Für alle aktivieren'}

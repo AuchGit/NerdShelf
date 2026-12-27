@@ -7,7 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Application } from 'pixi.js';
 import { VttRenderer } from './VttRenderer';
 
-export default function PixiStage({ onContextMenu, onTransitionPrompt, onTokenActivate, onReady }) {
+export default function PixiStage({ onContextMenu, onTransitionPrompt, onTokenActivate, onMapContext, onReady }) {
   const wrapRef = useRef(null);
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export default function PixiStage({ onContextMenu, onTransitionPrompt, onTokenAc
       wrap.appendChild(a.canvas);
       a.canvas.style.display = 'block';
       app = a;
-      renderer = new VttRenderer(a, { onContextMenu, onTransitionPrompt, onTokenActivate });
+      renderer = new VttRenderer(a, { onContextMenu, onTransitionPrompt, onTokenActivate, onMapContext });
       if (import.meta.env.DEV) window.__vttRenderer = renderer; // test/debug hook
       onReady?.(renderer);
     })();

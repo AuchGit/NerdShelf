@@ -24,6 +24,7 @@ import DataPanel from './components/DataPanel';
 import InitiativeTracker from './components/InitiativeTracker';
 import RollLogSidebar from './components/RollLogSidebar';
 import TokenContextMenu from './components/TokenContextMenu';
+import MapContextMenu from './components/MapContextMenu';
 import StatblockOverlay from './components/StatblockOverlay';
 import CharacterSheetPanel from './components/CharacterSheetPanel';
 import PlayerSheetCategory from './components/PlayerSheetCategory';
@@ -119,6 +120,7 @@ export default function VttApp(props) {
 function VttTable({ campaignId, userId, isGM = false, playerName = '', edition = '5e', completed = false, gmId = null, onExit }) {
   const rendererRef = useRef(null);
   const [ctxMenus, setCtxMenus] = useState([]); // multiple, draggable token menus
+  const [mapMenu, setMapMenu] = useState(null); // Rechtsklick auf die Karte (Tür, Licht, Marker, freie Stelle)
   const [showSettings, setShowSettings] = useState(false);
   const [showBug, setShowBug] = useState(false);
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -489,7 +491,7 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
 
   return (
     <TooltipProvider>
-    <div style={{ ...S.root, ...fsVars }}>
+    <div data-vtt-root style={{ ...S.root, ...fsVars }}>
       {myInspired && <div style={S.inspirationFrame} aria-hidden />}
       {lanPicker && (
         <div style={S.lanBackdrop} onClick={() => setLanPicker(null)}>
@@ -526,6 +528,7 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
         {activeMap ? (
           <PixiStage
             onContextMenu={handleContextMenu}
+            onMapContext={(m) => setMapMenu({ ...m, at: Date.now() })}
             onTokenActivate={handleTokenActivate}
             onTransitionPrompt={(tokenId, transitionId) => setTravelPrompt({ tokenId, transitionId })}
             onReady={(r) => { rendererRef.current = r; }}
@@ -649,8 +652,9 @@ function VttTable({ campaignId, userId, isGM = false, playerName = '', edition =
       {activeMap && !effDM && <PinPopup />}
 
       {ctxMenus.map((m) => (
-        <TokenContextMenu key={m.tokenId} tokenId={m.tokenId} x={m.x} y={m.y} onClose={() => closeCtxMenu(m.tokenId)} />
+        <TokenContextMenu key={m.tokenId} tokenId={m.tokenId} x={m.x} y={m.y} edition={edition} onClose={() => closeCtxMenu(m.tokenId)} />
       ))}
+      {mapMenu && <MapContextMenu key={mapMenu.at} menu={mapMenu} edition={edition} onClose={() => setMapMenu(null)} />}
       {statTokenIds.map((id, i) => (
         <StatblockOverlay
           key={id}

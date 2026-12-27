@@ -979,6 +979,14 @@ export function offerItem(item, { mode = 'one', to = null } = {}) {
   if (!item?.name) return;
   apply({ type: 'itemOffer/set', offer: { id: uid('offer_'), item, mode, to: to && to.length ? to : null, takenBy: [], claims: [], ts: Date.now() } });
 }
+// DM gibt ein Item direkt (Rechtsklick aufs Token): wie „Zeigen", nur schon
+// zugesprochen. Eintragen tut es der Client des Spielers im eigenen Charakter —
+// der Spieler muss dafür am Tisch sein.
+export function giveItem(item, characterIds) {
+  const ids = (characterIds || []).filter((x) => x != null);
+  if (!item?.name || !ids.length) return;
+  apply({ type: 'itemOffer/set', offer: { id: uid('offer_'), item, mode: 'each', to: ids, takenBy: ids, claims: [], given: true, ts: Date.now() } });
+}
 export const endItemOffer = () => apply({ type: 'itemOffer/set', offer: null });
 export const setItemOffer = (offer) => apply({ type: 'itemOffer/set', offer });
 export function claimOfferedItem(offerId, characterId, name) {

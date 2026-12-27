@@ -3,17 +3,22 @@
 // den Marker. Neue Marker setzt du mit dem Marker-Werkzeug auf der Karte.
 import { useMemo, useState } from 'react';
 import { useVtt, useActiveMap } from '../state/useVtt';
-import { focusMapPoint, selectMarker, setHideMarkers, setTool, updateMarker, levelsByFloor, baseLevelId } from '../state/actions';
+import { focusMapPoint, selectMarker, setHideMarkers, setTool, updateMarker, removeMarker, levelsByFloor, baseLevelId } from '../state/actions';
+import { useContextMenu } from './useContextMenu';
 import { MARKER_ICONS, markerLabel, markerProgress } from '../lib/markers';
 
 const floorLabel = (f) => (f === 0 ? 'EG' : f > 0 ? `OG ${f}` : `UG ${-f}`);
 
 export default function MarkerSidebar() {
+  const [menu, openMenu] = useContextMenu();
   const map = useActiveMap();
-  const markers = useVtt((s) => s.markers);
+  // Als Liste wählen: der Store ändert s.markers an Ort und Stelle, die Liste
+  // bemerkt Änderungen an einzelnen Markern (erledigt, Titel) nur so.
+  const markers = useVtt((s) => Object.values(s.markers || {}));
   const selectedId = useVtt((s) => s.ui.selectedMarkerId);
   const near = useVtt((s) => s.ui.nearMarkerIds);
   const hidden = useVtt((s) => !!s.ui.hideMarkers);
+  const readOnly = useVtt((s) => !!s.session.readOnly);
   const tool = useVtt((s) => s.ui.tool);
   const activeLevel = useVtt((s) => s.ui.activeLevel);
   const [q, setQ] = useState('');
@@ -50,9 +55,18 @@ export default function MarkerSidebar() {
   const nearSet = new Set(near || []);
   const curLevel = activeLevel || baseLevelId(map);
   const open = (m) => { focusMapPoint(m); selectMarker(m.id); };
+  const menuFor = (e, m) => openMenu(e, [
+    { label: 'Hinspringen und öffnen', onClick: () => open(m) },
+    { label: 'Nur hinspringen', onClick: () => focusMapPoint(m) },
+    // Abgeschlossene Kampagne: nur ansehen.
+    !readOnly && { label: m.done ? 'Als offen markieren' : 'Als erledigt markieren', onClick: () => updateMarker(m.id, { done: !m.done }) },
+    !readOnly && { divider: true },
+    !readOnly && { label: 'Marker löschen', danger: true, onClick: () => { if (window.confirm(`Marker „${markerLabel(m)}" löschen?`)) removeMarker(m.id); } },
+  ], markerLabel(m));
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {menu}
       <div style={S.hint}>
         Nur du siehst Marker. Setzen mit dem Werkzeug <b>Marker</b> in der Werkzeugleiste, dann auf die Karte klicken.
       </div>
@@ -81,7 +95,7 @@ export default function MarkerSidebar() {
             const p = markerProgress(m);
             const isNear = nearSet.has(m.id);
             return (
-              <div key={m.id} onClick={() => open(m)} title="Klick: hinspringen und öffnen"
+              <div key={m.id} onClick={() => open(m)} onContextMenu={(e) => menuFor(e, m)} title="Klick: hinspringen und öffnen · Rechtsklick: mehr"
                 style={{ ...S.row, opacity: m.done ? 0.5 : 1, borderColor: m.id === selectedId ? m.color : isNear ? 'var(--color-accent)' : 'transparent' }}>
                 <span style={{ ...S.dot, background: m.color }}><img src={MARKER_ICONS[m.icon]?.src} alt="" width={12} height={12} /></span>
                 <span style={S.name}>{markerLabel(m)}</span>

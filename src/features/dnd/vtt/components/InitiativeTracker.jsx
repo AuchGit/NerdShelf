@@ -6,7 +6,8 @@ import { useState } from 'react';
 import { Button } from '../../../../shared/ui';
 import Icon from './Icon';
 import { useVtt, useIsDM, useSession } from '../state/useVtt';
-import { setInitiative, selectToken, startCombat, endCombat } from '../state/actions';
+import { setInitiative, selectToken, startCombat, endCombat, focusToken } from '../state/actions';
+import { useContextMenu } from './useContextMenu';
 import { getState } from '../state/store';
 import { getBoundCharacter } from '../sync/characterBinding';
 import { useInitiativeRollEnabled } from '../lib/vttPrefs';
@@ -21,6 +22,8 @@ export default function InitiativeTracker() {
   const selectedIds = useVtt((s) => s.ui.selectedTokenIds);
   const rollEnabled = useInitiativeRollEnabled(); // per-user setting (DnD settings)
   const [lair, setLair] = useState(false); // add a Lair Action entry on start
+  const [menu, openMenu] = useContextMenu();
+  const canEdit = isDM && !session.readOnly; // abgeschlossene Kampagne: Menü nur zum Ansehen
 
   const commit = (next) => setInitiative(next);
 
@@ -104,10 +107,20 @@ export default function InitiativeTracker() {
         </>
       )}
 
+      {menu}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         {init.order.length === 0 && <p style={{ color: 'var(--color-text-muted)', fontSize: 'var(--fs-sm)' }}>Keine Reihenfolge.</p>}
         {init.order.map((e, i) => (
-          <div key={e.id} onClick={() => selectToken(e.tokenId)} style={{ ...S.row, ...(i === init.activeIndex ? S.active : null) }}>
+          <div key={e.id} onClick={() => selectToken(e.tokenId)} style={{ ...S.row, ...(i === init.activeIndex ? S.active : null) }}
+            onContextMenu={(ev) => openMenu(ev, [
+              e.tokenId && { label: 'Token zeigen', onClick: () => focusToken(e.tokenId) },
+              !session.readOnly && rollEnabled && !e.lair && mayRoll(e) && { label: 'Initiative würfeln', onClick: () => rollInitiative(e) },
+              canEdit && i !== init.activeIndex && { label: 'Jetzt am Zug', onClick: () => commit({ ...init, activeIndex: i }) },
+              canEdit && i > 0 && { label: 'Nach oben', onClick: () => { const o = [...init.order]; [o[i - 1], o[i]] = [o[i], o[i - 1]]; commit({ ...init, order: o, activeIndex: init.activeIndex === i ? i - 1 : init.activeIndex === i - 1 ? i : init.activeIndex }); } },
+              canEdit && i < init.order.length - 1 && { label: 'Nach unten', onClick: () => { const o = [...init.order]; [o[i + 1], o[i]] = [o[i], o[i + 1]]; commit({ ...init, order: o, activeIndex: init.activeIndex === i ? i + 1 : init.activeIndex === i + 1 ? i : init.activeIndex }); } },
+              canEdit && { divider: true },
+              canEdit && { label: 'Aus dem Kampf', danger: true, onClick: () => remove(e.id) },
+            ], e.name)}>
             <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {i === init.activeIndex ? '▶ ' : ''}{e.name}
             </span>

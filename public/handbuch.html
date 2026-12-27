@@ -362,6 +362,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <a href="#dnd-vtt-dm">VTT — Karten &amp; Werkzeuge</a>
     <a href="#dnd-vtt-marker">VTT — DM-Marker</a>
     <a href="#dnd-vtt-kompendium">VTT — Kompendium</a>
+    <a href="#dnd-vtt-rechtsklick">VTT — Rechtsklick-Menüs</a>
     <a href="#dnd-vtt-spieler">VTT — Am Tisch spielen</a>
     <a href="#dnd-vtt-wuerfel">VTT — Würfel, Initiative, Journal</a>
     <a href="#dnd-vtt-technik">VTT — Einstellungen &amp; Verbindung</a>
@@ -508,7 +509,9 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Rechtsklick</b> auf eine Erklärung</td><td>Charakterbogen, VTT</td><td>Heftet den Hover-Text als eigenes Fensterchen fest: verschiebbar, in der Größe änderbar, bleibt offen, auch wenn du den Reiter wechselst. In der Desktop-App wird daraus ein echtes Fenster, das über allen anderen bleibt.</td></tr>
       <tr><td class="k"><b>Rechtsklick</b> auf eine Karte</td><td>MTG-Suche, Decklisten</td><td>Pinnt die Karte in die große Vorschau links. Bei doppelseitigen Karten pinnt der Rechtsklick genau die Seite, über der du stehst.</td></tr>
       <tr><td class="k"><b>Rechtsklick</b> auf eine Stückzahl</td><td>Charakterbogen · Inventar-Kachel</td><td>Legt eins drauf. Linksklick verbraucht eins. So brauchst du für Tränke und Munition kein Bearbeiten-Fenster.</td></tr>
-      <tr><td class="k"><b>Rechtsklick</b> auf ein Token</td><td>VTT</td><td>Öffnet das Token-Menü (HP, Zustände, Licht, Größe). Mehrere Menüs können gleichzeitig offen bleiben; sie schließen erst über ihr <span class="ui">✕</span>.</td></tr>
+      <tr><td class="k"><b>Rechtsklick</b> auf ein Token</td><td>VTT</td><td>Öffnet das Token-Menü (HP, Zustände, Licht, Größe; als Spielleitung zusätzlich Item geben, Wurf anfordern, Kampf). Mehrere Menüs können gleichzeitig offen bleiben; sie schließen erst über ihr <span class="ui">✕</span>.</td></tr>
+      <tr><td class="k"><b>Rechtsklick</b> auf die Karte</td><td>VTT</td><td>Öffnet ein Menü für genau diese Stelle: pingen, und als Spielleitung Kreatur, Marker oder Licht hinsetzen, die Gruppe herholen. Auf einer Tür, einem Fenster, einem Licht, einer Fläche oder einem Marker zeigt es dazu die passenden Befehle. Siehe <a href="#dnd-vtt-rechtsklick">Rechtsklick-Menüs</a>.</td></tr>
+      <tr><td class="k"><b>Rechtsklick</b> auf einen Listeneintrag</td><td>VTT: Initiative, Marker, Journal, Karten</td><td>Kurzmenü mit den häufigsten Befehlen für diesen Eintrag. <kbd>Esc</kbd> oder ein Klick daneben schließt es.</td></tr>
       <tr><td class="k"><b>Doppelklick</b></td><td>VTT-Token, SL-Party-Leiste</td><td>Öffnet den Charakterbogen bzw. den Statblock als eigenes Fenster.</td></tr>
       <tr><td class="k"><b>Hovern</b></td><td>überall, wo Regeltext dahintersteckt</td><td>Zeigt den vollständigen Eintrag als formatierten Tooltip — nicht nur die ersten Zeilen.</td></tr>
       <tr><td class="k"><b>Lange drücken</b></td><td>Handy: Deck- und Charakterkacheln</td><td>Öffnet das Aktionsmenü von unten (Duplizieren, Löschen …), statt winzige Symbole zu treffen.</td></tr>
@@ -997,7 +1000,7 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
     <li><b>Monster:</b> im Panel <span class="ui">🐉 Kompendium</span> im Reiter <span class="ui">Monster</span> suchen und anklicken. Darunter öffnet sich der Statblock; <span class="ui">Auf die Karte setzen</span>, dann auf das Feld klicken, auf dem es stehen soll (<kbd>Esc</kbd> bricht ab). Schneller: die Zeile direkt auf die Karte ziehen. Name, Trefferpunkte und Größe kommen aus dem Statblock. Alternativ eine 5e.tools-Bestiary-Adresse über <span class="ui">Über 5e.tools-Adresse holen…</span> einfügen. Mehr dazu unter <a href="#dnd-vtt-kompendium">Kompendium</a>.</li>
     <li><b>Eigene NPCs und Items:</b> <span class="ui">Homebrew importieren</span> im selben Panel übernimmt NPCs, Monster, Items, Zauber, Handouts und alles andere, was es im Homebrew gibt — aus einer <a href="#dnd-homebrew">Homebrew-Datei</a>, einem Foundry-Export oder einem eingefügten Statblock-Text; danach stehen sie hier und in den DM-Markern zur Auswahl. Bringt ein NPC eine Gesinnung mit (feindlich, neutral, freundlich), bekommt sein Token die passende Farbe.</li>
     <li><b>Gegenstände und Zauber verschenken:</b> in den Reitern <span class="ui">Items</span> und <span class="ui">Spells</span> anklicken, in der Vorschau den Charakter wählen und <span class="ui">Geben</span> — der Eintrag landet in dessen Inventar bzw. Zauberliste.</li>
-    <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen.</li>
+    <li><b>Rechtsklick</b> auf ein Token öffnet das Token-Menü: Zustände, Trefferpunkte per Zahl und <kbd>Enter</kbd>, Größe, Lichtquelle (Fackel, Laterne, Kerze oder eigene Reichweite), Sheet öffnen, entfernen. Darüber stehen schnelle Befehle wie <span class="ui">Item geben…</span>, <span class="ui">Wurf anfordern…</span> und <span class="ui">Kopie daneben</span>; ein Rechtsklick auf eine freie Stelle der Karte bietet <span class="ui">Kreatur hier hinstellen…</span> an. Alles dazu unter <a href="#dnd-vtt-rechtsklick">Rechtsklick-Menüs</a>.</li>
     <li><b>Doppelklick</b> auf ein Monster-Token öffnet dessen Statblock als schwebendes Fenster — mehrere gleichzeitig möglich. Auch die Zauber im Statblock werden mit vollen Daten angezeigt, nicht nur als Namensliste.</li>
   </ul>
 
@@ -1077,6 +1080,53 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
 
   <div class="note tip"><span class="lbl">Handouts schnell finden</span>
     <p>Gib deinen Handouts im <a href="#dnd-homebrew">Homebrew-Editor</a> eine <span class="ui">Kategorie</span>, etwa einen Akt, einen Ort oder „Briefe“, und ordne sie dem Abenteuer zu. Hier und im Journal unter <span class="ui">Vorbereitet</span> stehen sie dann danach gruppiert und lassen sich nach Abenteuer filtern; der Filter <span class="ui">Noch nicht gezeigt</span> blendet alles aus, was schon im Journal liegt.</p></div>
+</section>
+
+<section id="dnd-vtt-rechtsklick" data-c="dnd">
+  <div class="eyebrow">Dungeons &amp; Dragons · Spieltisch</div>
+  <h2>VTT — Rechtsklick-Menüs</h2>
+  <p class="lede">Fast überall am Spieltisch öffnet ein Rechtsklick ein kurzes Menü mit dem, was du an dieser Stelle gerade brauchst — vor allem als Spielleitung: Kreatur hinstellen, Gegenstand geben, Wurf anfordern, Tür abschließen. Was im Menü steht, hängt davon ab, worauf du klickst und ob du leitest oder spielst.</p>
+  <p><kbd>Esc</kbd>, ein Klick daneben oder das Mausrad schließt das Menü. Rechte Maustaste <b>gedrückt halten und ziehen</b> verschiebt wie bisher die Karte; das Menü kommt nur bei einem Klick ohne Ziehen.</p>
+
+  <h3>Auf der Karte</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Rechtsklick auf</th><th>Für wen</th><th>Im Menü</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>Freie Stelle</b></td><td>alle</td><td><span class="ui">Hier pingen</span>. Als Spielleitung zusätzlich:
+        <span class="ui">Alle hierher schauen lassen</span> (Fokus-Ping, die Ansicht aller schwenkt hierher) ·
+        <span class="ui">Kreatur hier hinstellen…</span> (NPC oder Monster suchen, auch aus dem Homebrew; das Token steht dann genau dort) ·
+        <span class="ui">Gegenstand zeigen…</span> (Item suchen; bei allen erscheint die Karte mit <span class="ui">Nehmen</span>, wer zuerst nimmt, bekommt es) ·
+        <span class="ui">Marker hier setzen</span> · <span class="ui">Licht hier setzen</span> (beides öffnet gleich den Editor) ·
+        <span class="ui">Gruppe hierher holen</span> (stellt alle Spielerfiguren dieser Karte rund um die Stelle auf, auch von einer anderen Ebene).</td></tr>
+      <tr><td class="k"><b>Tür, Fenster, Wand</b></td><td>Spielleitung</td><td>Tür oder Fenster <span class="ui">öffnen</span> bzw. <span class="ui">schließen</span> · <span class="ui">Für Spieler abschließen</span> / <span class="ui">Für Spieler aufschließen</span> (abgeschlossen können Spieler sie nicht selbst öffnen) · <span class="ui">Tür bearbeiten…</span> (bzw. Fenster, Wand) öffnet den Editor · <span class="ui">Tür löschen</span> (bzw. Fenster, Wand).</td></tr>
+      <tr><td class="k"><b>Licht</b></td><td>Spielleitung</td><td><span class="ui">Einschalten</span> / <span class="ui">Ausschalten</span> · <span class="ui">Licht bearbeiten…</span> · <span class="ui">Licht löschen</span>.</td></tr>
+      <tr><td class="k"><b>Fläche</b> (Zauber-Vorlage)</td><td>Spielleitung und wer sie gesetzt hat</td><td><span class="ui">Fläche entfernen</span>; die Spielleitung kann sie auch mit <span class="ui">Fläche bearbeiten…</span> öffnen.</td></tr>
+      <tr><td class="k"><b>DM-Marker</b></td><td>Spielleitung</td><td><span class="ui">Öffnen</span> · <span class="ui">Als erledigt markieren</span> bzw. <span class="ui">Als offen markieren</span> · <span class="ui">Marker löschen</span>. Spieler sehen bei einer Notiz auf der Karte <span class="ui">Notiz öffnen</span>.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Liegen mehrere Dinge übereinander, etwa ein Licht direkt an einer Tür, zeigt das Menü beide Gruppen untereinander, jede mit einer kleinen Überschrift.</p>
+
+  <h3>Auf einem Token</h3>
+  <p>Das Token-Menü kennst du schon: Zustände, Trefferpunkte, Größe, Lichtquelle, Sheet öffnen. Als Spielleitung steht darüber eine Zeile mit schnellen Befehlen:</p>
+  <ul>
+    <li><span class="ui">Item geben…</span> (nur bei Spielerfiguren): Item suchen und anklicken — es landet direkt im Inventar dieses Charakters. Der Spieler muss dafür am Tisch sein; sein Spieltisch trägt den Gegenstand ein und zeigt ihm eine Karte <span class="ui">Der DM gibt dir einen Gegenstand</span>. Du siehst so lange <span class="ui">Gegeben: …</span>, bis du es mit <span class="ui">Ausblenden</span> wegklickst.</li>
+    <li><span class="ui">Wurf anfordern…</span> (nur bei Spielerfiguren): Attribut wählen, Probe oder Rettungswurf, auf Wunsch einen SG eintragen, <kbd>Enter</kbd> oder <span class="ui">↵</span> — wie unter <a href="#dnd-vtt-wuerfel">Würfe anfordern</a>, nur für genau diesen Charakter.</li>
+    <li><span class="ui">In den Kampf</span> / <span class="ui">Aus dem Kampf</span>: nimmt das Token in die Initiative auf oder heraus.</li>
+    <li><span class="ui">Kopie daneben</span> (nur bei NPCs und Monstern): dasselbe Token ein Feld daneben, mit vollen Trefferpunkten und ohne Zustände — praktisch für Gruppen gleicher Gegner.</li>
+    <li><span class="ui">Hinschauen</span>: schwenkt die Ansicht aller zu diesem Token.</li>
+  </ul>
+
+  <h3>In den Listen</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Panel</th><th>Rechtsklick auf einen Eintrag</th></tr></thead>
+    <tbody>
+      <tr><td class="k"><b>Initiative</b></td><td><span class="ui">Token zeigen</span> · <span class="ui">Initiative würfeln</span> · <span class="ui">Jetzt am Zug</span> · <span class="ui">Nach oben</span> / <span class="ui">Nach unten</span> · <span class="ui">Aus dem Kampf</span></td></tr>
+      <tr><td class="k"><b>Marker</b></td><td><span class="ui">Hinspringen und öffnen</span> · <span class="ui">Nur hinspringen</span> · <span class="ui">Als erledigt markieren</span> bzw. <span class="ui">Als offen markieren</span> · <span class="ui">Marker löschen</span></td></tr>
+      <tr><td class="k"><b>Journal</b></td><td><span class="ui">Ansehen</span>; wer den Eintrag bearbeiten darf, zusätzlich <span class="ui">Allen zeigen</span> / <span class="ui">Nicht mehr zeigen</span>, <span class="ui">Für alle lesbar machen</span> (bei Einträgen in einer Ingame-Sprache) und <span class="ui">Löschen</span>.</td></tr>
+      <tr><td class="k"><b>🗺 Karten</b></td><td>Spielleitung: <span class="ui">Für alle aktivieren</span> · <span class="ui">Für Spieler einblenden</span> / <span class="ui">Für Spieler verbergen</span> · <span class="ui">Umbenennen…</span> · <span class="ui">An Claude geben</span> · <span class="ui">Map löschen</span></td></tr>
+    </tbody>
+  </table></div>
+  <p>Löschen in den Listen fragt vorher nach. Was du über das Menü auf der Karte löschst, verschiebst oder umschaltest, holt <kbd>Strg</kbd>+<kbd>Z</kbd> zurück. In einer <a href="#dnd-kampagne-abschliessen">abgeschlossenen Kampagne</a> bieten die Menüs nur Befehle zum Ansehen und Hinspringen an.</p>
 </section>
 
 <section id="dnd-vtt-spieler" data-c="dnd">
@@ -1814,7 +1864,8 @@ h2:hover .anchor,h3:hover .anchor{opacity:1}
       <tr><td class="k"><b>Mittlere / rechte Maustaste ziehen</b></td><td>Karte verschieben.</td></tr>
       <tr><td class="k"><b>Klick</b> auf Tür, Fenster, Lichtschalter</td><td>Öffnen bzw. schließen, Licht an bzw. aus (Auswahl-Werkzeug).</td></tr>
       <tr><td class="k"><b>Doppelklick</b> auf Token</td><td>Statblock oder Charakterbogen öffnen.</td></tr>
-      <tr><td class="k"><b>Rechtsklick</b> auf Token</td><td>Token-Menü: Trefferpunkte, Zustände, Licht, Größe.</td></tr>
+      <tr><td class="k"><b>Rechtsklick</b> auf Token</td><td>Token-Menü: Trefferpunkte, Zustände, Licht, Größe; als Spielleitung auch Item geben, Wurf anfordern, Kampf.</td></tr>
+      <tr><td class="k"><b>Rechtsklick</b> auf die Karte</td><td>Menü für die Stelle: pingen; als Spielleitung Kreatur, Marker oder Licht hinsetzen, Gruppe herholen, Tür abschließen, Licht schalten. Siehe <a href="#dnd-vtt-rechtsklick">Rechtsklick-Menüs</a>.</td></tr>
       <tr><td class="k"><kbd>Shift</kbd> + Klick · Rahmen ziehen</td><td>Mehrere Tokens auswählen.</td></tr>
       <tr><td class="k"><kbd>Alt</kbd> + Klick</td><td>Stelle anpingen (auch über das Ping-Werkzeug). Alle am Tisch sehen den Ping.</td></tr>
       <tr><td class="k"><kbd>Strg</kbd> + <kbd>Alt</kbd> + Klick</td><td>Nur Spielleitung: Fokus-Ping — die Ansicht aller Spieler schwenkt zu der Stelle.</td></tr>
