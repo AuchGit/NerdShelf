@@ -168,7 +168,7 @@ export default function TokenContextMenu({ tokenId, x, y, onClose, edition = '5e
   };
   const give = (item) => {
     giveItem(clone(item), [token.characterId]);
-    toast(`„${item.name}" an ${charName} gegeben.`, 'success');
+    toast(`„${item.name}" an ${charName} gegeben — landet im Inventar, sobald ${charName} am Tisch ist.`, 'success');
     setGiving(false);
   };
   const sendRoll = () => {

@@ -194,6 +194,9 @@ export class SupabaseAdapter {
       case 'journal/set':    return sb.from('vtt_campaign_state').upsert({ campaign_id: cid, journal: op.journal });
       case 'handout/present': return sb.from('vtt_campaign_state').upsert({ campaign_id: cid, presented_handout: op.id });
       case 'session/pause':  return sb.from('vtt_campaign_state').upsert({ campaign_id: cid, paused: op.paused });
+      // Geschenke des DM: fehlt die Spalte (scripts/vtt-gifts.sql nicht gelaufen),
+      // laufen sie nur live (der Spieler-Client fragt beim Beitritt nach).
+      case 'gifts/set':      return writeResilient(sb, 'vtt_campaign_state', { campaign_id: cid, gifts: op.gifts || [] });
 
       // Würfelprotokoll: eigene Würfe debounced sammeln und per Read-Merge-Write
       // (Dedupe über entry.id) in campaign_state.roll_log persistieren — so
@@ -252,6 +255,7 @@ export class SupabaseAdapter {
       presentedHandout: meta.data?.presented_handout || null,
       paused: !!meta.data?.paused,
       rollLog: Array.isArray(meta.data?.roll_log) ? meta.data.roll_log : [],
+      gifts: Array.isArray(meta.data?.gifts) ? meta.data.gifts : undefined,
       announcedRelayUrl: meta.data?.relay_url || null,
     };
   }
@@ -271,6 +275,7 @@ export class SupabaseAdapter {
     this._metaChanged('paused', !!row.paused);
     this._metaChanged('relay', row.relay_url || null);
     this._metaChanged('initiative', row.initiative || null);
+    this._metaChanged('gifts', row.gifts || null);
   }
 
   // postgres_changes row event → store op (for the backstop path).
@@ -301,6 +306,7 @@ export class SupabaseAdapter {
         if (this._metaChanged('handout', row.presented_handout || null)) this.handler?.({ type: 'handout/present', id: row.presented_handout || null });
         if (this._metaChanged('paused', !!row.paused)) this.handler?.({ type: 'session/pause', paused: !!row.paused });
         if (this._metaChanged('relay', row.relay_url || null)) this.handler?.({ type: 'relay/announce', url: row.relay_url || null });
+        if (Array.isArray(row.gifts) && this._metaChanged('gifts', row.gifts)) this.handler?.({ type: 'gifts/set', gifts: row.gifts, __db: true });
         return row.initiative && this._metaChanged('initiative', row.initiative) ? { type: 'initiative/set', initiative: row.initiative } : null;
       default: return null;
     }

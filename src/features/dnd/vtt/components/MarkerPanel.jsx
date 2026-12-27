@@ -9,7 +9,7 @@ import { getState } from '../state/store';
 import {
   updateMarker, removeMarker, selectMarker, focusMapPoint,
   addMarkerEntry, updateMarkerEntry, removeMarkerEntry, moveMarkerEntry,
-  showMarkerHandout, presentHandout, requestRollFromEntry, offerItem,
+  showMarkerHandout, presentHandout, requestRollFromEntry, offerItem, giveItem,
   createTokenFromStatblock,
 } from '../state/actions';
 import {
@@ -20,9 +20,8 @@ import { uploadHandoutImage, uploadMapToRelay, saveMapOriginalLocal } from '../l
 import { getConnectionMode, getRelayUrl } from '../lib/vttPrefs';
 import { dispatchRoll } from '../lib/rollDice';
 import { toast } from '../lib/toast';
-import { applyOwnCharacter } from '../sync/characterBinding';
 import { loadItemIndex, loadCreatureList } from '../../character-builder/lib/dataLoader';
-import { applyImport, enrichLegendaryGroup } from '../../character-builder/lib/fiveeImporter';
+import { enrichLegendaryGroup } from '../../character-builder/lib/fiveeImporter';
 import RichTextEditor from './RichTextEditor';
 import HandoutOverlay from './HandoutOverlay';
 import { listHomebrew } from '../../homebrew/lib/homebrewStore';
@@ -395,11 +394,10 @@ function ItemEntry({ e, upd, edition }) {
   const giveTo = (charId) => {
     if (!charId) return;
     const name = chars[charId]?.data?.info?.name || party.find((p) => String(p.characterId) === String(charId))?.name || 'Spieler';
-    const res = applyImport((mut) => applyOwnCharacter(charId, mut),
-      { type: 'item', entry: it, source: it.source || 'HB', foundEdition: edition, crossEdition: false });
-    if (res?.ok) toast(`„${it.name}" an ${name} gegeben.`, 'success');
-    else if (res?.reason === 'duplicate') toast(`${name} hat „${it.name}" schon.`, 'info');
-    else toast(`Konnte „${it.name}" nicht geben (${res?.reason || 'Fehler'}).`);
+    // Eintragen darf nur der Besitzer des Charakters (RLS) — darum legt der DM
+    // ein Geschenk ab, das der Client des Spielers einträgt, sobald er am Tisch ist.
+    giveItem(clone(it), [charId]);
+    toast(`„${it.name}" an ${name} gegeben — landet im Inventar, sobald ${name} am Tisch ist.`, 'success');
     setGive('');
   };
   const offering = offer && offer.item?.name === it.name;

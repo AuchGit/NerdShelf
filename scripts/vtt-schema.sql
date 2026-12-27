@@ -35,6 +35,7 @@ alter table public.vtt_campaign_state add column if not exists presented_handout
 alter table public.vtt_campaign_state add column if not exists paused boolean not null default false;
 alter table public.vtt_campaign_state add column if not exists relay_url text;  -- GM-hosted direct-connection (relay) ws:// URL, announced to players
 alter table public.vtt_campaign_state add column if not exists roll_log jsonb not null default '[]'::jsonb;  -- persistiertes Würfelprotokoll (letzte 100 Würfe)
+alter table public.vtt_campaign_state add column if not exists gifts jsonb not null default '[]'::jsonb;  -- Geschenke des DM, die ein Spieler-Client noch eintragen muss (siehe vtt-gifts.sql)
 
 create table if not exists public.vtt_maps (
   id            text primary key,

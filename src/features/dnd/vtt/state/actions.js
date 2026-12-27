@@ -979,14 +979,33 @@ export function offerItem(item, { mode = 'one', to = null } = {}) {
   if (!item?.name) return;
   apply({ type: 'itemOffer/set', offer: { id: uid('offer_'), item, mode, to: to && to.length ? to : null, takenBy: [], claims: [], ts: Date.now() } });
 }
-// DM gibt ein Item direkt (Rechtsklick aufs Token): wie „Zeigen", nur schon
-// zugesprochen. Eintragen tut es der Client des Spielers im eigenen Charakter —
-// der Spieler muss dafür am Tisch sein.
-export function giveItem(item, characterIds) {
+// DM gibt ein Item (oder im Kompendium einen Zauber) direkt — Rechtsklick
+// aufs Token, Marker „Geben an…", Kompendium „Geben": es kommt auf die
+// Geschenk-Liste. Eintragen tut es der Client des Spielers im EIGENEN
+// Charakter (der DM darf fremde Charaktere nicht schreiben) — sofort, wenn er
+// am Tisch ist, sonst beim nächsten Beitritt. Mehrere Geschenke stehen
+// nebeneinander, keins verdrängt ein anderes.
+// opts: { kind: 'item' | 'spell', foundEdition, crossEdition } (Übernahme wie beim 5e.tools-Import)
+const GIFTS_MAX = 60;
+export function giveItem(item, characterIds, opts = {}) {
   const ids = (characterIds || []).filter((x) => x != null);
   if (!item?.name || !ids.length) return;
-  apply({ type: 'itemOffer/set', offer: { id: uid('offer_'), item, mode: 'each', to: ids, takenBy: ids, claims: [], given: true, ts: Date.now() } });
+  const at = Date.now();
+  const extra = {};
+  if (opts.kind && opts.kind !== 'item') extra.kind = opts.kind;
+  if (opts.foundEdition) extra.foundEdition = opts.foundEdition;
+  if (opts.crossEdition) extra.crossEdition = true;
+  const add = ids.map((characterId) => ({ id: uid('gift_'), item, characterId, at, ...extra }));
+  apply({ type: 'gifts/set', gifts: [...(getState().gifts || []), ...add].slice(-GIFTS_MAX) });
 }
+/** DM: ein noch nicht eingetragenes Geschenk zurücknehmen. */
+export const withdrawGift = (id) => apply({ type: 'gifts/set', gifts: (getState().gifts || []).filter((g) => g.id !== id) });
+/** DM: eingetragene Geschenke von der Liste nehmen. */
+export const clearGifts = (ids) => apply({ type: 'gifts/set', gifts: (getState().gifts || []).filter((g) => !ids.includes(g.id)) });
+/** Spieler: „ist in meinem Charakter" (der DM nimmt es dann von der Liste). */
+export const giftDone = (id) => apply({ type: 'gift/done', id });
+/** Spieler: beim Beitritt nach offenen Geschenken fragen (ohne DB-Spalte nur live). */
+export const askGifts = () => apply({ type: 'gift/ask' });
 export const endItemOffer = () => apply({ type: 'itemOffer/set', offer: null });
 export const setItemOffer = (offer) => apply({ type: 'itemOffer/set', offer });
 export function claimOfferedItem(offerId, characterId, name) {

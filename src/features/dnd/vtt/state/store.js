@@ -68,6 +68,12 @@ function freshState() {
     // freigegebene Stecknadel (map.pins).
     markers: {},       // id -> marker (lib/markers.js)
     itemOffer: null,   // DM zeigt ein Item: {id, item, mode:'one'|'each', to:null|[charId], takenBy:[], claims:[]} (synct, transient)
+    // DM gibt Items direkt: [{id, item, characterId, at}] — synct und (mit Spalte
+    // campaign_state.gifts) persistiert. Eingetragen wird vom Client des Spielers
+    // in den EIGENEN Charakter, auch wenn er erst später an den Tisch kommt.
+    gifts: [],
+    giftsDone: [],     // transient: ids, die ein Spieler-Client schon eingetragen hat (gift/done)
+    giftAsk: 0,        // transient: ein Spieler ist dazugekommen und fragt nach offenen Geschenken
     paused: false,     // DM froze the session: players can't move/act (synced)
     pings: [],         // transient {id, x, y, mapId, color, at}
     rollRequest: null, // DM fordert einen Wurf an: {id, characterIds:[], ability, kind:'save'|'check', dc, ts} (synct, transient)
@@ -144,6 +150,7 @@ function serialize() {
     presentedHandout: state.presentedHandout,
     paused: state.paused,
     rollLog: state.rollLog,
+    gifts: state.gifts,
   };
 }
 
@@ -165,6 +172,7 @@ function hydrate(snap) {
   // Würfelprotokoll: aus dem Snapshot (persistiert in campaign_state) —
   // fällt der Snapshot ohne Log aus, bleibt der lokale Stand erhalten.
   if (Array.isArray(snap.rollLog)) state.rollLog = snap.rollLog;
+  if (Array.isArray(snap.gifts)) state.gifts = snap.gifts;
   if (snap.announcedRelayUrl !== undefined) state.ui = { ...state.ui, announcedRelayUrl: snap.announcedRelayUrl };
   // Für wen der Stand geladen ist: Wer automatisch etwas in den Spieltisch
   // einspielt (Karten von Claude), wartet darauf — sonst überschriebe der
@@ -345,10 +353,16 @@ function blockedByReadOnly(op) {
   return true;
 }
 
+// Geschenk-Liste: schreibt nur der DM. Eine DB-Rückmeldung, die kurz nach der
+// eigenen Änderung eintrifft, ist dafür veraltet (sonst verschwände ein
+// gerade abgelegtes Geschenk wieder).
+let _localGiftsAt = 0;
+
 export function apply(op) {
   if (blockedByReadOnly(op)) return;
   pushUndo(op);
   noteEdit(op);
+  if (op.type === 'gifts/set') _localGiftsAt = Date.now();
   if (op.type === 'token/move') _localMoveAt.set(op.id, Date.now());
   if (op.type === 'light/update' && op.patch && 'enabled' in op.patch) _localLightAt.set(op.id, Date.now());
   if (op.type === 'wall/update' && op.patch && 'open' in op.patch) _localWallAt.set(op.id, Date.now());
@@ -398,6 +412,7 @@ export function applyRemote(op) {
   // wurden, behalten ihren aktuellen Wert (die Rückmeldung ist dafür veraltet);
   // die jüngste Rückmeldung wird nach dem Schutzfenster noch einmal abgeglichen.
   // Ops von Peers (Broadcast) sind dagegen frisch und markieren ihre Felder.
+  if (op.type === 'gifts/set' && op.__db && Date.now() - _localGiftsAt < EDIT_GUARD_MS) return;
   if (op.__db) op = guardDbEcho(op);
   else noteEdit(op);
   // Nichts geändert (typisch: die Rückmeldung der EIGENEN Schreibaktion) →
@@ -513,6 +528,7 @@ function isNoop(op) {
   switch (op.type) {
     case 'initiative/set': return same(state.initiative, op.initiative);
     case 'journal/set': return same(state.journal, op.journal || []);
+    case 'gifts/set': return same(state.gifts, op.gifts || []);
     case 'handout/present': return (state.presentedHandout || null) === (op.id || null);
     case 'session/pause': return state.paused === !!op.paused;
     case 'relay/announce': return (state.ui.announcedRelayUrl || null) === (op.url || null);
@@ -730,6 +746,15 @@ function reduce(op) {
 
     case 'journal/set':
       state.journal = op.journal || [];
+      break;
+    case 'gifts/set':
+      state.gifts = Array.isArray(op.gifts) ? op.gifts : [];
+      break;
+    case 'gift/done':
+      if (op.id && !state.giftsDone.includes(op.id)) state.giftsDone = [...state.giftsDone, op.id].slice(-200);
+      break;
+    case 'gift/ask':
+      state.giftAsk = Date.now();
       break;
     case 'handout/present':
       state.presentedHandout = op.id || null;

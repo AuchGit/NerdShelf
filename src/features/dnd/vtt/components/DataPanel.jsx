@@ -2,13 +2,12 @@
 // Regeln — jeweils mit Suche, Filtern, Kategorien, Favoriten und Vorschau
 // (CompendiumBrowser). Monster setzt man auf die Karte (Knopf oder Ziehen),
 // Items und Spells gibt man einem Spieler-Charakter: ein zusätzlicher
-// Inventar-/Zauber-Eintrag über applyOwnCharacter, nicht-destruktiv.
+// Inventar-/Zauber-Eintrag über die Geschenk-Liste (actions.giveItem), nicht-destruktiv.
 import { useEffect, useState } from 'react';
 import { useVtt } from '../state/useVtt';
-import { createTokenFromStatblock } from '../state/actions';
-import { applyOwnCharacter } from '../sync/characterBinding';
+import { createTokenFromStatblock, giveItem } from '../state/actions';
 import { loadCreatureList, loadItemIndex, loadItemTypeNames, loadRules, loadSpellList } from '../../character-builder/lib/dataLoader';
-import { applyImport, parseFiveEUrl, lookupEntry, lookupEntryLive, enrichLegendaryGroup } from '../../character-builder/lib/fiveeImporter';
+import { parseFiveEUrl, lookupEntry, lookupEntryLive, enrichLegendaryGroup } from '../../character-builder/lib/fiveeImporter';
 import { listHomebrew, invalidateHomebrewCache } from '../../homebrew/lib/homebrewStore';
 import HomebrewImportDialog from '../../homebrew/components/HomebrewImportDialog';
 import CompendiumBrowser from './compendium/CompendiumBrowser';
@@ -82,15 +81,15 @@ function CompendiumTab({ kind, edition }) {
   const whoName = (charId) => chars[charId]?.data?.info?.name
     || members.find((m) => String(m.characterId) === String(charId))?.name || 'Spieler';
   // Echt geben — dieselbe Übernahme wie beim 5e.tools-Import (Spell →
-  // bekannt/wirkbar, Item → Inventar). Doppelte (Name + Quelle) werden erkannt.
+  // bekannt/wirkbar, Item → Inventar). Fremde Charaktere darf nur ihr Besitzer
+  // schreiben: darum kommt es auf die Geschenk-Liste, und der Client des
+  // Spielers trägt es ein, sobald er am Tisch ist (siehe ItemOfferOverlay).
   const give = (entry, foundEdition = edition, crossEdition = false) => {
     const charId = targetCharId();
     if (charId == null) { setMsg({ text: 'Kein Spieler ausgewählt.', tone: 'err' }); return; }
-    const res = applyImport((mut) => applyOwnCharacter(charId, mut),
-      { type: singular, entry, source: entry.source, foundEdition, crossEdition });
-    if (res?.ok) { setMsg({ text: `„${entry.name}" an ${whoName(charId)} gegeben.`, tone: 'ok' }); pushRecent(kind, entryKey(entry)); }
-    else if (res?.reason === 'duplicate') setMsg({ text: `„${entry.name}" hat ${whoName(charId)} schon.`, tone: 'muted' });
-    else setMsg({ text: `Konnte „${entry.name}" nicht geben (${res?.reason || 'Fehler'}).`, tone: 'err' });
+    giveItem(JSON.parse(JSON.stringify(entry)), [charId], { kind: singular, foundEdition, crossEdition });
+    setMsg({ text: `„${entry.name}" an ${whoName(charId)} gegeben — wird eingetragen, sobald ${whoName(charId)} am Tisch ist.`, tone: 'ok' });
+    pushRecent(kind, entryKey(entry));
   };
 
   const msgColor = msg?.tone === 'err' ? 'var(--color-danger)' : msg?.tone === 'muted' ? 'var(--color-text-muted)' : 'var(--color-accent)';
